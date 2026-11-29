@@ -96,6 +96,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
 
       - name: Set up PHP for the build scripts
         uses: shivammathur/setup-php@2.40.0
@@ -260,6 +262,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
 
       - name: Name the build
         id: name
@@ -359,6 +363,8 @@ jobs:
       RELEASE_TAG: ${{ needs.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
 
       - name: Set up PHP for the build scripts
         uses: shivammathur/setup-php@2.40.0
@@ -369,6 +375,7 @@ jobs:
       - name: Check out the website
         uses: actions/checkout@v7.0.1
         with:
+          submodules: recursive
           repository: ${{ vars.WEBSITE_REPOSITORY }}
           token: ${{ secrets.WEBSITE_TOKEN }}
           path: website
