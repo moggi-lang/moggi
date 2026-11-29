@@ -35,6 +35,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
 
       # The concurrency runtime needs ZTS PHP and ext-parallel. ext-parallel is
       # installed with PIE below, not through setup-php's deprecated PECL path.

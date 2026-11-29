@@ -1,0 +1,37 @@
+[submodule "libraries/base"]
+	path = libraries/base
+	url = git@github.com:moggi-lang/base.git
+	branch = master
+[submodule "libraries/array"]
+	path = libraries/array
+	url = git@github.com:moggi-lang/array.git
+[submodule "libraries/blaze-html"]
+	path = libraries/blaze-html
+	url = git@github.com:moggi-lang/blaze-html.git
+[submodule "libraries/bytestring"]
+	path = libraries/bytestring
+	url = git@github.com:moggi-lang/bytestring.git
+[submodule "libraries/case-insensitive"]
+	path = libraries/case-insensitive
+	url = git@github.com:moggi-lang/case-insensitive.git
+[submodule "libraries/containers"]
+	path = libraries/containers
+	url = git@github.com:moggi-lang/containers.git
+[submodule "libraries/directory"]
+	path = libraries/directory
+	url = git@github.com:moggi-lang/directory.git
+[submodule "libraries/filepath"]
+	path = libraries/filepath
+	url = git@github.com:moggi-lang/filepath.git
+[submodule "libraries/http-types"]
+	path = libraries/http-types
+	url = git@github.com:moggi-lang/http-types.git
+[submodule "libraries/string"]
+	path = libraries/string
+	url = git@github.com:moggi-lang/string.git
+[submodule "libraries/time"]
+	path = libraries/time
+	url = git@github.com:moggi-lang/time.git
+[submodule "libraries/json"]
+	path = libraries/json
+	url = git@github.com:moggi-lang/json.git
