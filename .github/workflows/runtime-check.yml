@@ -22,6 +22,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
 
       - name: Set up PHP
         uses: shivammathur/setup-php@2.40.0
