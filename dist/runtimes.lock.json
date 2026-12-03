@@ -1,5 +1,5 @@
 {
-    "generated": "2026-11-26T07:24:55+00:00",
+    "generated": "2026-12-02T02:20:16+00:00",
     "assets": {
         "php/linux-x86_64": {
             "url": "https://www.php.net/distributions/php-8.6.0.tar.gz",
@@ -276,48 +276,48 @@
             "source": "sidecar"
         },
         "spc/linux-x86_64": {
-            "url": "https://github.com/crazywhalecc/static-php-cli/archive/2a1982ddae78ee0c20365ff05d0f595779fe79cf.tar.gz",
+            "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/3.0.0.tar.gz",
             "format": "tar.gz",
             "stripComponents": 1,
             "binary": "bin/spc",
-            "version": "3.0.0-alpha1",
-            "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8",
+            "version": "3.0.0",
+            "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157",
             "source": "config-pin"
         },
         "spc/linux-aarch64": {
-            "url": "https://github.com/crazywhalecc/static-php-cli/archive/2a1982ddae78ee0c20365ff05d0f595779fe79cf.tar.gz",
+            "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/3.0.0.tar.gz",
             "format": "tar.gz",
             "stripComponents": 1,
             "binary": "bin/spc",
-            "version": "3.0.0-alpha1",
-            "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8",
+            "version": "3.0.0",
+            "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157",
             "source": "config-pin"
         },
         "spc/macos-x86_64": {
-            "url": "https://github.com/crazywhalecc/static-php-cli/archive/2a1982ddae78ee0c20365ff05d0f595779fe79cf.tar.gz",
+            "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/3.0.0.tar.gz",
             "format": "tar.gz",
             "stripComponents": 1,
             "binary": "bin/spc",
-            "version": "3.0.0-alpha1",
-            "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8",
+            "version": "3.0.0",
+            "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157",
             "source": "config-pin"
         },
         "spc/macos-aarch64": {
-            "url": "https://github.com/crazywhalecc/static-php-cli/archive/2a1982ddae78ee0c20365ff05d0f595779fe79cf.tar.gz",
+            "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/3.0.0.tar.gz",
             "format": "tar.gz",
             "stripComponents": 1,
             "binary": "bin/spc",
-            "version": "3.0.0-alpha1",
-            "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8",
+            "version": "3.0.0",
+            "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157",
             "source": "config-pin"
         },
         "spc/windows-x86_64": {
-            "url": "https://github.com/crazywhalecc/static-php-cli/archive/2a1982ddae78ee0c20365ff05d0f595779fe79cf.tar.gz",
+            "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/3.0.0.tar.gz",
             "format": "tar.gz",
             "stripComponents": 1,
             "binary": "bin/spc",
-            "version": "3.0.0-alpha1",
-            "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8",
+            "version": "3.0.0",
+            "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157",
             "source": "config-pin"
         },
         "zig/linux-x86_64": {

@@ -45,20 +45,35 @@ function microSfxVersion(string $binary): string
 }
 
 /**
+ * Whether a PHP binary is a micro SAPI runtime, which runs the program appended
+ * to it rather than a script argument. Its banner is how it says so.
+ */
+function isMicroSapi(string $binary): bool
+{
+    [, $stdout, $stderr] = runProcess([$binary, '-v']);
+
+    return \preg_match('/micro SAPI for PHP/i', $stdout . "\n" . $stderr) === 1;
+}
+
+/**
  * The cache key of a derived runtime: what it is built from, and nothing else.
  *
  * It deliberately does not include the compiler's own sources, so a change to
  * Moggi never rebuilds the micro runtime — only a new `spc`, a new PHP series, a
- * new SAPI or a new extension list does. Everything in it is independent of the
- * checkout, so a shared cache could key on the same value.
+ * new extension list or a new PIE extension release does.
  */
 function derivedRuntimeKey(string $runtime, string $target, array $config): string
 {
     $recipe = buildRecipe($runtime, $config) ?? [];
     $tool = (string) ($recipe['tool'] ?? '');
-    $toolSpec = $tool !== '' ? ($config['runtimes'][$tool] ?? []) : [];
-    $toolEntry = $tool !== '' ? (loadRuntimeLock()[$tool . '/' . $target] ?? []) : [];
+    $toolSpec = $config['runtimes'][$tool] ?? [];
+    $toolEntry = loadRuntimeLock()[$tool . '/' . $target] ?? [];
     $extensions = microExtensions($runtime, $config);
+
+    // The extension list names parallel, not the release spc resolves from
+    // Packagist: without the pin, the previous release keys the same runtime.
+    $extensionVersions = \array_map('strval', (array) ($recipe['extensionVersions'] ?? []));
+    \ksort($extensionVersions);
 
     return 'sha256:' . \hash('sha256', (string) \json_encode([
         'runtime' => $runtime,
@@ -71,6 +86,7 @@ function derivedRuntimeKey(string $runtime, string $target, array $config): stri
         'php' => (string) ($recipe['php'] ?? ''),
         'sapi' => (string) ($recipe['sapi'] ?? ''),
         'extensions' => $extensions,
+        'extensionVersions' => $extensionVersions,
         'zts' => \in_array('parallel', \array_map('strtolower', $extensions), true),
         'toolchain' => microToolchainEnv($target),
         'zig' => zigToolchainPin($target, $config),
@@ -219,7 +235,12 @@ function buildMicroWithSpc(string $runtime, string $target, array $config, strin
     }
 
     $version = microSfxVersion($dir . '/micro.sfx');
-    assertMicroRuntime($dir . '/micro.sfx', $target, $extensions);
+    assertMicroRuntime(
+        $dir . '/micro.sfx',
+        $target,
+        $extensions,
+        \is_array($recipe['extensionVersions'] ?? null) ? $recipe['extensionVersions'] : [],
+    );
 
     return [
         'version' => $version,
@@ -276,11 +297,7 @@ function microBuildEnvironment(string $work, string $target): array
  * link: `native-native-musl` is this host's architecture and OS, statically linked
  * against musl.
  *
- * The two doctor items skipped here are the ones that then misfire: they exist to
- * install the musl wrapper and musl-cross-make the Zig toolchain replaces, and
- * they check for a musl loader that a statically linked runtime never asks for.
- * Every other doctor item still runs, and still installs what it can find a
- * packager for.
+ * The doctor items run as usual, and install what they can find a packager for.
  *
  * The compiler flags ride along here because they are toolchain input: see
  * `spcCompilerFlags`, and `derivedRuntimeKey` keeps a change to them from
@@ -296,7 +313,6 @@ function microToolchainEnv(string $target): array
 
     return [
         'SPC_TARGET' => 'native-native-musl',
-        'SPC_SKIP_DOCTOR_CHECK_ITEMS' => 'if musl-wrapper is installed,if musl-cross-make is installed',
         'SPC_DEFAULT_CFLAGS' => spcCompilerFlags(),
         'SPC_DEFAULT_CXXFLAGS' => spcCompilerFlags(),
     ];
@@ -307,7 +323,7 @@ function microToolchainEnv(string $target): array
  *
  * spc reads `SPC_DEFAULT_CFLAGS` and keeps whatever it finds, so setting it
  * *replaces* the defaults in its `config/env.ini` — these are those defaults for
- * spc 3.0.0-alpha1, spelled out, plus one diagnostic. Dropping them is not an
+ * spc 3.0.0, spelled out, plus one diagnostic. Dropping them is not an
  * option worth considering: without `-fPIC` the libraries it builds (libcurl,
  * first) are position-dependent and PHP's own configure rejects them with
  * "the libcurl check failed".
@@ -334,7 +350,7 @@ function spcCompilerFlags(): string
  * `SPC_TARGET` into `zig cc -target …`. A pinned Zig has to arrive with the
  * wrapper the pinned `spc` expects, or `spc` would not recognise the toolchain
  * and would install its own Zig over it. Reading it from the pinned tree keeps
- * the copy in step with the `spc` commit instead of carrying a second one that
+ * the copy in step with the `spc` release instead of carrying a second one that
  * can drift.
  */
 function zigCcWrapper(string $toolDir): string
@@ -451,38 +467,71 @@ function craftFile(string $php, string $sapi, array $extensions): string
  * list is checked, and an NTS runtime cannot load `parallel`; the probe checks
  * the thread-safety the extension set implies as well.
  *
+ * spc resolves a PIE extension from Packagist, so the probe reports the release
+ * it loaded and a runtime carrying another one than `extensionVersions` pins is
+ * refused. It probes a micro runtime's appended program or a CLI runtime's
+ * script argument, so the bundled PHP can be checked directly.
+ *
  * @param list<string> $extensions
+ * @param array<string, string> $extensionVersions release each PIE extension must report
  */
-function assertMicroRuntime(string $binary, string $target, array $extensions): void
+function assertMicroRuntime(string $binary, string $target, array $extensions, array $extensionVersions = []): void
 {
     $ztsRequired = \in_array('parallel', \array_map('strtolower', $extensions), true);
+    $pinned = \array_map('strval', $extensionVersions);
 
-    // micro.sfx has no command line of its own: it runs the PHP code appended
-    // to it. Build a throwaway probe executable, run it, and remove it.
-    $probe = \sys_get_temp_dir() . '/moggi-micro-probe-' . \bin2hex(\random_bytes(6))
+    $micro = isMicroSapi($binary);
+    $probe = \sys_get_temp_dir() . '/moggi-runtime-probe-' . \bin2hex(\random_bytes(6))
         . (\PHP_OS_FAMILY === 'Windows' ? '.exe' : '');
     try {
-        if (! \copy($binary, $probe)) {
-            throw new \RuntimeException("cannot copy {$binary} to a micro runtime probe");
-        }
         $payload = '<?php $missing = []; foreach (' . \var_export($extensions, true) . ' as $extension) {'
             . ' if (! extension_loaded($extension)) { $missing[] = $extension; } }'
+            . ' foreach (' . \var_export(\array_keys($pinned), true) . ' as $extension) {'
+            . ' echo $extension, "=", (string) phpversion($extension), " "; }'
             . ' echo PHP_ZTS ? "zts " : "nts ";'
             . ' echo $missing === [] ? "complete" : "missing:" . implode(",", $missing);'
             . ' exit($missing === [] ? 0 : 1);';
-        if (\file_put_contents($probe, $payload, \FILE_APPEND) === false) {
-            throw new \RuntimeException('cannot append the micro runtime probe payload');
+        if ($micro) {
+            if (! \copy($binary, $probe)) {
+                throw new \RuntimeException("cannot copy {$binary} to a micro runtime probe");
+            }
+            if (\file_put_contents($probe, $payload, \FILE_APPEND) === false) {
+                throw new \RuntimeException('cannot append the micro runtime probe payload');
+            }
+            $command = [$probe];
+        } else {
+            if (\file_put_contents($probe, $payload) === false) {
+                throw new \RuntimeException("cannot write the runtime probe payload beside {$binary}");
+            }
+            $command = [$binary, $probe];
         }
         @\chmod($probe, 0755);
 
-        [$code, $stdout, $stderr] = runProcess([$probe]);
+        [$code, $stdout, $stderr] = runProcess($command);
         $verdict = \trim($stdout);
+        $tokens = \preg_split('/\s+/', $verdict) ?: [];
         $complete = \str_ends_with($verdict, 'complete');
-        if ($code !== 0 || ! $complete || ($ztsRequired && ! \str_starts_with($verdict, 'zts '))) {
+        if ($code !== 0 || ! $complete || ($ztsRequired && ! \in_array('zts', $tokens, true))) {
             throw new \RuntimeException(
                 "the micro PHP runtime for {$target} does not satisfy its extension contract ({$verdict})\n"
                 . \substr(\trim($stderr), -1000),
             );
+        }
+        foreach ($pinned as $extension => $version) {
+            $expected = \ltrim($version, 'vV');
+            $reported = null;
+            foreach ($tokens as $token) {
+                if (\str_starts_with($token, $extension . '=')) {
+                    $reported = \substr($token, \strlen($extension) + 1);
+                }
+            }
+            if ($reported !== $expected) {
+                throw new \RuntimeException(
+                    "the micro PHP runtime for {$target} carries {$extension} "
+                    . ($reported === null || $reported === '' ? 'at no reported version' : $reported)
+                    . ", but dist/runtimes.json pins {$expected}",
+                );
+            }
         }
     } finally {
         @\unlink($probe);

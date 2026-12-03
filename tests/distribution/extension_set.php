@@ -6,7 +6,8 @@
  * version.
  *
  * Checks cover derivation from `base.moggi`, rejection of a pinned list that
- * has drifted, and rejection of runtimes missing a declared extension.
+ * has drifted, rejection of runtimes missing a declared extension, and the
+ * extensions a distribution leaves for `moggi runtime php install-ext`.
  */
 
 $root = __DIR__;
@@ -17,6 +18,7 @@ require $root . '/packaging/runtimes.php';
 
 use function Moggi\Dist\assertPhpRuntimeExtensions;
 use function Moggi\Dist\assertRuntimeExtensionsDeclared;
+use function Moggi\Dist\distributionPackageRequirements;
 use function Moggi\Dist\distributionPhpExtensions;
 use function Moggi\Dist\loadRuntimeConfig;
 use function Moggi\Dist\missingPhpExtensions;
@@ -34,6 +36,15 @@ $declared = distributionPhpExtensions();
 $assert(
     $declared === ['bcmath', 'ctype', 'intl', 'mbstring', 'parallel', 'tokenizer'],
     'the declared set is what a compiled program and the compiler need: ' . \implode(', ', $declared),
+);
+
+$assert(
+    ! \in_array('secp256k1', $declared, true),
+    'an extension installed apart is not built into the runtime: ' . \implode(', ', $declared),
+);
+$assert(
+    \in_array('secp256k1', distributionPackageRequirements()['crypto-secp256k1']['php.extensions'] ?? [], true),
+    'the package that needs it still declares it, so a compile keeps checking for it',
 );
 
 $config = loadRuntimeConfig();

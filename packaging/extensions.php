@@ -45,6 +45,16 @@ const DISTRIBUTION_PACKAGE_DIRS = ['libraries'];
 const COMPILER_REQUIRED_EXTENSIONS = ['ctype', 'tokenizer'];
 
 /**
+ * Extensions a distribution does not build into its PHP.
+ *
+ * Each needs a native library of its own and only the package declaring it calls
+ * it, so a project that depends on that package installs it with
+ * `moggi runtime php install-ext`. The requirement stays declared, so a compile
+ * keeps refusing until it is installed. Names as PHP reports them.
+ */
+const SEPARATELY_INSTALLABLE_EXTENSIONS = ['secp256k1'];
+
+/**
  * The requirement sections of every package descriptor a distribution bundles.
  *
  * A distribution ships its packages as sources, so each `<name>.moggi` travels
@@ -112,6 +122,9 @@ function packageDescriptorFiles(string $dir): array
  * distribution ships its packages as sources, the set a bundled PHP must carry
  * is derived rather than kept in a list beside the runtime's version.
  *
+ * `SEPARATELY_INSTALLABLE_EXTENSIONS` is left out; their packages declare them,
+ * so a compile is refused until `install-ext` has put one in.
+ *
  * @return list<string>
  */
 function distributionPhpExtensions(): array
@@ -120,9 +133,14 @@ function distributionPhpExtensions(): array
     foreach (distributionPackageRequirements() as $sections) {
         foreach ($sections['php.extensions'] ?? [] as $entry) {
             $name = parsePhpExtensionEntry((string) $entry)['name'];
-            if ($name !== '') {
-                $names[normalizeExtensionName($name)] = $name;
+            if ($name === '') {
+                continue;
             }
+            $key = normalizeExtensionName($name);
+            if (\in_array($key, SEPARATELY_INSTALLABLE_EXTENSIONS, true)) {
+                continue;
+            }
+            $names[$key] = $name;
         }
     }
     foreach (COMPILER_REQUIRED_EXTENSIONS as $name) {
@@ -198,7 +216,8 @@ function assertPhpRuntimeExtensions(array $required, array $loaded, array $compi
  * packages and the compiler need is derived from the tree. A runtime may carry
  * *more* than that (an extension users are expected to call, a wider baseline),
  * but never less — a missing one is a compile-time requirement the runtime
- * cannot satisfy, so it is a hard assembly failure.
+ * cannot satisfy, so it is a hard assembly failure. It does not require
+ * `SEPARATELY_INSTALLABLE_EXTENSIONS`.
  */
 function assertRuntimeExtensionsDeclared(array $config): void
 {

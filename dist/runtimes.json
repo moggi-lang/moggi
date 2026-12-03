@@ -177,7 +177,7 @@
     "php-native": {
       "version": "8.6",
       "static": true,
-      "upstream": "static-php-cli's micro SAPI, compiled for this target by spc 3.0.0-alpha1",
+      "upstream": "static-php-cli's micro SAPI, compiled for this target by spc 3.0.0",
       "license": {
         "name": "PHP License 3.01, plus the licences of everything the runtime statically links (ICU and friends)",
         "file": "LICENSE",
@@ -219,24 +219,26 @@
           "zip",
           "zlib"
         ],
-        "note": "The native compiler runs itself from the archive appended to its binary, so the micro runtime needs the phar wrapper on top of the extensions compiled programs require."
+        "extensionVersions": {
+          "parallel": "1.2.16"
+        },
+        "note": "The native compiler runs itself from the archive appended to its binary, so the micro runtime needs the phar wrapper on top of the extensions compiled programs require. `extensionVersions` pins the releases spc would otherwise resolve from Packagist at build time; they are part of the derived cache key and the build refuses a runtime that carries another release."
       }
     },
 
     "spc": {
-      "version": "3.0.0-alpha1",
-      "commit": "2a1982ddae78ee0c20365ff05d0f595779fe79cf",
+      "version": "3.0.0",
       "fromSource": true,
-      "upstream": "github.com/crazywhalecc/static-php-cli (v3 branch, pinned by commit: no 3.0 release tag exists yet)",
+      "upstream": "github.com/crazywhalecc/static-php-cli (3.0.0 release tag's source archive)",
       "asset": {
         "format": "tar.gz",
-        "url": "https://github.com/crazywhalecc/static-php-cli/archive/{commit}.tar.gz",
+        "url": "https://github.com/crazywhalecc/static-php-cli/archive/refs/tags/{version}.tar.gz",
         "stripComponents": 1,
         "binary": "bin/spc",
-        "sha256": "3e1d0c0e0f51de70ea5dd21fb3bdcd3ea449554d2c36364e7ccea99cf504ede8"
+        "sha256": "89ed7ddc836def82741052b6601226936377bd8e1ce81cf080c4b90aee353157"
       },
       "unsupported": {
-        "windows-aarch64": "static-php-cli publishes no Windows ARM64 build (linux x86_64/aarch64, macOS x86_64/aarch64 and Windows x64 only)"
+        "windows-aarch64": "no Windows ARM64 PHP to run the source build tool (php.net publishes no Windows ARM64 build)"
       }
     },
 
