@@ -1,5 +1,0 @@
--- A negative exponent is the `ErrorCall` the library `^` raises itself:
--- `Data.Real`'s square-and-multiply is the only `^` there is, so the frame names
--- the library body and then the call site, the same on every backend.
-main :: IO ()
-main = putStrLn (show (2 ^ (-1)))

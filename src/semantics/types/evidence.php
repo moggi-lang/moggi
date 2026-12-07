@@ -345,7 +345,7 @@ function parkApplyConstraints(TypeCheckState $state, Ast\Apply $expr): void
  * a different one. `Ord [t]` for `[1, 2] < [1, 3]` is discharged here through
  * the list instance, but is no longer a leaf any pass can default by the time
  * the body finishes, so moving it out changes which obligations numeric
- * defaulting can see (`Lists.mog`, `Ordering-Comparisons.mog`).
+ * defaulting can see (`Data/List.mog`, `Data/Ord.mog` in the base suite).
  */
 function elaborateApplyEvidence(TypeCheckState $state, Ast\Apply $expr): void
 {
