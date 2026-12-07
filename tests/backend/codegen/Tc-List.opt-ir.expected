@@ -10,17 +10,17 @@ module
       t1 = dict_call __ev_Foldable->foldl(f, z, xs)
       ret t1
   function len()
-      t2 = call listLength(@__ev_Foldable_List, @joined)
+      t2 = call listLength(@__ev_Foldable_List__m_99c1b9391b, @joined)
       ret t2
   function total()
-      t4 = call __ev_Foldable_List()
-      t3 = dict_call t4->sum(@__ev_Num_Int, @joined)
+      t4 = call __ev_Foldable_List__m_99c1b9391b()
+      t3 = dict_call t4->sum(@__ev_Num_Int__m_2b42372ca6, @joined)
       ret t3
   function doubled()
-      t5 = call concatMap(@__ev_Foldable_List, @λ0, @joined)
+      t5 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ0, @joined)
       ret t5
   function leftFold()
-      t6 = call listFoldl(@__ev_Foldable_List, @λ1, 0, @joined)
+      t6 = call listFoldl(@__ev_Foldable_List__m_99c1b9391b, @λ1, 0, @joined)
       ret t6
   function built()
       ret [1, 2, 3]
@@ -28,11 +28,11 @@ module
       t7 = call tail(@built)
       ret intrinsic listCons#(1, t7)
   function same()
-      t9 = call __ev_Eq_List_1(@__ev_Eq_Int)
+      t9 = call __ev_Eq_List_1__m_99c1b9391b(@__ev_Eq_Int__m_505d948dec)
       t8 = dict_call t9->==(@built, [1, 2, 3])
       ret t8
   function builtLen()
-      t10 = call listLength(@__ev_Foldable_List, @built)
+      t10 = call listLength(@__ev_Foldable_List__m_99c1b9391b, @built)
       ret t10
   function sumHead(xs)
       match_return xs
@@ -77,8 +77,8 @@ module
       t22 = call zip(@taken, @dropped)
       ret t22
   function found()
-      t24 = call __ev_Foldable_List()
-      t23 = dict_call t24->elem(@__ev_Eq_Int, 3, @xs)
+      t24 = call __ev_Foldable_List__m_99c1b9391b()
+      t23 = dict_call t24->elem(@__ev_Eq_Int__m_505d948dec, 3, @xs)
       ret t23
   function whileTaken()
       t27 = call takeWhile(@λ3, @xs)
@@ -87,60 +87,60 @@ module
       t30 = call dropWhile(@λ4, @xs)
       ret t30
   function compDoubled()
-      t31 = call concatMap(@__ev_Foldable_List, @λ5, [1, 2, 3, 4])
+      t31 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ5, [1, 2, 3, 4])
       ret t31
   function compEvens()
-      t35 = call concatMap(@__ev_Foldable_List, @λ6, [1, 2, 3, 4, 5])
+      t35 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ6, [1, 2, 3, 4, 5])
       ret t35
   function pairs()
-      t40 = call concatMap(@__ev_Foldable_List, @λ7, [1, 2])
+      t40 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ7, [1, 2])
       ret t40
   function emptyGuard()
-      t42 = call concatMap(@__ev_Foldable_List, @λ9, [1, 2, 3])
+      t42 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ9, [1, 2, 3])
       ret t42
   function format(__ev_Show, xs)
-      t44 = call __ev_Show_List_1(__ev_Show)
+      t44 = call __ev_Show_List_1__m_99c1b9391b(__ev_Show)
       t43 = dict_call t44->show(xs)
       ret t43
   function shown()
-      t45 = call format(@__ev_Show_Bool, [@True, @False])
+      t45 = call format(@__ev_Show_Bool__m_885aafb575, [@True, @False])
       ret t45
   function λ0(x)
       ret [intrinsic intMul#(x, 2)]
   function λ1(acc, x)
       ret intrinsic intAdd#(acc, x)
   function λ2(x)
-      t19 = call __ev_Foldable_List()
-      t18 = dict_call t19->elem(@__ev_Eq_Int, x, [2, 4])
+      t19 = call __ev_Foldable_List__m_99c1b9391b()
+      t18 = dict_call t19->elem(@__ev_Eq_Int__m_505d948dec, x, [2, 4])
       ret t18
   function λ3(x)
-      t26 = call __ev_Foldable_List()
-      t25 = dict_call t26->elem(@__ev_Eq_Int, x, [1, 2, 3])
+      t26 = call __ev_Foldable_List__m_99c1b9391b()
+      t25 = dict_call t26->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2, 3])
       ret t25
   function λ4(x)
-      t29 = call __ev_Foldable_List()
-      t28 = dict_call t29->elem(@__ev_Eq_Int, x, [1, 2])
+      t29 = call __ev_Foldable_List__m_99c1b9391b()
+      t28 = dict_call t29->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2])
       ret t28
   function λ5(x)
       ret [intrinsic intMul#(x, 2)]
   function λ6(x)
-      t33 = call __ev_Foldable_List()
-      t32 = dict_call t33->elem(@__ev_Eq_Int, x, [3, 4, 5])
+      t33 = call __ev_Foldable_List__m_99c1b9391b()
+      t32 = dict_call t33->elem(@__ev_Eq_Int__m_505d948dec, x, [3, 4, 5])
       match_return t32
         arm True
             ret [x]
         arm False
             ret []
   function λ8(y)
-      t37 = call __ev_Foldable_List()
-      t36 = dict_call t37->elem(@__ev_Eq_Int, intrinsic intAdd#(x, y), [21, 22])
+      t37 = call __ev_Foldable_List__m_99c1b9391b()
+      t36 = dict_call t37->elem(@__ev_Eq_Int__m_505d948dec, intrinsic intAdd#(x, y), [21, 22])
       match_return t36
         arm True
             ret [intrinsic intAdd#(x, y)]
         arm False
             ret []
   function λ7(x)
-      t39 = call concatMap(@__ev_Foldable_List, partial λ8(x), [10, 20])
+      t39 = call concatMap(@__ev_Foldable_List__m_99c1b9391b, partial λ8(x), [10, 20])
       ret t39
   function λ9(x)
       ret []

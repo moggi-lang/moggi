@@ -1,7 +1,7 @@
 module
   function clampDemo()
       t0 = call __tuple2(0, 10)
-      t1 = call clamp(@__ev_Eq_Int, @__ev_Ord_Int, t0, 99)
+      t1 = call clamp(@__ev_Eq_Int__m_505d948dec, @__ev_Ord_Int__m_8866f3f964, t0, 99)
       ret t1
   function charDemo()
       t2 = call isDigit('\u{37}')
@@ -9,11 +9,11 @@ module
   function altMaybeDemo()
       t3 = call Data.Maybe::Just(1)
       t4 = call Data.Maybe::Just(2)
-      t6 = call __ev_Alternative_Maybe()
+      t6 = call __ev_Alternative_Maybe__m_19110179cc()
       t5 = dict_call t6-><|>(t3, t4)
       ret t5
   function altListDemo()
-      t8 = call __ev_Alternative_List()
+      t8 = call __ev_Alternative_List__m_99c1b9391b()
       t7 = dict_call t8-><|>([1], [2, 3])
       ret t7
   function pairDemo()

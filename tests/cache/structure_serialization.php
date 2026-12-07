@@ -34,7 +34,7 @@ $assert(
     'a plain node no longer scrubs its inferred-type projection',
 );
 $assert(
-    structureSemanticFields(Ast\EvidenceRef::class) === ['inferredType', 'inferredInternalType', 'class', 'context'],
+    structureSemanticFields(Ast\EvidenceRef::class) === ['inferredType', 'inferredInternalType', 'class', 'context', 'evidenceModule'],
     'the evidence reference rule changed',
 );
 $assert(
@@ -45,6 +45,7 @@ $assert(
         'evidence',
         'evidenceInstance',
         'contextEvidence',
+        'evidenceModule',
     ],
     'the evidence method rule changed',
 );

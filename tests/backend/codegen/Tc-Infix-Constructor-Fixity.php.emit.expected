@@ -9,8 +9,8 @@ require_once __DIR__ . '/../../../libraries/base/src/Data/List.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Type/Reflection.php';
 
-use function Data\Eq\__ev_Eq_Int;
-use function Data\List\__ev_Eq_List_1;
+use function Data\Eq\__ev_Eq_Int__m_505d948dec;
+use function Data\List\__ev_Eq_List_1__m_99c1b9391b;
 use function Moggi\Internal\Type\Reflection\kindFun;
 use function Moggi\Internal\Type\Reflection\mkTyCon;
 use function Moggi\Internal\Type\Reflection\mkTyConApp;
@@ -22,7 +22,7 @@ function __fn_3a3e($v0, $v1) {
     return [':>', $v0, $v1];
 }
 
-function __ev_Typeable_Chain_1($__ev_Typeable): array {
+function __ev_Typeable_Chain_1__m_0b75cc25dc($__ev_Typeable): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf($__ev_Typeable, ...$args)
     ];
@@ -46,7 +46,7 @@ function ok() {
         $x = $__scrut_0[1];
         $xs = $__scrut_0[2];
         if (($x === 1) === true) {
-            $__t11 = __ev_Eq_List_1(__ev_Eq_Int());
+            $__t11 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
             $__t10 = ($__t11["=="])($xs, [2, 3]);
             $__t9 = $__t10;
         }

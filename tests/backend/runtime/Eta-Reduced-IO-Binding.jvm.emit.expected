@@ -32,11 +32,11 @@ public class moggi.Main {
 
   public static java.lang.Object __w_tryAny(java.lang.Object);
     Code:
-         0: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException:()Ljava/lang/Object;
+         0: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException__m_bab81ccc39:()Ljava/lang/Object;
          3: astore_1
-         4: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException:()Ljava/lang/Object;
+         4: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException__m_bab81ccc39:()Ljava/lang/Object;
          7: astore_2
-         8: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException:()Ljava/lang/Object;
+         8: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException__m_bab81ccc39:()Ljava/lang/Object;
         11: astore_3
         12: aload_0
         13: astore        4
@@ -108,7 +108,7 @@ public class moggi.Main {
          5: aload_3
          6: invokestatic  #75                 // Method combine:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
          9: astore        4
-        11: invokestatic  #80                 // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
+        11: invokestatic  #80                 // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
         14: astore        5
         16: aload         5
         18: ldc           #82                 // String show
@@ -258,11 +258,11 @@ public class moggi.Main {
         22: aload_0
         23: invokespecial #36                 // Method moggi/rt/IO."<init>":(Ljava/lang/Object;)V
         26: astore_1
-        27: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException:()Ljava/lang/Object;
+        27: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException__m_bab81ccc39:()Ljava/lang/Object;
         30: astore_2
-        31: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException:()Ljava/lang/Object;
+        31: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException__m_bab81ccc39:()Ljava/lang/Object;
         34: astore_3
-        35: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException:()Ljava/lang/Object;
+        35: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException__m_bab81ccc39:()Ljava/lang/Object;
         38: astore        4
         40: aload_1
         41: astore        5
@@ -329,11 +329,11 @@ public class moggi.Main {
        175: aload         11
        177: invokespecial #36                 // Method moggi/rt/IO."<init>":(Ljava/lang/Object;)V
        180: astore        12
-       182: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException:()Ljava/lang/Object;
+       182: invokestatic  #43                 // Method moggi/Moggi/Exception/Type.__ev_Typeable_SomeException__m_bab81ccc39:()Ljava/lang/Object;
        185: astore        13
-       187: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException:()Ljava/lang/Object;
+       187: invokestatic  #46                 // Method moggi/Moggi/Exception/Type.__ev_Show_SomeException__m_bab81ccc39:()Ljava/lang/Object;
        190: astore        14
-       192: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException:()Ljava/lang/Object;
+       192: invokestatic  #49                 // Method moggi/Moggi/Exception/Type.__ev_Exception_SomeException__m_bab81ccc39:()Ljava/lang/Object;
        195: astore        15
        197: aload         12
        199: astore        16
@@ -489,7 +489,7 @@ public class moggi.Main {
 
   public static java.lang.Object __ioThunk5();
     Code:
-         0: invokestatic  #188                // Method moggi/System/IO/Base.__ev_Applicative_IO:()Ljava/lang/Object;
+         0: invokestatic  #188                // Method moggi/System/IO/Base.__ev_Applicative_IO__m_1b0908cbce:()Ljava/lang/Object;
          3: astore_0
          4: aload_0
          5: ldc           #190                // String pure
@@ -509,7 +509,7 @@ public class moggi.Main {
 
   public static java.lang.Object __ioThunk6();
     Code:
-         0: invokestatic  #197                // Method moggi/Control/Monad/Fail.__ev_MonadFail_IO:()Ljava/lang/Object;
+         0: invokestatic  #197                // Method moggi/Control/Monad/Fail.__ev_MonadFail_IO__m_7b8881f966:()Ljava/lang/Object;
          3: astore_0
          4: aload_0
          5: ldc           #199                // String fail

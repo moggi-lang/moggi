@@ -1,7 +1,7 @@
 program
   data P
     constructor P
-  function __ev_Typeable_P_typeRepOf :: TypeRep P
+  function __ev_Typeable_P__m_b0000ec1c8_typeRepOf :: TypeRep P
     apply
       apply
         apply
@@ -17,7 +17,7 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   data Q
     constructor Q
-  function __ev_Typeable_Q_typeRepOf :: TypeRep Q
+  function __ev_Typeable_Q__m_b0000ec1c8_typeRepOf :: TypeRep Q
     apply
       apply
         apply
@@ -33,11 +33,11 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   class Both a b
     method both :: a -> b -> String = default
-  function __ev_Both_P_Bool_both :: P -> Bool -> String
+  function __ev_Both_P_Bool__m_b0000ec1c8_both :: P -> Bool -> String
     pat_var x
     pat_var y
     string "default"
-  function __ev_Both_Q_Int_both :: Q -> Int -> String
+  function __ev_Both_Q_Int__m_b0000ec1c8_both :: Q -> Int -> String
     pat_var x
     pat_var y
     string "default"
@@ -45,20 +45,20 @@ program
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance P Bool
+          instance P Bool module=Main
         constructor_ref P
       constructor_ref True
   function other :: String
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance Q Int
+          instance Q Int module=Main
         constructor_ref Q
       type_asc Int
         integer 1
   data VP
     constructor VP
-  function __ev_Typeable_VP_typeRepOf :: TypeRep VP
+  function __ev_Typeable_VP__m_b0000ec1c8_typeRepOf :: TypeRep VP
     apply
       apply
         apply
@@ -75,7 +75,7 @@ program
   newtype VW
     constructor VW
       field  :: VP
-  function __ev_Typeable_VW_typeRepOf :: TypeRep VW
+  function __ev_Typeable_VW__m_b0000ec1c8_typeRepOf :: TypeRep VW
     apply
       apply
         apply
@@ -89,7 +89,7 @@ program
             string "VW"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Both_VW_Bool_both :: VW -> Bool -> String
+  function __ev_Both_VW_Bool__m_b0000ec1c8_both :: VW -> Bool -> String
     pat_var _p0
     pat_var _p1
     case
@@ -108,7 +108,7 @@ program
             pat_con VP
           pat_con False
         string "wf"
-  function __ev_Both_VP_Bool_both :: __Dict_Both VW Bool -> VP -> Bool -> String
+  function __ev_Both_VP_Bool__m_b0000ec1c8_both :: __Dict_Both VW Bool -> VP -> Bool -> String
     pat_var __ev_Both
     pat_var __v0
     pat_var __v1
@@ -123,6 +123,6 @@ program
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance VP Bool
+          instance VP Bool module=Main
         constructor_ref VP
       constructor_ref True

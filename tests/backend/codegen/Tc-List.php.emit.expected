@@ -11,11 +11,11 @@ require_once __DIR__ . '/../../../libraries/base/src/Data/Num.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
 require_once __DIR__ . '/../../../libraries/base/src/Text/Show.php';
 
-use function Data\Eq\__ev_Eq_Int;
+use function Data\Eq\__ev_Eq_Int__m_505d948dec;
 use function Data\Foldable\concatMap;
-use function Data\List\__ev_Eq_List_1;
-use function Data\List\__ev_Foldable_List;
-use function Data\List\__ev_Show_List_1;
+use function Data\List\__ev_Eq_List_1__m_99c1b9391b;
+use function Data\List\__ev_Foldable_List__m_99c1b9391b;
+use function Data\List\__ev_Show_List_1__m_99c1b9391b;
 use function Data\List\drop;
 use function Data\List\dropWhile;
 use function Data\List\filter;
@@ -24,8 +24,8 @@ use function Data\List\tail;
 use function Data\List\take;
 use function Data\List\takeWhile;
 use function Data\List\zip;
-use function Data\Num\__ev_Num_Int;
-use function Text\Show\__ev_Show_Bool;
+use function Data\Num\__ev_Num_Int__m_2b42372ca6;
+use function Text\Show\__ev_Show_Bool__m_885aafb575;
 
 function moggi_u64_add(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao + $bo; $c = ($lo >> 32) & 0xffffffff; $hi = ($ah + $bh + $c) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
 function moggi_u64_sub(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao - $bo; $bw = $lo < 0 ? 1 : 0; $hi = ($ah - $bh - $bw) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
@@ -52,21 +52,21 @@ function listFoldl($__ev_Foldable, $f, $z, $xs) {
 }
 
 function len() {
-    return listLength(__ev_Foldable_List(), joined());
+    return listLength(__ev_Foldable_List__m_99c1b9391b(), joined());
 }
 
 function total() {
-    $__t4 = __ev_Foldable_List();
-    $__t3 = ($__t4["sum"])(__ev_Num_Int(), joined());
+    $__t4 = __ev_Foldable_List__m_99c1b9391b();
+    $__t3 = ($__t4["sum"])(__ev_Num_Int__m_2b42372ca6(), joined());
     return $__t3;
 }
 
 function doubled() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], joined());
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], joined());
 }
 
 function leftFold() {
-    return listFoldl(__ev_Foldable_List(), fn($acc, $x) => (\is_int($__m64 = $acc + $x) ? $__m64 : moggi_u64_add($acc, $x)), 0, joined());
+    return listFoldl(__ev_Foldable_List__m_99c1b9391b(), fn($acc, $x) => (\is_int($__m64 = $acc + $x) ? $__m64 : moggi_u64_add($acc, $x)), 0, joined());
 }
 
 function built() {
@@ -79,13 +79,13 @@ function fromCons() {
 }
 
 function same() {
-    $__t9 = __ev_Eq_List_1(__ev_Eq_Int());
+    $__t9 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
     $__t8 = ($__t9["=="])(built(), [1, 2, 3]);
     return $__t8;
 }
 
 function builtLen() {
-    return listLength(__ev_Foldable_List(), built());
+    return listLength(__ev_Foldable_List__m_99c1b9391b(), built());
 }
 
 function sumHead($xs) {
@@ -161,8 +161,8 @@ function zipped() {
 }
 
 function found() {
-    $__t24 = __ev_Foldable_List();
-    $__t23 = ($__t24["elem"])(__ev_Eq_Int(), 3, xs());
+    $__t24 = __ev_Foldable_List__m_99c1b9391b();
+    $__t23 = ($__t24["elem"])(__ev_Eq_Int__m_505d948dec(), 3, xs());
     return $__t23;
 }
 
@@ -175,29 +175,29 @@ function whileDropped() {
 }
 
 function compDoubled() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], [1, 2, 3, 4]);
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], [1, 2, 3, 4]);
 }
 
 function compEvens() {
-    return concatMap(__ev_Foldable_List(), fn($x) => __lambda_6($x), [1, 2, 3, 4, 5]);
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_6($x), [1, 2, 3, 4, 5]);
 }
 
 function pairs() {
-    return concatMap(__ev_Foldable_List(), fn($x) => __lambda_7($x), [1, 2]);
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_7($x), [1, 2]);
 }
 
 function emptyGuard() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [], [1, 2, 3]);
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => [], [1, 2, 3]);
 }
 
 function format($__ev_Show, $xs) {
-    $__t44 = __ev_Show_List_1($__ev_Show);
+    $__t44 = __ev_Show_List_1__m_99c1b9391b($__ev_Show);
     $__t43 = ($__t44["show"])($xs);
     return $__t43;
 }
 
 function shown() {
-    return format(__ev_Show_Bool(), [true, false]);
+    return format(__ev_Show_Bool__m_885aafb575(), [true, false]);
 }
 
 function __lambda_0($x) {
@@ -209,20 +209,20 @@ function __lambda_1($acc, $x) {
 }
 
 function __lambda_2($x) {
-    $__t19 = __ev_Foldable_List();
-    $__t18 = ($__t19["elem"])(__ev_Eq_Int(), $x, [2, 4]);
+    $__t19 = __ev_Foldable_List__m_99c1b9391b();
+    $__t18 = ($__t19["elem"])(__ev_Eq_Int__m_505d948dec(), $x, [2, 4]);
     return $__t18;
 }
 
 function __lambda_3($x) {
-    $__t26 = __ev_Foldable_List();
-    $__t25 = ($__t26["elem"])(__ev_Eq_Int(), $x, [1, 2, 3]);
+    $__t26 = __ev_Foldable_List__m_99c1b9391b();
+    $__t25 = ($__t26["elem"])(__ev_Eq_Int__m_505d948dec(), $x, [1, 2, 3]);
     return $__t25;
 }
 
 function __lambda_4($x) {
-    $__t29 = __ev_Foldable_List();
-    $__t28 = ($__t29["elem"])(__ev_Eq_Int(), $x, [1, 2]);
+    $__t29 = __ev_Foldable_List__m_99c1b9391b();
+    $__t28 = ($__t29["elem"])(__ev_Eq_Int__m_505d948dec(), $x, [1, 2]);
     return $__t28;
 }
 
@@ -231,8 +231,8 @@ function __lambda_5($x) {
 }
 
 function __lambda_6($x) {
-    $__t33 = __ev_Foldable_List();
-    $__t32 = ($__t33["elem"])(__ev_Eq_Int(), $x, [3, 4, 5]);
+    $__t33 = __ev_Foldable_List__m_99c1b9391b();
+    $__t32 = ($__t33["elem"])(__ev_Eq_Int__m_505d948dec(), $x, [3, 4, 5]);
     return match ($__t32) {
         true => [$x],
         false => [],
@@ -240,8 +240,8 @@ function __lambda_6($x) {
 }
 
 function __lambda_8($x, $y) {
-    $__t37 = __ev_Foldable_List();
-    $__t36 = ($__t37["elem"])(__ev_Eq_Int(), (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y)), [21, 22]);
+    $__t37 = __ev_Foldable_List__m_99c1b9391b();
+    $__t36 = ($__t37["elem"])(__ev_Eq_Int__m_505d948dec(), (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y)), [21, 22]);
     return match ($__t36) {
         true => [(\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y))],
         false => [],
@@ -249,7 +249,7 @@ function __lambda_8($x, $y) {
 }
 
 function __lambda_7($x) {
-    return concatMap(__ev_Foldable_List(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], [10, 20]);
+    return concatMap(__ev_Foldable_List__m_99c1b9391b(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], [10, 20]);
 }
 
 function __lambda_9($x) {

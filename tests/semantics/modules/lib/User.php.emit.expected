@@ -15,7 +15,7 @@ function User($id) {
     return ['User', $id];
 }
 
-function __ev_Typeable_User(): array {
+function __ev_Typeable_User__m_933938f5b9(): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf(...$args)
     ];

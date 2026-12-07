@@ -34,9 +34,9 @@
 {
   .maxstack 64
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
   ldarg.0
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   ret
@@ -105,7 +105,7 @@
   call object Moggi.Main::'combine'(object, object)
   stloc.0
   .line 18, 18 : 14, 14 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
   stloc.1
   .line 18, 18 : 14, 14 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldloc.1
@@ -257,9 +257,9 @@
   newobj instance void Moggi.Rt.IO::.ctor(object)
   stloc.1
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
   ldloc.1
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   stloc.2
@@ -319,9 +319,9 @@ match_end_V3:
   newobj instance void Moggi.Rt.IO::.ctor(object)
   stloc.s 9
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
   ldloc.s 9
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   stloc.s 10
@@ -479,7 +479,7 @@ MAIN_END:
   .maxstack 64
   .locals init (object V0, object V1, object V2)
   .line 29, 29 : 17, 17 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.System.IO.Base::'__ev_Applicative_IO'()
+  call object Moggi.System.IO.Base::'__ev_Applicative_IO__m_1b0908cbce'()
   stloc.0
   .line 29, 29 : 17, 17 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldloc.0
@@ -505,7 +505,7 @@ MAIN_END:
   .maxstack 64
   .locals init (object V0, object V1, object V2)
   .line 33, 33 : 18, 18 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Control.Monad.Fail::'__ev_MonadFail_IO'()
+  call object Moggi.Control.Monad.Fail::'__ev_MonadFail_IO__m_7b8881f966'()
   stloc.0
   .line 33, 33 : 18, 18 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldloc.0

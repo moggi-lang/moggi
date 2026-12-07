@@ -258,7 +258,7 @@ public class moggi.Main {
         38: aload_3
         39: invokestatic  #97                 // Method apply3:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
         42: astore        4
-        44: invokestatic  #102                // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
+        44: invokestatic  #102                // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
         47: astore        5
         49: aload         5
         51: ldc           #104                // String show

@@ -10,9 +10,9 @@ require_once __DIR__ . '/../../../libraries/base/src/System/IO.php';
 require_once __DIR__ . '/../../../libraries/base/src/System/IO/Base.php';
 
 use function Data\Foldable\traverse_;
-use function Data\List\__ev_Foldable_List;
-use function System\IO\Base\__ev_Applicative_IO;
-use function System\IO\Base\__ev_Functor_IO;
+use function Data\List\__ev_Foldable_List__m_99c1b9391b;
+use function System\IO\Base\__ev_Applicative_IO__m_1b0908cbce;
+use function System\IO\Base\__ev_Functor_IO__m_1b0908cbce;
 use function System\IO\putStrLn;
 
 function sequenceLocal($_p0) {
@@ -58,7 +58,7 @@ function __w_main() {
     }];
     $__t9 = __w_sequenceLocal([$__t6, $__t8]);
     $__t10 = \System\IO\__w_putStrLn("traverse_");
-    $__t11 = traverse_(__ev_Foldable_List(), __ev_Functor_IO(), __ev_Applicative_IO(), putStrLn(...), ["c", "d"]);
+    $__t11 = traverse_(__ev_Foldable_List__m_99c1b9391b(), __ev_Functor_IO__m_1b0908cbce(), __ev_Applicative_IO__m_1b0908cbce(), putStrLn(...), ["c", "d"]);
     \Moggi\ioRun($__t11);
     return null;
 }

@@ -138,7 +138,7 @@
   call object Moggi.Rt.RT::Apply1(object, object)
   stloc.2
   .line 27, 27 : 3, 3 'tests/backend/runtime/Exec-Capture-Spelling.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
   stloc.3
   .line 27, 27 : 3, 3 'tests/backend/runtime/Exec-Capture-Spelling.mog'
   ldloc.3

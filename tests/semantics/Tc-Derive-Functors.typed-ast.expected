@@ -3,7 +3,7 @@ program
     constructor Box
       field  :: a
     deriving (Functor, Foldable, Traversable, Eq)
-  function __ev_Functor_Box_map :: t5 -> t3 -> Box t5 -> Box t3
+  function __ev_Functor_Box__m_b0000ec1c8_map :: t5 -> t3 -> Box t5 -> Box t3
     pat_var __f
     pat_var __x
     case
@@ -16,7 +16,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Foldable_Box_foldr :: t27 -> t25 -> t25 -> t25 -> Box t27 -> t25
+  function __ev_Foldable_Box__m_b0000ec1c8_foldr :: t27 -> t25 -> t25 -> t25 -> Box t27 -> t25
     pat_var __f
     pat_var __z
     pat_var __x
@@ -30,7 +30,7 @@ program
             variable __f
             variable __v0
           variable __z
-  function __ev_Foldable_Box_fold :: __Dict_Semigroup t28 -> __Dict_Monoid t28 -> Box t28 -> t28
+  function __ev_Foldable_Box__m_b0000ec1c8_fold :: __Dict_Semigroup t28 -> __Dict_Monoid t28 -> Box t28 -> t28
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -39,14 +39,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Box
+              instance Box module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Box_foldMap :: __Dict_Semigroup t52 -> __Dict_Monoid t52 -> t48 -> t52 -> Box t48 -> t52
+  function __ev_Foldable_Box__m_b0000ec1c8_foldMap :: __Dict_Semigroup t52 -> __Dict_Monoid t52 -> t48 -> t52 -> Box t48 -> t52
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -55,7 +55,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var x
             pat_var acc
@@ -68,7 +68,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Box_foldl :: t61 -> t57 -> t61 -> t61 -> Box t57 -> t61
+  function __ev_Foldable_Box__m_b0000ec1c8_foldl :: t61 -> t57 -> t61 -> t61 -> Box t57 -> t61
     pat_var f
     pat_var z
     pat_var t
@@ -82,9 +82,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Box
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Box module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -100,13 +100,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Box_toList :: Box t87 -> [t87]
+  function __ev_Foldable_Box__m_b0000ec1c8_toList :: Box t87 -> [t87]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var x
             pat_var xs
@@ -115,26 +115,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Box_null :: Box t93 -> Bool
+  function __ev_Foldable_Box__m_b0000ec1c8_null :: Box t93 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Box_length :: Box t97 -> Int
+  function __ev_Foldable_Box__m_b0000ec1c8_length :: Box t97 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var n
             pat_wild _
@@ -143,7 +143,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Box_elem :: __Dict_Eq t108 -> t108 -> Box t108 -> Bool
+  function __ev_Foldable_Box__m_b0000ec1c8_elem :: __Dict_Eq t108 -> t108 -> Box t108 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -151,7 +151,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Box
+          evidence_ref Foldable Box module=Main
         lambda
           pat_var y
           apply
@@ -160,14 +160,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Box_maximum :: __Dict_Eq t127 -> __Dict_Ord t127 -> Box t127 -> t127
+  function __ev_Foldable_Box__m_b0000ec1c8_maximum :: __Dict_Eq t127 -> __Dict_Ord t127 -> Box t127 -> t127
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Box
+          instance Box module=Main
         variable t
       alt
         pat_nil
@@ -207,14 +207,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Box_minimum :: __Dict_Eq t156 -> __Dict_Ord t156 -> Box t156 -> t156
+  function __ev_Foldable_Box__m_b0000ec1c8_minimum :: __Dict_Eq t156 -> __Dict_Ord t156 -> Box t156 -> t156
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Box
+          instance Box module=Main
         variable t
       alt
         pat_nil
@@ -254,14 +254,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Box_sum :: __Dict_Num t169 -> Box t169 -> t169
+  function __ev_Foldable_Box__m_b0000ec1c8_sum :: __Dict_Num t169 -> Box t169 -> t169
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var a
             pat_var b
@@ -275,14 +275,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Box_product :: __Dict_Num t182 -> Box t182 -> t182
+  function __ev_Foldable_Box__m_b0000ec1c8_product :: __Dict_Num t182 -> Box t182 -> t182
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var a
             pat_var b
@@ -296,7 +296,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Box_foldr1 :: t197 -> t197 -> t197 -> Box t197 -> t197
+  function __ev_Foldable_Box__m_b0000ec1c8_foldr1 :: t197 -> t197 -> t197 -> Box t197 -> t197
     pat_var f
     pat_var t
     let
@@ -331,15 +331,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Box
+            instance Box module=Main
           variable t
-  function __ev_Foldable_Box_foldl1 :: t218 -> t218 -> t218 -> Box t218 -> t218
+  function __ev_Foldable_Box__m_b0000ec1c8_foldl1 :: t218 -> t218 -> t218 -> Box t218 -> t218
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Box
+          instance Box module=Main
         variable t
       alt
         pat_nil
@@ -379,7 +379,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Box_traverse :: __Dict_Functor t240 -> __Dict_Applicative t240 -> t286 -> t240 t242 -> Box t286 -> t240 Box t242
+  function __ev_Traversable_Box__m_b0000ec1c8_traverse :: __Dict_Functor t240 -> __Dict_Applicative t240 -> t286 -> t240 t242 -> Box t286 -> t240 Box t242
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -398,7 +398,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Traversable_Box_sequenceA :: __Dict_Functor t293 -> __Dict_Applicative t293 -> Box t293 t294 -> t293 Box t294
+  function __ev_Traversable_Box__m_b0000ec1c8_sequenceA :: __Dict_Functor t293 -> __Dict_Applicative t293 -> Box t293 t294 -> t293 Box t294
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -407,14 +407,14 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Box
+              instance Box module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Box_mapM :: __Dict_Functor t341 -> __Dict_Applicative t341 -> __Dict_Monad t341 -> t342 -> t341 t343 -> Box t342 -> t341 Box t343
+  function __ev_Traversable_Box__m_b0000ec1c8_mapM :: __Dict_Functor t341 -> __Dict_Applicative t341 -> __Dict_Monad t341 -> t342 -> t341 t343 -> Box t342 -> t341 Box t343
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -425,12 +425,12 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Box
+              instance Box module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Box_sequence :: __Dict_Functor t404 -> __Dict_Applicative t404 -> __Dict_Monad t404 -> Box t404 t405 -> t404 Box t405
+  function __ev_Traversable_Box__m_b0000ec1c8_sequence :: __Dict_Functor t404 -> __Dict_Applicative t404 -> __Dict_Monad t404 -> Box t404 t405 -> t404 Box t405
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -439,11 +439,11 @@ program
       apply
         apply
           evidence_method Traversable.sequenceA evidence= nullary=0
-            instance Box
+            instance Box module=Main
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Eq_Box_1_Op3d3d :: __Dict_Eq t466 -> Box t466 -> Box t466 -> Bool
+  function __ev_Eq_Box_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t466 -> Box t466 -> Box t466 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -465,7 +465,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Box_1_Op2f3d :: __Dict_Eq t466 -> Box t466 -> Box t466 -> Bool
+  function __ev_Eq_Box_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t466 -> Box t466 -> Box t466 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -494,7 +494,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Typeable_Box_1_typeRepOf :: __Dict_Typeable t487 -> TypeRep Box t487
+  function __ev_Typeable_Box_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t487 -> TypeRep Box t487
     pat_var __ev_Typeable
     apply
       apply
@@ -524,7 +524,7 @@ program
       field  :: a
       field  :: b
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Pair_1_map :: t505 -> t502 -> Pair t497 t505 -> Pair t497 t502
+  function __ev_Functor_Pair_1__m_b0000ec1c8_map :: t505 -> t502 -> Pair t497 t505 -> Pair t497 t502
     pat_var __f
     pat_var __x
     case
@@ -540,7 +540,7 @@ program
           apply
             variable __f
             variable __v1
-  function __ev_Foldable_Pair_1_foldr :: t532 -> t529 -> t529 -> t529 -> Pair t509 t532 -> t529
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr :: t532 -> t529 -> t529 -> t529 -> Pair t509 t532 -> t529
     pat_var __f
     pat_var __z
     pat_var __x
@@ -555,7 +555,7 @@ program
             variable __f
             variable __v1
           variable __z
-  function __ev_Foldable_Pair_1_fold :: __Dict_Semigroup t533 -> __Dict_Monoid t533 -> Pair t509 t533 -> t533
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_fold :: __Dict_Semigroup t533 -> __Dict_Monoid t533 -> Pair t509 t533 -> t533
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -564,14 +564,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Pair a
+              instance Pair a module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Pair_1_foldMap :: __Dict_Semigroup t562 -> __Dict_Monoid t562 -> t558 -> t562 -> Pair t509 t558 -> t562
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t562 -> __Dict_Monoid t562 -> t558 -> t562 -> Pair t509 t558 -> t562
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -580,7 +580,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_var x
             pat_var acc
@@ -593,7 +593,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Pair_1_foldl :: t574 -> t570 -> t574 -> t574 -> Pair t509 t570 -> t574
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl :: t574 -> t570 -> t574 -> t574 -> Pair t509 t570 -> t574
     pat_var f
     pat_var z
     pat_var t
@@ -607,9 +607,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Pair a
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Pair a module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -625,13 +625,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Pair_1_toList :: Pair t509 t593 -> [t593]
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_toList :: Pair t509 t593 -> [t593]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_var x
             pat_var xs
@@ -640,26 +640,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Pair_1_null :: Pair t509 t602 -> Bool
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_null :: Pair t509 t602 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Pair_1_length :: Pair t509 t609 -> Int
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_length :: Pair t509 t609 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_var n
             pat_wild _
@@ -668,7 +668,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Pair_1_elem :: __Dict_Eq t623 -> t623 -> Pair t509 t623 -> Bool
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_elem :: __Dict_Eq t623 -> t623 -> Pair t509 t623 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -676,7 +676,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Pair a
+          evidence_ref Foldable Pair a module=Main
         lambda
           pat_var y
           apply
@@ -685,14 +685,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Pair_1_maximum :: __Dict_Eq t650 -> __Dict_Ord t650 -> Pair t509 t650 -> t650
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_maximum :: __Dict_Eq t650 -> __Dict_Ord t650 -> Pair t509 t650 -> t650
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Pair a
+          instance Pair a module=Main
         variable t
       alt
         pat_nil
@@ -732,14 +732,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Pair_1_minimum :: __Dict_Eq t682 -> __Dict_Ord t682 -> Pair t509 t682 -> t682
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_minimum :: __Dict_Eq t682 -> __Dict_Ord t682 -> Pair t509 t682 -> t682
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Pair a
+          instance Pair a module=Main
         variable t
       alt
         pat_nil
@@ -779,14 +779,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Pair_1_sum :: __Dict_Num t695 -> Pair t509 t695 -> t695
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_sum :: __Dict_Num t695 -> Pair t509 t695 -> t695
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_var a
             pat_var b
@@ -800,14 +800,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Pair_1_product :: __Dict_Num t712 -> Pair t509 t712 -> t712
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_product :: __Dict_Num t712 -> Pair t509 t712 -> t712
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           lambda
             pat_var a
             pat_var b
@@ -821,7 +821,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Pair_1_foldr1 :: t730 -> t730 -> t730 -> Pair t509 t730 -> t730
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr1 :: t730 -> t730 -> t730 -> Pair t509 t730 -> t730
     pat_var f
     pat_var t
     let
@@ -856,15 +856,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           variable t
-  function __ev_Foldable_Pair_1_foldl1 :: t757 -> t757 -> t757 -> Pair t509 t757 -> t757
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl1 :: t757 -> t757 -> t757 -> Pair t509 t757 -> t757
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Pair a
+          instance Pair a module=Main
         variable t
       alt
         pat_nil
@@ -904,7 +904,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Pair_1_traverse :: __Dict_Functor t784 -> __Dict_Applicative t784 -> t831 -> t784 t786 -> Pair t770 t831 -> t784 Pair t770 t786
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_traverse :: __Dict_Functor t784 -> __Dict_Applicative t784 -> t831 -> t784 t786 -> Pair t770 t831 -> t784 Pair t770 t786
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -930,7 +930,7 @@ program
           apply
             variable __f
             variable __v1
-  function __ev_Traversable_Pair_1_sequenceA :: __Dict_Functor t844 -> __Dict_Applicative t844 -> Pair t770 t844 t845 -> t844 Pair t770 t845
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t844 -> __Dict_Applicative t844 -> Pair t770 t844 t845 -> t844 Pair t770 t845
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -939,14 +939,14 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Pair a
+              instance Pair a module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Pair_1_mapM :: __Dict_Functor t906 -> __Dict_Applicative t906 -> __Dict_Monad t906 -> t907 -> t906 t908 -> Pair t770 t907 -> t906 Pair t770 t908
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_mapM :: __Dict_Functor t906 -> __Dict_Applicative t906 -> __Dict_Monad t906 -> t907 -> t906 t908 -> Pair t770 t907 -> t906 Pair t770 t908
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -957,12 +957,12 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Pair a
+              instance Pair a module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Pair_1_sequence :: __Dict_Functor t981 -> __Dict_Applicative t981 -> __Dict_Monad t981 -> Pair t770 t981 t982 -> t981 Pair t770 t982
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequence :: __Dict_Functor t981 -> __Dict_Applicative t981 -> __Dict_Monad t981 -> Pair t770 t981 t982 -> t981 Pair t770 t982
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -971,11 +971,11 @@ program
       apply
         apply
           evidence_method Traversable.sequenceA evidence= nullary=0
-            instance Pair a
+            instance Pair a module=Main
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_h_809ab9f3cbd4cefa_typeRepOf :: __Dict_Typeable t1051 -> __Dict_Typeable t1052 -> TypeRep Pair t1051 t1052
+  function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1051 -> __Dict_Typeable t1052 -> TypeRep Pair t1051 t1052
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -1018,7 +1018,7 @@ program
       field  :: Tree a
       field  :: Tree a
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Tree_map :: t1075 -> t1071 -> Tree t1075 -> Tree t1071
+  function __ev_Functor_Tree__m_b0000ec1c8_map :: t1075 -> t1071 -> Tree t1075 -> Tree t1071
     pat_var __f
     pat_var __x
     case
@@ -1041,16 +1041,16 @@ program
             apply
               apply
                 evidence_method Functor.map evidence= nullary=0
-                  instance Tree
+                  instance Tree module=Main
                 variable __f
               variable __v0
           apply
             apply
               evidence_method Functor.map evidence= nullary=0
-                instance Tree
+                instance Tree module=Main
               variable __f
             variable __v1
-  function __ev_Foldable_Tree_foldr :: t1107 -> t1103 -> t1103 -> t1103 -> Tree t1107 -> t1103
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldr :: t1107 -> t1103 -> t1103 -> t1103 -> Tree t1107 -> t1103
     pat_var __f
     pat_var __z
     pat_var __x
@@ -1072,18 +1072,18 @@ program
           apply
             apply
               evidence_method Foldable.foldr evidence= nullary=0
-                instance Tree
+                instance Tree module=Main
               variable __f
             apply
               apply
                 apply
                   evidence_method Foldable.foldr evidence= nullary=0
-                    instance Tree
+                    instance Tree module=Main
                   variable __f
                 variable __z
               variable __v1
           variable __v0
-  function __ev_Foldable_Tree_fold :: __Dict_Semigroup t1114 -> __Dict_Monoid t1114 -> Tree t1114 -> t1114
+  function __ev_Foldable_Tree__m_b0000ec1c8_fold :: __Dict_Semigroup t1114 -> __Dict_Monoid t1114 -> Tree t1114 -> t1114
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -1092,14 +1092,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Tree
+              instance Tree module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Tree_foldMap :: __Dict_Semigroup t1138 -> __Dict_Monoid t1138 -> t1134 -> t1138 -> Tree t1134 -> t1138
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1138 -> __Dict_Monoid t1138 -> t1134 -> t1138 -> Tree t1134 -> t1138
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -1108,7 +1108,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_var x
             pat_var acc
@@ -1121,7 +1121,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Tree_foldl :: t1147 -> t1143 -> t1147 -> t1147 -> Tree t1143 -> t1147
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldl :: t1147 -> t1143 -> t1147 -> t1147 -> Tree t1143 -> t1147
     pat_var f
     pat_var z
     pat_var t
@@ -1135,9 +1135,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Tree
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Tree module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -1153,13 +1153,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Tree_toList :: Tree t1162 -> [t1162]
+  function __ev_Foldable_Tree__m_b0000ec1c8_toList :: Tree t1162 -> [t1162]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_var x
             pat_var xs
@@ -1168,26 +1168,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Tree_null :: Tree t1168 -> Bool
+  function __ev_Foldable_Tree__m_b0000ec1c8_null :: Tree t1168 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Tree_length :: Tree t1172 -> Int
+  function __ev_Foldable_Tree__m_b0000ec1c8_length :: Tree t1172 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_var n
             pat_wild _
@@ -1196,7 +1196,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Tree_elem :: __Dict_Eq t1183 -> t1183 -> Tree t1183 -> Bool
+  function __ev_Foldable_Tree__m_b0000ec1c8_elem :: __Dict_Eq t1183 -> t1183 -> Tree t1183 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -1204,7 +1204,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Tree
+          evidence_ref Foldable Tree module=Main
         lambda
           pat_var y
           apply
@@ -1213,14 +1213,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Tree_maximum :: __Dict_Eq t1202 -> __Dict_Ord t1202 -> Tree t1202 -> t1202
+  function __ev_Foldable_Tree__m_b0000ec1c8_maximum :: __Dict_Eq t1202 -> __Dict_Ord t1202 -> Tree t1202 -> t1202
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree
+          instance Tree module=Main
         variable t
       alt
         pat_nil
@@ -1260,14 +1260,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Tree_minimum :: __Dict_Eq t1231 -> __Dict_Ord t1231 -> Tree t1231 -> t1231
+  function __ev_Foldable_Tree__m_b0000ec1c8_minimum :: __Dict_Eq t1231 -> __Dict_Ord t1231 -> Tree t1231 -> t1231
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree
+          instance Tree module=Main
         variable t
       alt
         pat_nil
@@ -1307,14 +1307,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Tree_sum :: __Dict_Num t1244 -> Tree t1244 -> t1244
+  function __ev_Foldable_Tree__m_b0000ec1c8_sum :: __Dict_Num t1244 -> Tree t1244 -> t1244
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_var a
             pat_var b
@@ -1328,14 +1328,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Tree_product :: __Dict_Num t1257 -> Tree t1257 -> t1257
+  function __ev_Foldable_Tree__m_b0000ec1c8_product :: __Dict_Num t1257 -> Tree t1257 -> t1257
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           lambda
             pat_var a
             pat_var b
@@ -1349,7 +1349,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Tree_foldr1 :: t1272 -> t1272 -> t1272 -> Tree t1272 -> t1272
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldr1 :: t1272 -> t1272 -> t1272 -> Tree t1272 -> t1272
     pat_var f
     pat_var t
     let
@@ -1384,15 +1384,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           variable t
-  function __ev_Foldable_Tree_foldl1 :: t1293 -> t1293 -> t1293 -> Tree t1293 -> t1293
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldl1 :: t1293 -> t1293 -> t1293 -> Tree t1293 -> t1293
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree
+          instance Tree module=Main
         variable t
       alt
         pat_nil
@@ -1432,7 +1432,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Tree_traverse :: __Dict_Functor t1316 -> __Dict_Applicative t1316 -> t1364 -> t1316 t1318 -> Tree t1364 -> t1316 Tree t1318
+  function __ev_Traversable_Tree__m_b0000ec1c8_traverse :: __Dict_Functor t1316 -> __Dict_Applicative t1316 -> t1364 -> t1316 t1318 -> Tree t1364 -> t1316 Tree t1318
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -1469,7 +1469,7 @@ program
                   apply
                     apply
                       evidence_method Traversable.traverse evidence= nullary=0
-                        instance Tree
+                        instance Tree module=Main
                       variable __ev_Functor
                     variable __ev_Applicative_1
                   variable __f
@@ -1479,12 +1479,12 @@ program
               apply
                 apply
                   evidence_method Traversable.traverse evidence= nullary=0
-                    instance Tree
+                    instance Tree module=Main
                   variable __ev_Functor
                 variable __ev_Applicative_1
               variable __f
             variable __v1
-  function __ev_Traversable_Tree_sequenceA :: __Dict_Functor t1388 -> __Dict_Applicative t1388 -> Tree t1388 t1389 -> t1388 Tree t1389
+  function __ev_Traversable_Tree__m_b0000ec1c8_sequenceA :: __Dict_Functor t1388 -> __Dict_Applicative t1388 -> Tree t1388 t1389 -> t1388 Tree t1389
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -1493,14 +1493,14 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Tree
+              instance Tree module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Tree_mapM :: __Dict_Functor t1436 -> __Dict_Applicative t1436 -> __Dict_Monad t1436 -> t1437 -> t1436 t1438 -> Tree t1437 -> t1436 Tree t1438
+  function __ev_Traversable_Tree__m_b0000ec1c8_mapM :: __Dict_Functor t1436 -> __Dict_Applicative t1436 -> __Dict_Monad t1436 -> t1437 -> t1436 t1438 -> Tree t1437 -> t1436 Tree t1438
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1511,12 +1511,12 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Tree
+              instance Tree module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Tree_sequence :: __Dict_Functor t1499 -> __Dict_Applicative t1499 -> __Dict_Monad t1499 -> Tree t1499 t1500 -> t1499 Tree t1500
+  function __ev_Traversable_Tree__m_b0000ec1c8_sequence :: __Dict_Functor t1499 -> __Dict_Applicative t1499 -> __Dict_Monad t1499 -> Tree t1499 t1500 -> t1499 Tree t1500
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1525,11 +1525,11 @@ program
       apply
         apply
           evidence_method Traversable.sequenceA evidence= nullary=0
-            instance Tree
+            instance Tree module=Main
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_Tree_1_typeRepOf :: __Dict_Typeable t1560 -> TypeRep Tree t1560
+  function __ev_Typeable_Tree_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1560 -> TypeRep Tree t1560
     pat_var __ev_Typeable
     apply
       apply
@@ -1558,7 +1558,7 @@ program
     constructor Phantom
       field  :: a
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Phantom_1_map :: t1579 -> t1576 -> Phantom t1571 t1579 -> Phantom t1571 t1576
+  function __ev_Functor_Phantom_1__m_b0000ec1c8_map :: t1579 -> t1576 -> Phantom t1571 t1579 -> Phantom t1571 t1576
     pat_var __f
     pat_var __x
     case
@@ -1569,7 +1569,7 @@ program
         apply
           constructor_ref Phantom
           variable __v0
-  function __ev_Foldable_Phantom_1_foldr :: t1607 -> t1604 -> t1604 -> t1604 -> Phantom t1584 t1607 -> t1604
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr :: t1607 -> t1604 -> t1604 -> t1604 -> Phantom t1584 t1607 -> t1604
     pat_var __f
     pat_var __z
     pat_var __x
@@ -1579,7 +1579,7 @@ program
         pat_con Phantom
           pat_var __v0
         variable __z
-  function __ev_Foldable_Phantom_1_fold :: __Dict_Semigroup t1608 -> __Dict_Monoid t1608 -> Phantom t1584 t1608 -> t1608
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_fold :: __Dict_Semigroup t1608 -> __Dict_Monoid t1608 -> Phantom t1584 t1608 -> t1608
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -1588,14 +1588,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Phantom a
+              instance Phantom a module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Phantom_1_foldMap :: __Dict_Semigroup t1637 -> __Dict_Monoid t1637 -> t1633 -> t1637 -> Phantom t1584 t1633 -> t1637
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1637 -> __Dict_Monoid t1637 -> t1633 -> t1637 -> Phantom t1584 t1633 -> t1637
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -1604,7 +1604,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_var x
             pat_var acc
@@ -1617,7 +1617,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Phantom_1_foldl :: t1649 -> t1645 -> t1649 -> t1649 -> Phantom t1584 t1645 -> t1649
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl :: t1649 -> t1645 -> t1649 -> t1649 -> Phantom t1584 t1645 -> t1649
     pat_var f
     pat_var z
     pat_var t
@@ -1631,9 +1631,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Phantom a
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Phantom a module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -1649,13 +1649,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Phantom_1_toList :: Phantom t1584 t1668 -> [t1668]
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_toList :: Phantom t1584 t1668 -> [t1668]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_var x
             pat_var xs
@@ -1664,26 +1664,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Phantom_1_null :: Phantom t1584 t1677 -> Bool
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_null :: Phantom t1584 t1677 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Phantom_1_length :: Phantom t1584 t1684 -> Int
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_length :: Phantom t1584 t1684 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_var n
             pat_wild _
@@ -1692,7 +1692,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Phantom_1_elem :: __Dict_Eq t1698 -> t1698 -> Phantom t1584 t1698 -> Bool
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_elem :: __Dict_Eq t1698 -> t1698 -> Phantom t1584 t1698 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -1700,7 +1700,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Phantom a
+          evidence_ref Foldable Phantom a module=Main
         lambda
           pat_var y
           apply
@@ -1709,14 +1709,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Phantom_1_maximum :: __Dict_Eq t1725 -> __Dict_Ord t1725 -> Phantom t1584 t1725 -> t1725
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_maximum :: __Dict_Eq t1725 -> __Dict_Ord t1725 -> Phantom t1584 t1725 -> t1725
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Phantom a
+          instance Phantom a module=Main
         variable t
       alt
         pat_nil
@@ -1756,14 +1756,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Phantom_1_minimum :: __Dict_Eq t1757 -> __Dict_Ord t1757 -> Phantom t1584 t1757 -> t1757
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_minimum :: __Dict_Eq t1757 -> __Dict_Ord t1757 -> Phantom t1584 t1757 -> t1757
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Phantom a
+          instance Phantom a module=Main
         variable t
       alt
         pat_nil
@@ -1803,14 +1803,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Phantom_1_sum :: __Dict_Num t1770 -> Phantom t1584 t1770 -> t1770
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_sum :: __Dict_Num t1770 -> Phantom t1584 t1770 -> t1770
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_var a
             pat_var b
@@ -1824,14 +1824,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Phantom_1_product :: __Dict_Num t1787 -> Phantom t1584 t1787 -> t1787
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_product :: __Dict_Num t1787 -> Phantom t1584 t1787 -> t1787
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           lambda
             pat_var a
             pat_var b
@@ -1845,7 +1845,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Phantom_1_foldr1 :: t1805 -> t1805 -> t1805 -> Phantom t1584 t1805 -> t1805
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr1 :: t1805 -> t1805 -> t1805 -> Phantom t1584 t1805 -> t1805
     pat_var f
     pat_var t
     let
@@ -1880,15 +1880,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           variable t
-  function __ev_Foldable_Phantom_1_foldl1 :: t1832 -> t1832 -> t1832 -> Phantom t1584 t1832 -> t1832
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl1 :: t1832 -> t1832 -> t1832 -> Phantom t1584 t1832 -> t1832
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Phantom a
+          instance Phantom a module=Main
         variable t
       alt
         pat_nil
@@ -1928,7 +1928,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Phantom_1_traverse :: __Dict_Functor t1860 -> __Dict_Applicative t1860 -> t1907 -> t1860 t1862 -> Phantom t1846 t1907 -> t1860 Phantom t1846 t1862
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_traverse :: __Dict_Functor t1860 -> __Dict_Applicative t1860 -> t1907 -> t1860 t1862 -> Phantom t1846 t1907 -> t1860 Phantom t1846 t1862
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -1947,7 +1947,7 @@ program
           apply
             evidence_method Applicative.pure evidence=__ev_Applicative_1 nullary=0
             variable __v0
-  function __ev_Traversable_Phantom_1_sequenceA :: __Dict_Functor t1917 -> __Dict_Applicative t1917 -> Phantom t1846 t1917 t1918 -> t1917 Phantom t1846 t1918
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t1917 -> __Dict_Applicative t1917 -> Phantom t1846 t1917 t1918 -> t1917 Phantom t1846 t1918
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -1956,14 +1956,14 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Phantom a
+              instance Phantom a module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Phantom_1_mapM :: __Dict_Functor t1979 -> __Dict_Applicative t1979 -> __Dict_Monad t1979 -> t1980 -> t1979 t1981 -> Phantom t1846 t1980 -> t1979 Phantom t1846 t1981
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_mapM :: __Dict_Functor t1979 -> __Dict_Applicative t1979 -> __Dict_Monad t1979 -> t1980 -> t1979 t1981 -> Phantom t1846 t1980 -> t1979 Phantom t1846 t1981
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1974,12 +1974,12 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Phantom a
+              instance Phantom a module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Phantom_1_sequence :: __Dict_Functor t2054 -> __Dict_Applicative t2054 -> __Dict_Monad t2054 -> Phantom t1846 t2054 t2055 -> t2054 Phantom t1846 t2055
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequence :: __Dict_Functor t2054 -> __Dict_Applicative t2054 -> __Dict_Monad t2054 -> Phantom t1846 t2054 t2055 -> t2054 Phantom t1846 t2055
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1988,11 +1988,11 @@ program
       apply
         apply
           evidence_method Traversable.sequenceA evidence= nullary=0
-            instance Phantom a
+            instance Phantom a module=Main
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_h_dca52348ab3f896c_typeRepOf :: __Dict_Typeable t2124 -> __Dict_Typeable t2125 -> TypeRep Phantom t2124 t2125
+  function __ev_Typeable_h_dca52348ab3f896c__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2124 -> __Dict_Typeable t2125 -> TypeRep Phantom t2124 t2125
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -2034,7 +2034,7 @@ program
       field  :: a
       field  :: Int
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Multi_map :: t2147 -> t2145 -> Multi t2147 -> Multi t2145
+  function __ev_Functor_Multi__m_b0000ec1c8_map :: t2147 -> t2145 -> Multi t2147 -> Multi t2145
     pat_var __f
     pat_var __x
     case
@@ -2055,7 +2055,7 @@ program
               variable __f
               variable __v1
           variable __v2
-  function __ev_Foldable_Multi_foldr :: t2171 -> t2169 -> t2169 -> t2169 -> Multi t2171 -> t2169
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldr :: t2171 -> t2169 -> t2169 -> t2169 -> Multi t2171 -> t2169
     pat_var __f
     pat_var __z
     pat_var __x
@@ -2075,7 +2075,7 @@ program
               variable __f
               variable __v1
             variable __z
-  function __ev_Foldable_Multi_fold :: __Dict_Semigroup t2172 -> __Dict_Monoid t2172 -> Multi t2172 -> t2172
+  function __ev_Foldable_Multi__m_b0000ec1c8_fold :: __Dict_Semigroup t2172 -> __Dict_Monoid t2172 -> Multi t2172 -> t2172
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -2084,14 +2084,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Multi
+              instance Multi module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Multi_foldMap :: __Dict_Semigroup t2196 -> __Dict_Monoid t2196 -> t2192 -> t2196 -> Multi t2192 -> t2196
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2196 -> __Dict_Monoid t2196 -> t2192 -> t2196 -> Multi t2192 -> t2196
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -2100,7 +2100,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_var x
             pat_var acc
@@ -2113,7 +2113,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Multi_foldl :: t2205 -> t2201 -> t2205 -> t2205 -> Multi t2201 -> t2205
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldl :: t2205 -> t2201 -> t2205 -> t2205 -> Multi t2201 -> t2205
     pat_var f
     pat_var z
     pat_var t
@@ -2127,9 +2127,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Multi
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Multi module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -2145,13 +2145,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Multi_toList :: Multi t2220 -> [t2220]
+  function __ev_Foldable_Multi__m_b0000ec1c8_toList :: Multi t2220 -> [t2220]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_var x
             pat_var xs
@@ -2160,26 +2160,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Multi_null :: Multi t2226 -> Bool
+  function __ev_Foldable_Multi__m_b0000ec1c8_null :: Multi t2226 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Multi_length :: Multi t2230 -> Int
+  function __ev_Foldable_Multi__m_b0000ec1c8_length :: Multi t2230 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_var n
             pat_wild _
@@ -2188,7 +2188,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Multi_elem :: __Dict_Eq t2241 -> t2241 -> Multi t2241 -> Bool
+  function __ev_Foldable_Multi__m_b0000ec1c8_elem :: __Dict_Eq t2241 -> t2241 -> Multi t2241 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -2196,7 +2196,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Multi
+          evidence_ref Foldable Multi module=Main
         lambda
           pat_var y
           apply
@@ -2205,14 +2205,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Multi_maximum :: __Dict_Eq t2260 -> __Dict_Ord t2260 -> Multi t2260 -> t2260
+  function __ev_Foldable_Multi__m_b0000ec1c8_maximum :: __Dict_Eq t2260 -> __Dict_Ord t2260 -> Multi t2260 -> t2260
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Multi
+          instance Multi module=Main
         variable t
       alt
         pat_nil
@@ -2252,14 +2252,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Multi_minimum :: __Dict_Eq t2289 -> __Dict_Ord t2289 -> Multi t2289 -> t2289
+  function __ev_Foldable_Multi__m_b0000ec1c8_minimum :: __Dict_Eq t2289 -> __Dict_Ord t2289 -> Multi t2289 -> t2289
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Multi
+          instance Multi module=Main
         variable t
       alt
         pat_nil
@@ -2299,14 +2299,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Multi_sum :: __Dict_Num t2302 -> Multi t2302 -> t2302
+  function __ev_Foldable_Multi__m_b0000ec1c8_sum :: __Dict_Num t2302 -> Multi t2302 -> t2302
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_var a
             pat_var b
@@ -2320,14 +2320,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Multi_product :: __Dict_Num t2315 -> Multi t2315 -> t2315
+  function __ev_Foldable_Multi__m_b0000ec1c8_product :: __Dict_Num t2315 -> Multi t2315 -> t2315
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           lambda
             pat_var a
             pat_var b
@@ -2341,7 +2341,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Multi_foldr1 :: t2330 -> t2330 -> t2330 -> Multi t2330 -> t2330
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldr1 :: t2330 -> t2330 -> t2330 -> Multi t2330 -> t2330
     pat_var f
     pat_var t
     let
@@ -2376,15 +2376,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           variable t
-  function __ev_Foldable_Multi_foldl1 :: t2351 -> t2351 -> t2351 -> Multi t2351 -> t2351
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldl1 :: t2351 -> t2351 -> t2351 -> Multi t2351 -> t2351
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Multi
+          instance Multi module=Main
         variable t
       alt
         pat_nil
@@ -2424,7 +2424,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Multi_traverse :: __Dict_Functor t2435 -> __Dict_Applicative t2435 -> t2421 -> t2435 t2377 -> Multi t2421 -> t2435 Multi t2377
+  function __ev_Traversable_Multi__m_b0000ec1c8_traverse :: __Dict_Functor t2435 -> __Dict_Applicative t2435 -> t2421 -> t2435 t2377 -> Multi t2421 -> t2435 Multi t2377
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -2457,7 +2457,7 @@ program
           apply
             evidence_method Applicative.pure evidence=__ev_Applicative_1 nullary=0
             variable __v2
-  function __ev_Traversable_Multi_sequenceA :: __Dict_Functor t2436 -> __Dict_Applicative t2436 -> Multi t2436 t2437 -> t2436 Multi t2437
+  function __ev_Traversable_Multi__m_b0000ec1c8_sequenceA :: __Dict_Functor t2436 -> __Dict_Applicative t2436 -> Multi t2436 t2437 -> t2436 Multi t2437
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -2466,14 +2466,14 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Multi
+              instance Multi module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Multi_mapM :: __Dict_Functor t2484 -> __Dict_Applicative t2484 -> __Dict_Monad t2484 -> t2485 -> t2484 t2486 -> Multi t2485 -> t2484 Multi t2486
+  function __ev_Traversable_Multi__m_b0000ec1c8_mapM :: __Dict_Functor t2484 -> __Dict_Applicative t2484 -> __Dict_Monad t2484 -> t2485 -> t2484 t2486 -> Multi t2485 -> t2484 Multi t2486
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -2484,12 +2484,12 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Multi
+              instance Multi module=Main
             variable __ev_Functor
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Multi_sequence :: __Dict_Functor t2547 -> __Dict_Applicative t2547 -> __Dict_Monad t2547 -> Multi t2547 t2548 -> t2547 Multi t2548
+  function __ev_Traversable_Multi__m_b0000ec1c8_sequence :: __Dict_Functor t2547 -> __Dict_Applicative t2547 -> __Dict_Monad t2547 -> Multi t2547 t2548 -> t2547 Multi t2548
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -2498,11 +2498,11 @@ program
       apply
         apply
           evidence_method Traversable.sequenceA evidence= nullary=0
-            instance Multi
+            instance Multi module=Main
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_Multi_1_typeRepOf :: __Dict_Typeable t2608 -> TypeRep Multi t2608
+  function __ev_Typeable_Multi_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2608 -> TypeRep Multi t2608
     pat_var __ev_Typeable
     apply
       apply
@@ -2531,7 +2531,7 @@ program
     constructor Compose
       field  :: f a
     deriving (Functor)
-  function __ev_Functor_Compose_1_map :: __Dict_Functor t2620 -> t2635 -> t2625 -> Compose t2620 t2635 -> Compose t2620 t2625
+  function __ev_Functor_Compose_1__m_b0000ec1c8_map :: __Dict_Functor t2620 -> t2635 -> t2625 -> Compose t2620 t2635 -> Compose t2620 t2625
     pat_var __ev_Functor
     pat_var __f
     pat_var __x
@@ -2547,7 +2547,7 @@ program
               evidence_method Functor.map evidence=__ev_Functor nullary=0
               variable __f
             variable __v0
-  function __ev_Typeable_h_692c496f52cb63da_typeRepOf :: __Dict_Typeable t2641 -> __Dict_Typeable t2642 -> TypeRep Compose t2641 t2642
+  function __ev_Typeable_h_692c496f52cb63da__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2641 -> __Dict_Typeable t2642 -> TypeRep Compose t2641 t2642
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -2587,7 +2587,7 @@ program
     constructor Nest
       field  :: Maybe Maybe a
     deriving (Eq, Show, Functor, Foldable)
-  function __ev_Eq_Nest_1_Op3d3d :: __Dict_Eq t2659 -> Nest t2659 -> Nest t2659 -> Bool
+  function __ev_Eq_Nest_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2659 -> Nest t2659 -> Nest t2659 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -2604,13 +2604,13 @@ program
             apply
               apply
                 evidence_method Eq.== evidence= nullary=0
-                  instance Maybe a
+                  instance Maybe a module=Data.Maybe
                 variable __a0
               variable __b0
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Nest_1_Op2f3d :: __Dict_Eq t2659 -> Nest t2659 -> Nest t2659 -> Bool
+  function __ev_Eq_Nest_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2659 -> Nest t2659 -> Nest t2659 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -2628,7 +2628,7 @@ program
               apply
                 apply
                   evidence_method Eq.== evidence= nullary=0
-                    instance Maybe a
+                    instance Maybe a module=Data.Maybe
                   variable __a0
                 variable __b0
             alt
@@ -2657,7 +2657,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -2668,7 +2668,7 @@ program
                   apply
                     apply
                       evidence_method Show.showsPrec evidence= nullary=0
-                        instance Maybe a
+                        instance Maybe a module=Data.Maybe
                       integer 11
                     variable __f0
                   variable __r
@@ -2680,7 +2680,7 @@ program
       apply
         apply
           variable shows
-          evidence_ref Show Nest a
+          evidence_ref Show Nest a module=Main
         variable x
       string ""
   function showList :: __Dict_Show t2694 -> [Nest t2694] -> String -> String
@@ -2693,10 +2693,10 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Nest a
+            evidence_ref Show Nest a module=Main
         variable ls
       variable s
-  function __ev_Functor_Nest_map :: t2737 -> t2735 -> Nest t2737 -> Nest t2735
+  function __ev_Functor_Nest__m_b0000ec1c8_map :: t2737 -> t2735 -> Nest t2737 -> Nest t2735
     pat_var __f
     pat_var __x
     case
@@ -2709,13 +2709,13 @@ program
           apply
             apply
               evidence_method Functor.map evidence= nullary=0
-                instance Maybe
+                instance Maybe module=Data.Maybe
               apply
                 evidence_method Functor.map evidence= nullary=0
-                  instance Maybe
+                  instance Maybe module=Data.Maybe
                 variable __f
             variable __v0
-  function __ev_Foldable_Nest_foldr :: t2767 -> t2769 -> t2769 -> t2769 -> Nest t2767 -> t2769
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldr :: t2767 -> t2769 -> t2769 -> t2769 -> Nest t2767 -> t2769
     pat_var __f
     pat_var __z
     pat_var __x
@@ -2728,7 +2728,7 @@ program
           apply
             apply
               evidence_method Foldable.foldr evidence= nullary=0
-                instance Maybe
+                instance Maybe module=Data.Foldable
               lambda
                 pat_var __x
                 pat_var __acc
@@ -2736,13 +2736,13 @@ program
                   apply
                     apply
                       evidence_method Foldable.foldr evidence= nullary=0
-                        instance Maybe
+                        instance Maybe module=Data.Foldable
                       variable __f
                     variable __acc
                   variable __x
             variable __z
           variable __v0
-  function __ev_Foldable_Nest_fold :: __Dict_Semigroup t2774 -> __Dict_Monoid t2774 -> Nest t2774 -> t2774
+  function __ev_Foldable_Nest__m_b0000ec1c8_fold :: __Dict_Semigroup t2774 -> __Dict_Monoid t2774 -> Nest t2774 -> t2774
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -2751,14 +2751,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Nest
+              instance Nest module=Main
             variable __ev_Semigroup
           variable __ev_Monoid_1
         lambda
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Nest_foldMap :: __Dict_Semigroup t2798 -> __Dict_Monoid t2798 -> t2794 -> t2798 -> Nest t2794 -> t2798
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2798 -> __Dict_Monoid t2798 -> t2794 -> t2798 -> Nest t2794 -> t2798
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -2767,7 +2767,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var x
             pat_var acc
@@ -2780,7 +2780,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Nest_foldl :: t2807 -> t2803 -> t2807 -> t2807 -> Nest t2803 -> t2807
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldl :: t2807 -> t2803 -> t2807 -> t2807 -> Nest t2803 -> t2807
     pat_var f
     pat_var z
     pat_var t
@@ -2794,9 +2794,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Nest
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Nest module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -2812,13 +2812,13 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Nest_toList :: Nest t2822 -> [t2822]
+  function __ev_Foldable_Nest__m_b0000ec1c8_toList :: Nest t2822 -> [t2822]
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var x
             pat_var xs
@@ -2827,26 +2827,26 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Nest_null :: Nest t2828 -> Bool
+  function __ev_Foldable_Nest__m_b0000ec1c8_null :: Nest t2828 -> Bool
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Nest_length :: Nest t2832 -> Int
+  function __ev_Foldable_Nest__m_b0000ec1c8_length :: Nest t2832 -> Int
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var n
             pat_wild _
@@ -2855,7 +2855,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Nest_elem :: __Dict_Eq t2843 -> t2843 -> Nest t2843 -> Bool
+  function __ev_Foldable_Nest__m_b0000ec1c8_elem :: __Dict_Eq t2843 -> t2843 -> Nest t2843 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -2863,7 +2863,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Nest
+          evidence_ref Foldable Nest module=Main
         lambda
           pat_var y
           apply
@@ -2872,14 +2872,14 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Nest_maximum :: __Dict_Eq t2862 -> __Dict_Ord t2862 -> Nest t2862 -> t2862
+  function __ev_Foldable_Nest__m_b0000ec1c8_maximum :: __Dict_Eq t2862 -> __Dict_Ord t2862 -> Nest t2862 -> t2862
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Nest
+          instance Nest module=Main
         variable t
       alt
         pat_nil
@@ -2919,14 +2919,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Nest_minimum :: __Dict_Eq t2891 -> __Dict_Ord t2891 -> Nest t2891 -> t2891
+  function __ev_Foldable_Nest__m_b0000ec1c8_minimum :: __Dict_Eq t2891 -> __Dict_Ord t2891 -> Nest t2891 -> t2891
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Nest
+          instance Nest module=Main
         variable t
       alt
         pat_nil
@@ -2966,14 +2966,14 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Nest_sum :: __Dict_Num t2904 -> Nest t2904 -> t2904
+  function __ev_Foldable_Nest__m_b0000ec1c8_sum :: __Dict_Num t2904 -> Nest t2904 -> t2904
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var a
             pat_var b
@@ -2987,14 +2987,14 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Nest_product :: __Dict_Num t2917 -> Nest t2917 -> t2917
+  function __ev_Foldable_Nest__m_b0000ec1c8_product :: __Dict_Num t2917 -> Nest t2917 -> t2917
     pat_var __ev_Num
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var a
             pat_var b
@@ -3008,7 +3008,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Nest_foldr1 :: t2932 -> t2932 -> t2932 -> Nest t2932 -> t2932
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldr1 :: t2932 -> t2932 -> t2932 -> Nest t2932 -> t2932
     pat_var f
     pat_var t
     let
@@ -3043,15 +3043,15 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           variable t
-  function __ev_Foldable_Nest_foldl1 :: t2953 -> t2953 -> t2953 -> Nest t2953 -> t2953
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldl1 :: t2953 -> t2953 -> t2953 -> Nest t2953 -> t2953
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Nest
+          instance Nest module=Main
         variable t
       alt
         pat_nil
@@ -3091,7 +3091,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Typeable_Nest_1_typeRepOf :: __Dict_Typeable t2965 -> TypeRep Nest t2965
+  function __ev_Typeable_Nest_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2965 -> TypeRep Nest t2965
     pat_var __ev_Typeable
     apply
       apply
@@ -3121,7 +3121,7 @@ program
       field  :: a
       field  :: b
     deriving (Eq, Ord, Bounded)
-  function __ev_Eq_BPair_2_Op3d3d :: __Dict_Eq t2978 -> __Dict_Eq t2979 -> BPair t2978 t2979 -> BPair t2978 t2979 -> Bool
+  function __ev_Eq_BPair_2__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2978 -> __Dict_Eq t2979 -> BPair t2978 t2979 -> BPair t2978 t2979 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Eq_1
     pat_var __l
@@ -3152,7 +3152,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_BPair_2_Op2f3d :: __Dict_Eq t2978 -> __Dict_Eq t2979 -> BPair t2978 t2979 -> BPair t2978 t2979 -> Bool
+  function __ev_Eq_BPair_2__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2978 -> __Dict_Eq t2979 -> BPair t2978 t2979 -> BPair t2978 t2979 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Eq_1
     pat_var __l
@@ -3249,7 +3249,7 @@ program
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3269,7 +3269,7 @@ program
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3289,7 +3289,7 @@ program
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3309,7 +3309,7 @@ program
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3329,7 +3329,7 @@ program
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3349,7 +3349,7 @@ program
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance BPair a b
+            instance BPair a b module=Main
           variable x
         variable y
       alt
@@ -3374,7 +3374,7 @@ program
         constructor_ref BPair
         evidence_method Bounded.maxBound evidence=__ev_Bounded nullary=1
       evidence_method Bounded.maxBound evidence=__ev_Bounded_1 nullary=1
-  function __ev_Typeable_h_52faa23fc7e20e10_typeRepOf :: __Dict_Typeable t3209 -> __Dict_Typeable t3210 -> TypeRep BPair t3209 t3210
+  function __ev_Typeable_h_52faa23fc7e20e10__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t3209 -> __Dict_Typeable t3210 -> TypeRep BPair t3209 t3210
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -3414,7 +3414,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Box
+          instance Box module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3428,7 +3428,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Box
+            instance Box module=Main
           lambda
             pat_var x
             pat_var y
@@ -3445,9 +3445,9 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Box
-            evidence_ref Functor Maybe
-          evidence_ref Applicative Maybe
+              instance Box module=Main
+            evidence_ref Functor Maybe module=Data.Maybe
+          evidence_ref Applicative Maybe module=Control.Applicative
         constructor_ref Just
       apply
         constructor_ref Box
@@ -3456,7 +3456,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Pair a
+          instance Pair a module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3471,7 +3471,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Tree
+          instance Tree module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3490,7 +3490,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Phantom a
+          instance Phantom a module=Main
         lambda
           pat_var ignored
           constructor_ref True
@@ -3501,7 +3501,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Multi
+          instance Multi module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3518,7 +3518,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Compose f
+          instance Compose f module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3533,7 +3533,7 @@ program
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Nest
+          instance Nest module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -3551,7 +3551,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Nest
+            instance Nest module=Main
           lambda
             pat_var x
             pat_var y
@@ -3568,7 +3568,7 @@ program
             integer 4
   function lo :: BPair Int Int
     evidence_method Bounded.minBound evidence= nullary=1
-      instance BPair a b
+      instance BPair a b module=Main
   function hi :: BPair Int Int
     evidence_method Bounded.maxBound evidence= nullary=1
-      instance BPair a b
+      instance BPair a b module=Main

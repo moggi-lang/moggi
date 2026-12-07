@@ -29,6 +29,6 @@ module
         result ()
       t9 = call __w_sequenceLocal([t6, t8])
       t10 = call System.IO::__w_putStrLn("traverse_")
-      t11 = io_call traverse_(@__ev_Foldable_List, @__ev_Functor_IO, @__ev_Applicative_IO, @putStrLn, ["c", "d"])
+      t11 = io_call traverse_(@__ev_Foldable_List__m_99c1b9391b, @__ev_Functor_IO__m_1b0908cbce, @__ev_Applicative_IO__m_1b0908cbce, @putStrLn, ["c", "d"])
       io_run t11
       ret ()

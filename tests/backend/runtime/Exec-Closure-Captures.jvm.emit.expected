@@ -5,7 +5,7 @@ public class moggi.Main {
          1: astore_3
          2: aload_3
          3: ifnonnull     31
-         6: invokestatic  #17                 // Method moggi/Control/Applicative.__ev_Applicative_Maybe:()Ljava/lang/Object;
+         6: invokestatic  #17                 // Method moggi/Control/Applicative.__ev_Applicative_Maybe__m_19110179cc:()Ljava/lang/Object;
          9: astore        4
         11: aload         4
         13: ldc           #19                 // String pure
@@ -46,7 +46,7 @@ public class moggi.Main {
         81: aload         8
         83: invokestatic  #37                 // Method n:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
         86: astore        9
-        88: invokestatic  #42                 // Method moggi/Control/Monad.__ev_Monad_Maybe:()Ljava/lang/Object;
+        88: invokestatic  #42                 // Method moggi/Control/Monad.__ev_Monad_Maybe__m_c10ac9b406:()Ljava/lang/Object;
         91: astore        10
         93: aload         10
         95: ldc           #44                 // String >>=
@@ -99,7 +99,7 @@ public class moggi.Main {
          1: astore_3
          2: aload_3
          3: ifnonnull     31
-         6: invokestatic  #17                 // Method moggi/Control/Applicative.__ev_Applicative_Maybe:()Ljava/lang/Object;
+         6: invokestatic  #17                 // Method moggi/Control/Applicative.__ev_Applicative_Maybe__m_19110179cc:()Ljava/lang/Object;
          9: astore        4
         11: aload         4
         13: ldc           #19                 // String pure
@@ -140,7 +140,7 @@ public class moggi.Main {
         81: aload         8
         83: invokestatic  #74                 // Method h3:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
         86: astore        9
-        88: invokestatic  #42                 // Method moggi/Control/Monad.__ev_Monad_Maybe:()Ljava/lang/Object;
+        88: invokestatic  #42                 // Method moggi/Control/Monad.__ev_Monad_Maybe__m_c10ac9b406:()Ljava/lang/Object;
         91: astore        10
         93: aload         10
         95: ldc           #44                 // String >>=
@@ -249,10 +249,10 @@ public class moggi.Main {
         65: aload         6
         67: invokestatic  #37                 // Method n:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
         70: astore        7
-        72: invokestatic  #118                // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
+        72: invokestatic  #118                // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
         75: astore        8
         77: aload         8
-        79: invokestatic  #123                // Method moggi/Data/Maybe.__ev_Show_Maybe_1:(Ljava/lang/Object;)Ljava/lang/Object;
+        79: invokestatic  #123                // Method moggi/Data/Maybe.__ev_Show_Maybe_1__m_0b948d2b06:(Ljava/lang/Object;)Ljava/lang/Object;
         82: astore        9
         84: aload         9
         86: ldc           #125                // String show
@@ -298,10 +298,10 @@ public class moggi.Main {
        164: aload         15
        166: invokestatic  #74                 // Method h3:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
        169: astore        16
-       171: invokestatic  #118                // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
+       171: invokestatic  #118                // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
        174: astore        17
        176: aload         17
-       178: invokestatic  #123                // Method moggi/Data/Maybe.__ev_Show_Maybe_1:(Ljava/lang/Object;)Ljava/lang/Object;
+       178: invokestatic  #123                // Method moggi/Data/Maybe.__ev_Show_Maybe_1__m_0b948d2b06:(Ljava/lang/Object;)Ljava/lang/Object;
        181: astore        18
        183: aload         18
        185: ldc           #125                // String show

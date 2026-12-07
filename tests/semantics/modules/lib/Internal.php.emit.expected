@@ -15,7 +15,7 @@ function Secret($v0) {
     return ['Secret', $v0];
 }
 
-function __ev_Typeable_Secret(): array {
+function __ev_Typeable_Secret__m_59bb986395(): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf(...$args)
     ];

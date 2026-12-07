@@ -2,7 +2,7 @@ program
   newtype Label
     constructor Label
       field  :: String
-  function __ev_Typeable_Label_typeRepOf :: TypeRep Label
+  function __ev_Typeable_Label__m_b0000ec1c8_typeRepOf :: TypeRep Label
     apply
       apply
         apply
@@ -16,7 +16,7 @@ program
             string "Label"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_IsString_Label_fromString :: String -> Label
+  function __ev_IsString_Label__m_b0000ec1c8_fromString :: String -> Label
     pat_var s
     apply
       constructor_ref Label
@@ -24,7 +24,7 @@ program
   newtype Tag
     constructor Tag
       field  :: String
-  function __ev_Typeable_Tag_typeRepOf :: TypeRep Tag
+  function __ev_Typeable_Tag__m_b0000ec1c8_typeRepOf :: TypeRep Tag
     apply
       apply
         apply
@@ -38,7 +38,7 @@ program
             string "Tag"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_IsString_Tag_fromString :: String -> Tag
+  function __ev_IsString_Tag__m_b0000ec1c8_fromString :: String -> Tag
     pat_var s
     apply
       constructor_ref Tag
@@ -46,7 +46,7 @@ program
   function label :: Label
     apply
       evidence_method IsString.fromString evidence= nullary=0
-        instance Label
+        instance Label module=Main
       string "hi"
   function useTag :: Tag -> String
     pat_var t
@@ -61,7 +61,7 @@ program
       variable useTag
       apply
         evidence_method IsString.fromString evidence= nullary=0
-          instance Tag
+          instance Tag module=Main
         string "x"
   function plain :: String
     string "hi"
@@ -69,21 +69,21 @@ program
     list
       apply
         evidence_method IsString.fromString evidence= nullary=0
-          instance Tag
+          instance Tag module=Main
         string "a"
       apply
         evidence_method IsString.fromString evidence= nullary=0
-          instance Tag
+          instance Tag module=Main
         string "b"
   function pair :: Tuple2 Label Label
     tuple
       apply
         evidence_method IsString.fromString evidence= nullary=0
-          instance Label
+          instance Label module=Main
         string "c"
       apply
         evidence_method IsString.fromString evidence= nullary=0
-          instance Label
+          instance Label module=Main
         string "d"
   function inferred :: String
     string "hi"

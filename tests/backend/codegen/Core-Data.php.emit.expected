@@ -20,7 +20,7 @@ function User($name, $age) {
     return ['User', $name, $age];
 }
 
-function __ev_Typeable_User(): array {
+function __ev_Typeable_User__m_b0000ec1c8(): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf(...$args)
     ];

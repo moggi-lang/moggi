@@ -3,11 +3,11 @@ module
     constructor Age
   data Box
     constructor Box
-  function __ev_Typeable_Age_typeRepOf()
+  function __ev_Typeable_Age__m_b0000ec1c8_typeRepOf()
       t0 = call Moggi.Internal.Type.Reflection::mkTyCon("Main", "main", "Age")
       t1 = call Moggi.Internal.Type.Reflection::mkTyConApp(t0, [], @Moggi.Internal.Type.Reflection::trLiftedRep)
       ret t1
-  function __ev_Typeable_Box_typeRepOf()
+  function __ev_Typeable_Box__m_b0000ec1c8_typeRepOf()
       t2 = call Moggi.Internal.Type.Reflection::mkTyCon("Main", "main", "Box")
       t3 = call Moggi.Internal.Type.Reflection::mkTyConApp(t2, [], @Moggi.Internal.Type.Reflection::trLiftedRep)
       ret t3

@@ -10,19 +10,19 @@ module
       ret t2
   function justDemo()
       t3 = call Data.Maybe::Just(41)
-      t4 = call fmapMaybe(@__ev_Functor_Maybe, @λ0, t3)
+      t4 = call fmapMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @λ0, t3)
       ret t4
   function apDemo()
       t5 = call Data.Maybe::Just(@λ1)
       t6 = call Data.Maybe::Just(21)
-      t7 = call apMaybe(@__ev_Functor_Maybe, @__ev_Applicative_Maybe, t5, t6)
+      t7 = call apMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, t5, t6)
       ret t7
   function bindDemo()
       t8 = call Data.Maybe::Just(2)
-      t10 = call bindMaybe(@__ev_Functor_Maybe, @__ev_Applicative_Maybe, @__ev_Monad_Maybe, t8, @λ2)
+      t10 = call bindMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, t8, @λ2)
       ret t10
   function nothingShort()
-      t12 = call bindMaybe(@__ev_Functor_Maybe, @__ev_Applicative_Maybe, @__ev_Monad_Maybe, @Data.Maybe::Nothing, @λ3)
+      t12 = call bindMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Data.Maybe::Nothing, @λ3)
       ret t12
   function fromMaybeDemo()
       t13 = call fromMaybe(0, @Data.Maybe::Nothing)

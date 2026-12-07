@@ -10,8 +10,8 @@ require_once __DIR__ . '/../../../libraries/base/src/System/IO.php';
 require_once __DIR__ . '/../../../libraries/base/src/System/IO/Base.php';
 
 use function Control\Monad\when;
-use function System\IO\Base\__ev_Applicative_IO;
-use function System\IO\Base\__ev_Functor_IO;
+use function System\IO\Base\__ev_Applicative_IO__m_1b0908cbce;
+use function System\IO\Base\__ev_Functor_IO__m_1b0908cbce;
 
 function idIO($act) {
     $__t1 = ['__io', static function() use (&$act): mixed {
@@ -71,7 +71,7 @@ function __w_scenarioWhen() {
         $__t12 = \System\IO\__w_putStrLn("when");
         return null;
     }];
-    $__t14 = when(__ev_Functor_IO(), __ev_Applicative_IO(), true, $__t13);
+    $__t14 = when(__ev_Functor_IO__m_1b0908cbce(), __ev_Applicative_IO__m_1b0908cbce(), true, $__t13);
     \Moggi\ioRun($__t14);
     return null;
 }
