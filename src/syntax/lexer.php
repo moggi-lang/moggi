@@ -431,9 +431,11 @@ function lexDocCommentLine(
                 : \substr($source, $nextStart, $lineEnd - $nextStart);
             $lineText = \rtrim($lineText, "\r");
 
+            // A new `-- |`, `-- ^` or `-- *` line opens another block, so it ends this one:
+            // absorbing it would glue two docs together and print the second marker as text.
             $pattern = $kind === TokenKind::DocTrailing
-                ? '/^[ \t]*--(?: \^)?(?!-|\|)(?: (.*))?$/'
-                : '/^[ \t]*--(?!-|\|)(?: (.*))?$/';
+                ? '/^[ \t]*--(?: \^)?(?!-|\|| [|^])(?: (.*))?$/'
+                : '/^[ \t]*--(?!-|\|| [|^])(?: (.*))?$/';
             if (! \preg_match($pattern, $lineText, $m)) {
                 break;
             }
@@ -741,6 +743,28 @@ function lex(string $source, string $filename = ''): array
         }
 
         if ($c === '\'') {
+            // A promoted operator: `':<>:`. A quoted symbol that the next quote
+            // closes (`':'`) is a character literal, and falls through below.
+            if ($i + 1 < $len && $source[$i + 1] === ':') {
+                $opStart = $i + 1;
+                $opEnd = $opStart;
+                while ($opEnd < $len && isSymbol($source[$opEnd])) {
+                    ++$opEnd;
+                }
+                if ($opEnd >= $len || $source[$opEnd] !== '\'') {
+                    $tokens[] = new Token(
+                        TokenKind::Op,
+                        \substr($source, $i, $opEnd - $i),
+                        $startLine,
+                        $startCol,
+                    );
+                    $col += $opEnd - $i;
+                    $i = $opEnd;
+
+                    continue;
+                }
+            }
+
             if ($i + 1 < $len && isLarge($source[$i + 1]) && ! ($i + 2 < $len && $source[$i + 2] === '\'')) {
                 ++$i;
                 ++$col;
