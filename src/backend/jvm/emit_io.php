@@ -8,6 +8,7 @@ use Moggi\Backend\Jvm\Classfile\CodeBuilder;
 use Moggi\Backend\Jvm\Classfile\ConstantPool;
 use Moggi\IR;
 use function Moggi\Backend\Meta\lambdaCaptureNamesInBlock;
+use function Moggi\IR\Visit\boundLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInOperand;
 use function Moggi\IR\Visit\stmtNestedBlocks;
@@ -144,6 +145,10 @@ function emitIoAssignAction(EmitEnv $env, IR\IoAssignAction $stmt): void
         }
     };
     $collectAssigned($stmt->body);
+    // A match arm's pattern binders are locals of the body too. Once the optimizer folds
+    // `let x = __fieldN(s)` into `arm Con x`, they are no longer `let` statements the walk
+    // above sees, and counting them as captures would read an unbound name.
+    $assigned += boundLocalsInBlock($stmt->body);
 
     $captures = [];
     foreach ([...collectLocalsInBlock($stmt->body), ...collectLocalsInOperand($stmt->result)] as $name) {
@@ -408,6 +413,70 @@ function emitIntrinsicState(EmitEnv $env, IR\Intrinsic $op): bool
                 2,
                 true,
             );
+
+            return true;
+        case 'stmEnter#':
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'enter', '()I'),
+                0,
+                1,
+            );
+            $env->c->i2l();
+            $env->c->invokestatic(
+                $env->cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'),
+                2,
+                true,
+            );
+
+            return true;
+        case 'stmLeave#':
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'leave', '()V'),
+                0,
+                false,
+            );
+            $env->c->aconst_null();
+
+            return true;
+        case 'stmLock#':
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'lock', '()V'),
+                0,
+                false,
+            );
+            $env->c->aconst_null();
+
+            return true;
+        case 'stmUnlock#':
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'unlock', '()V'),
+                0,
+                false,
+            );
+            $env->c->aconst_null();
+
+            return true;
+        case 'threadBind#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('moggi/rt/MVar'));
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'bind', '(Ljava/lang/Object;)V'),
+                1,
+                false,
+            );
+            $env->c->aconst_null();
+
+            return true;
+        case 'threadSignal#':
+            emitOperand($env, $args[0]);
+            unboxInt($env);
+            emitOperand($env, $args[1]);
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/StmLock', 'signal', '(JLjava/lang/Object;)V'),
+                3,
+                false,
+            );
+            $env->c->aconst_null();
 
             return true;
         case 'stPure#':
