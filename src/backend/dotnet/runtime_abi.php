@@ -95,6 +95,7 @@ function languageRuntime(): string
         stRefClassIl(),
         ioRefClassIl(),
         mVarClassIl(),
+        stmClassIl(),
         concurrentClassIl(),
         stBindFnClassIl(),
         stNewRefFnClassIl(),
@@ -6958,5 +6959,184 @@ function word64ClassIl(): string
   }
 }
 
+IL;
+}
+
+/**
+ * The process-wide STM state: the commit lock, the per-thread nesting depth,
+ * and the table of retry gates a thread publishes while a transaction waits.
+ *
+ * The gate table is a linked list guarded by its own monitor rather than a
+ * generic Dictionary, so the IL references nothing beyond the core library: a
+ * binding pushes a node, and a signal answers the newest node for its thread.
+ */
+function stmClassIl(): string
+{
+    return <<<'IL'
+.class public abstract sealed auto ansi beforefieldinit Moggi.Rt.Stm
+       extends [System.Runtime]System.Object
+{
+  .field private static object Lock
+  .field public static int32 depth
+  .custom instance void [System.Runtime]System.ThreadStaticAttribute::.ctor() = ( 01 00 00 00 )
+  .field private static object RegistryLock
+  .field private static object Registry
+
+  .class nested private auto ansi beforefieldinit Node
+         extends [System.Runtime]System.Object
+  {
+    .field public int32 Id
+    .field public object Gate
+    .field public object Next
+
+    .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+    {
+      .maxstack 1
+      ldarg.0
+      call instance void [System.Runtime]System.Object::.ctor()
+      ret
+    }
+  }
+
+  .method private hidebysig specialname rtspecialname static void .cctor() cil managed
+  {
+    .maxstack 8
+    newobj instance void [System.Runtime]System.Object::.ctor()
+    stsfld object Moggi.Rt.Stm::Lock
+    newobj instance void [System.Runtime]System.Object::.ctor()
+    stsfld object Moggi.Rt.Stm::RegistryLock
+    ldnull
+    stsfld object Moggi.Rt.Stm::Registry
+    ret
+  }
+
+  .method public hidebysig static int32 Enter() cil managed
+  {
+    .maxstack 8
+    ldsfld int32 Moggi.Rt.Stm::depth
+    ldc.i4.1
+    add
+    dup
+    stsfld int32 Moggi.Rt.Stm::depth
+    ret
+  }
+
+  .method public hidebysig static void Leave() cil managed
+  {
+    .maxstack 8
+    ldsfld int32 Moggi.Rt.Stm::depth
+    ldc.i4.1
+    sub
+    stsfld int32 Moggi.Rt.Stm::depth
+    ret
+  }
+
+  .method public hidebysig static void Lock() cil managed
+  {
+    .maxstack 8
+    ldsfld object Moggi.Rt.Stm::Lock
+    call void [System.Threading]System.Threading.Monitor::Enter(object)
+    ret
+  }
+
+  .method public hidebysig static void Unlock() cil managed
+  {
+    .maxstack 8
+    ldsfld object Moggi.Rt.Stm::Lock
+    call void [System.Threading]System.Threading.Monitor::Exit(object)
+    ret
+  }
+
+  .method public hidebysig static void Bind(object gate) cil managed
+  {
+    .maxstack 4
+    .locals init (object node, int32 tid)
+    call class [System.Private.CoreLib]System.Threading.Thread [System.Private.CoreLib]System.Threading.Thread::get_CurrentThread()
+    callvirt instance int32 [System.Private.CoreLib]System.Threading.Thread::get_ManagedThreadId()
+    stloc.1
+    newobj instance void Moggi.Rt.Stm/Node::.ctor()
+    stloc.0
+    ldloc.0
+    ldloc.1
+    stfld int32 Moggi.Rt.Stm/Node::Id
+    ldloc.0
+    ldarg.0
+    stfld object Moggi.Rt.Stm/Node::Gate
+    ldsfld object Moggi.Rt.Stm::RegistryLock
+    call void [System.Threading]System.Threading.Monitor::Enter(object)
+    .try
+    {
+      ldloc.0
+      ldsfld object Moggi.Rt.Stm::Registry
+      stfld object Moggi.Rt.Stm/Node::Next
+      ldloc.0
+      stsfld object Moggi.Rt.Stm::Registry
+      leave.s Bound
+    }
+    finally
+    {
+      ldsfld object Moggi.Rt.Stm::RegistryLock
+      call void [System.Threading]System.Threading.Monitor::Exit(object)
+      endfinally
+    }
+    Bound:
+    ret
+  }
+
+  .method public hidebysig static void Signal(int64 threadId, object payload) cil managed
+  {
+    .maxstack 4
+    .locals init (int32 tid, object node, object gate)
+    ldarg.0
+    conv.i4
+    stloc.0
+    ldnull
+    stloc.2
+    ldsfld object Moggi.Rt.Stm::RegistryLock
+    call void [System.Threading]System.Threading.Monitor::Enter(object)
+    .try
+    {
+      ldsfld object Moggi.Rt.Stm::Registry
+      stloc.1
+      Walk:
+      ldloc.1
+      brfalse.s Searched
+      ldloc.1
+      castclass Moggi.Rt.Stm/Node
+      ldfld int32 Moggi.Rt.Stm/Node::Id
+      ldloc.0
+      bne.un.s Advance
+      ldloc.1
+      castclass Moggi.Rt.Stm/Node
+      ldfld object Moggi.Rt.Stm/Node::Gate
+      stloc.2
+      br.s Searched
+      Advance:
+      ldloc.1
+      castclass Moggi.Rt.Stm/Node
+      ldfld object Moggi.Rt.Stm/Node::Next
+      stloc.1
+      br.s Walk
+      Searched:
+      leave.s Unlocked
+    }
+    finally
+    {
+      ldsfld object Moggi.Rt.Stm::RegistryLock
+      call void [System.Threading]System.Threading.Monitor::Exit(object)
+      endfinally
+    }
+    Unlocked:
+    ldloc.2
+    brfalse.s Done
+    ldloc.2
+    castclass Moggi.Rt.MVar
+    ldarg.1
+    call bool Moggi.Rt.MVar::TryPut(class Moggi.Rt.MVar, object)
+    pop
+    Done:
+    ret
+  }
+}
 IL;
 }

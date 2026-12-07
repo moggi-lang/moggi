@@ -103,6 +103,7 @@ function languageRuntime(): array
         'moggi/rt/STRef' => buildSTRefClass(),
         'moggi/rt/IORef' => buildIORefClass(),
         'moggi/rt/MVar' => buildMVarClass(),
+        'moggi/rt/StmLock' => buildStmLockClass(),
         'moggi/rt/ForkTask' => buildForkTaskClass(),
         'moggi/rt/StableName' => buildStableNameClass(),
         'moggi/rt/Weak' => buildWeakClass(),
@@ -7334,6 +7335,216 @@ function buildWord64Class(): string
             $c->invokevirtual($cp->methodRef('java/math/BigInteger', 'longValue', '()J'), 0, 2);
             $c->lreturn();
         }
+    );
+
+    return $b->toBytes();
+}
+
+/**
+ * The process-wide STM critical section.
+ *
+ * One reentrant lock for the whole process: `atomically` holds it while a
+ * transaction runs, so transactions are serialized with respect to each other.
+ * `enter` answers the lock's hold count for the calling thread — 1 when the call
+ * took the lock, 2 or more when the thread already held it — which is how the
+ * library reports a nested transaction instead of deadlocking on itself.
+ */
+function buildStmLockClass(): string
+{
+    $lock = 'Ljava/util/concurrent/locks/ReentrantLock;';
+    $threadLocal = 'Ljava/lang/ThreadLocal;';
+    $b = new ClassBuilder('moggi/rt/StmLock');
+    $b->addField('LOCK', $lock, 0x000A);
+    $b->addField('DEPTH', $threadLocal, 0x000A);
+    $b->addField('REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;', 0x000A);
+
+    $b->addMethod(
+        '<clinit>',
+        '()V',
+        0x0008,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock, $threadLocal): void {
+            $c->new_($cp->class_('java/util/concurrent/locks/ReentrantLock'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->new_($cp->class_('java/lang/ThreadLocal'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/lang/ThreadLocal', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->new_($cp->class_('java/util/concurrent/ConcurrentHashMap'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/util/concurrent/ConcurrentHashMap', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->return_();
+        },
+    );
+
+    // The transaction nesting depth: a per-thread int[] that starts absent and is
+    // made on first use. It is thread-local state, not a lock -- a transaction
+    // runs with no lock held.
+    $b->addMethod(
+        'enter',
+        '()I',
+        0x0009,
+        2,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($threadLocal): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'get', '()Ljava/lang/Object;'),
+                0,
+                true,
+            );
+            $c->checkcast($cp->class_('[I'));
+            $c->astore(0);
+            $c->aload(0);
+            $c->ifnonnull('ready');
+            $c->iconst(1);
+            $c->newarray(10);
+            $c->astore(0);
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->aload(0);
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'set', '(Ljava/lang/Object;)V'),
+                1,
+                false,
+            );
+            $c->label('ready');
+            $c->noteFrame(['[I']);
+            $c->aload(0);
+            $c->iconst(0);
+            $c->dup2();
+            $c->iaload();
+            $c->iconst(1);
+            $c->iadd();
+            $c->iastore();
+            $c->aload(0);
+            $c->iconst(0);
+            $c->iaload();
+            $c->ireturn();
+        },
+    );
+
+    $b->addMethod(
+        'leave',
+        '()V',
+        0x0009,
+        2,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($threadLocal): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'get', '()Ljava/lang/Object;'),
+                0,
+                true,
+            );
+            $c->checkcast($cp->class_('[I'));
+            $c->astore(0);
+            $c->aload(0);
+            $c->ifnull('done');
+            $c->aload(0);
+            $c->iconst(0);
+            $c->dup2();
+            $c->iaload();
+            $c->iconst(1);
+            $c->isub();
+            $c->iastore();
+            $c->label('done');
+            $c->noteFrame(['[I']);
+            $c->return_();
+        },
+    );
+
+    // The commit lock. Only validation and the apply run under it.
+    $b->addMethod(
+        'lock',
+        '()V',
+        0x0009,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->invokevirtual(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', 'lock', '()V'),
+                0,
+                false,
+            );
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'unlock',
+        '()V',
+        0x0009,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->invokevirtual(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', 'unlock', '()V'),
+                0,
+                false,
+            );
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'bind',
+        '(Ljava/lang/Object;)V',
+        0x0009,
+        2,
+        ['java/lang/Object'],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->invokestatic($cp->methodRef('java/lang/Thread', 'currentThread', '()Ljava/lang/Thread;'), 0, true);
+            $c->invokevirtual($cp->methodRef('java/lang/Thread', 'getId', '()J'), 0, 2);
+            $c->invokestatic($cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, true);
+            $c->aload(0);
+            $c->invokevirtual($cp->methodRef('java/util/concurrent/ConcurrentHashMap', 'put', '(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;'), 2, true);
+            $c->pop_();
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'signal',
+        '(JLjava/lang/Object;)V',
+        0x0009,
+        4,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->lload(0);
+            $c->invokestatic($cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, true);
+            $c->invokevirtual($cp->methodRef('java/util/concurrent/ConcurrentHashMap', 'get', '(Ljava/lang/Object;)Ljava/lang/Object;'), 1, true);
+            $c->astore(3);
+            $c->aload(3);
+            $c->ifnull('done');
+            $c->aload(3);
+            $c->checkcast($cp->class_('moggi/rt/MVar'));
+            $c->aload(2);
+            $c->invokevirtual($cp->methodRef('moggi/rt/MVar', 'tryPut', '(Ljava/lang/Object;)Z'), 1, true);
+            $c->pop_();
+            $c->label('done');
+            $c->noteFrame([]);
+            $c->return_();
+        },
     );
 
     return $b->toBytes();

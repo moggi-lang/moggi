@@ -301,8 +301,7 @@ const CONCURRENT_MVAR_SERIALIZED = "\0moggi:mvar\0";
  * other algebraic value working across PHP threads without pushing the
  * restriction onto every user of `MVar`.
  */
-function concurrentMVarEncode(mixed $value): mixed
-{
+function concurrentMVarEncode(mixed $value): mixed{
     if (\is_object($value) && \str_starts_with($value::class, 'parallel\\')) {
         return $value;
     }
@@ -334,6 +333,24 @@ function concurrentMVarEncode(mixed $value): mixed
  */
 function concurrentMVarTransferable(mixed $value): mixed
 {
+    // An immortal weak pointer is a strong key/value pair: PHP cannot make the
+    // key weak (it is a scalar or an array), so the pointer behaves as if the
+    // key is never collected in any thread, and carrying it across loses
+    // nothing. A pointer whose key can be collected cannot follow: weakness is
+    // per process, so the receiving thread would neither observe the key dying
+    // nor run the finalizer at the same point.
+    if ($value instanceof WeakRef) {
+        if (! $value->immortal) {
+            throw new \RuntimeException(
+                'MVar cannot share a weak pointer whose key can be collected: '
+                . 'weakness is per process, so the pointer would stop referring to the '
+                . 'same lifetime',
+            );
+        }
+
+        return concurrentMVarTransferable(['__mweak', $value->pair, $value->strongKey, $value->value]);
+    }
+
     if (! \is_array($value)) {
         return $value;
     }
@@ -372,6 +389,13 @@ function concurrentMVarRestore(mixed $value): mixed
         }
 
         return ['__mvar', $state, $cell, $value->id];
+    }
+    if (\is_array($value) && ($value[0] ?? null) === '__mweak') {
+        $pair = (bool) $value[1];
+        $key = concurrentMVarRestore($value[2]);
+        $stored = concurrentMVarRestore($value[3]);
+
+        return platformMkWeak($key, $stored, null, $pair);
     }
     if (\is_array($value)) {
         foreach ($value as $key => $item) {
@@ -558,7 +582,9 @@ function concurrentIsEmptyMVar(array $mvar): bool
  *
  * The runtime is kept in a global so it is not closed while its task runs; the
  * process ends without joining, which is the daemonic-thread rule `forkIO`
- * promises.
+ * promises. A runtime whose task has finished is released by
+ * `concurrentReapForks()`, because each one keeps a whole interpreter and the
+ * loaded program alive.
  */
 function concurrentFork(array $action): int
 {
@@ -586,8 +612,10 @@ function concurrentFork(array $action): int
         });
     }
 
+    concurrentReapForks();
+
     $runtime = new \parallel\Runtime();
-    $GLOBALS['__moggiForkRuntimes'][] = $runtime;
+    $GLOBALS['__moggiForkRuntimes'][$id] = $runtime;
     $runtime->run(static function (array $action, string $entry, int $id): void {
         $GLOBALS['__moggiForkChild'] = true;
         $GLOBALS['__moggiThreadId'] = $id;
@@ -597,10 +625,62 @@ function concurrentFork(array $action): int
             ($action[1])();
         } catch (\Throwable $error) {
             \file_put_contents('php://stderr', formatExceptionReport($error));
+        } finally {
+            concurrentForkFinished($id);
         }
     }, [$action, $entry, $id]);
 
     return $id;
+}
+
+/**
+ * Record that a forked thread's action has finished.
+ *
+ * Written last, after any uncaught report, so the runtime is only reaped once
+ * its task has nothing left to run.
+ */
+function concurrentForkFinished(int $threadId): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId . '.done';
+    @\file_put_contents($file, '1', \LOCK_EX);
+}
+
+/**
+ * Release the interpreters of forked threads that have finished.
+ *
+ * Each fork owns a `parallel\Runtime`, and a runtime keeps a PHP interpreter
+ * with the whole loaded program -- tens of megabytes for a compiled program.
+ * Holding a finished thread's runtime until the process exits makes a program
+ * that forks many short-lived threads cost memory in proportion to the number
+ * of forks rather than the number of threads alive at once, so the next fork
+ * kills the runtimes whose marker says their task is done. The thread's gate
+ * binding and marker go with it: a killThread that arrives later finds no gate
+ * and is the best-effort no-op it already is for a thread that has exited.
+ */
+function concurrentReapForks(): void
+{
+    $dir = concurrentThreadRegistryDir();
+    $markers = \glob($dir . '/*.done');
+    if ($markers === false) {
+        return;
+    }
+
+    foreach ($markers as $marker) {
+        $id = (int) \substr(\basename($marker), 0, -5);
+        $runtime = $GLOBALS['__moggiForkRuntimes'][$id] ?? null;
+        if ($runtime === null) {
+            // The fork that owns this marker has not registered its runtime
+            // yet; the next fork reaps it.
+            continue;
+        }
+        try {
+            $runtime->kill();
+        } catch (\Throwable) {
+        }
+        unset($GLOBALS['__moggiForkRuntimes'][$id]);
+        @\unlink($marker);
+        @\unlink($dir . '/' . $id);
+    }
 }
 
 function concurrentThreadDelay(int $microseconds): void
@@ -616,6 +696,134 @@ function concurrentThreadDelay(int $microseconds): void
 function concurrentYield(): void
 {
     \usleep(0);
+}
+
+/**
+ * Directory holding the per-thread retry gates. MVars cannot live in shared
+ * memory across parallel runtimes, so each binding writes the (encoded) gate
+ * to a pid- and thread-keyed file that any thread can read.
+ */
+function concurrentThreadRegistryDir(): string
+{
+    $dir = \sys_get_temp_dir() . '/moggi-thread-registry-' . \getmypid();
+    if (! \is_dir($dir)) {
+        @\mkdir($dir, 0700, true);
+    }
+
+    return $dir;
+}
+
+/** Bind the current thread to a retry gate so foreign threads can cancel it. */
+function concurrentThreadBind(mixed $gate): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . concurrentMyThreadId();
+    $encoded = concurrentMVarEncode($gate);
+    \file_put_contents($file, \is_string($encoded) ? $encoded : \serialize($encoded), \LOCK_EX);
+}
+
+/** Signal a foreign thread's retry gate, if it is bound. */
+function concurrentThreadSignal(int $threadId, mixed $value): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId;
+    if (! \is_file($file)) {
+        return;
+    }
+    $raw = \file_get_contents($file);
+    if ($raw === false) {
+        return;
+    }
+    // Bindings written as a serialized non-string are recovered here.
+    if (! \str_starts_with($raw, CONCURRENT_MVAR_SERIALIZED)) {
+        try {
+            $raw = \unserialize($raw);
+        } catch (\Throwable) {
+            return;
+        }
+    }
+    try {
+        $gate = concurrentMVarDecode($raw);
+    } catch (\Throwable) {
+        return;
+    }
+    if (! \is_array($gate)) {
+        return;
+    }
+    try {
+        concurrentTryPutMVar($gate, $value);
+    } catch (\Throwable) {
+        // The gate may be gone or full; cancellation is best-effort.
+    }
+}
+
+/**
+ * Enter a transaction, answering the nesting depth after this call.
+ *
+ * The depth is thread-local state, not a lock: a transaction runs with no lock
+ * held at all, so entering one never blocks and a thread that dies between
+ * entering and leaving cannot wedge any other thread. `atomically` reports
+ * depth 2 as a nested transaction, which is reachable only from an unsafely
+ * performed action.
+ */
+function stmEnter(): int
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    $GLOBALS['__moggiStmDepth'] = $depth + 1;
+
+    return $depth + 1;
+}
+
+/** Leave a transaction, restoring the nesting depth of the caller outside it. */
+function stmLeave(): void
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    if ($depth <= 0) {
+        throw new \RuntimeException('stmLeave called outside an STM transaction');
+    }
+    $GLOBALS['__moggiStmDepth'] = $depth - 1;
+}
+
+/**
+ * Take the process-wide STM commit lock.
+ *
+ * Only the commit phase — validating the read set and applying the write set —
+ * runs under this lock. It is a channel opened by name: `ext-parallel` threads
+ * share no ordinary PHP state (a forked thread re-`require`s the entry file and
+ * gets its own globals), so a channel named for the process is the one thing
+ * every thread can reach. The first caller makes it and puts the permit in;
+ * anyone else opens it.
+ */
+function stmLock(): void
+{
+    stmChannel()->recv();
+}
+
+/** Release the STM commit lock. */
+function stmUnlock(): void
+{
+    stmChannel()->send(true);
+}
+
+/** The process-wide STM commit mutex: a named channel holding one permit. */
+function stmChannel(): \parallel\Channel
+{
+    static $channel = null;
+    if ($channel !== null) {
+        return $channel;
+    }
+
+    $name = 'moggi:stm:' . \getmypid();
+    try {
+        $channel = \parallel\Channel::open($name);
+    } catch (\Throwable) {
+        try {
+            $channel = \parallel\Channel::make($name, 1);
+            $channel->send(true);
+        } catch (\Throwable) {
+            $channel = \parallel\Channel::open($name);
+        }
+    }
+
+    return $channel;
 }
 
 /**
