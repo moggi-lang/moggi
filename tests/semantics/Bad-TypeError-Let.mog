@@ -1,0 +1,9 @@
+-- A local signature's `TypeError` is checked with the binding, as GHC checks a
+-- `let` signature when it checks the declaration.
+import Moggi.TypeLits
+
+bad :: Int
+bad =
+  let go :: TypeError ('Text "let refusal") => Int
+      go = 1
+  in go

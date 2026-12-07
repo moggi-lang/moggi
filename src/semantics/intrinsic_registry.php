@@ -277,6 +277,27 @@ function typeSchemes(): array
         ),
         'exceptionThrow#' => scheme(new TArrow(new TCon('SomeException', []), $a), ['a']),
         'typeableDict#' => scheme(new TArrow(new TCon('TypeRep', [$a]), new TCon('Typeable', [$a])), ['a']),
+        // The singleton classes of TypeNats and TypeLits: a value-level witness
+        // becomes the class's dictionary, which is how `withKnownNat` and the
+        // `SNat` pattern turn an explicit singleton into an implicit constraint.
+        'knownNatDict#' => scheme(
+            new TArrow(new TCon('SNat', [new TVar('n')]), new TCon('KnownNat', [new TVar('n')])),
+            ['n'],
+        ),
+        'knownSymbolDict#' => scheme(
+            new TArrow(new TCon('SSymbol', [new TVar('s')]), new TCon('KnownSymbol', [new TVar('s')])),
+            ['s'],
+        ),
+        'knownCharDict#' => scheme(
+            new TArrow(new TCon('SChar', [new TVar('c')]), new TCon('KnownChar', [new TVar('c')])),
+            ['c'],
+        ),
+        // The singleton a synthesized `KnownNat`/`KnownSymbol`/`KnownChar`
+        // instance returns: a value-level literal at the literal's own type. A
+        // newtype erases, so these are the identity on the runtime value.
+        'natSing#' => scheme(new TArrow($natural, new TCon('SNat', [new TVar('n')])), ['n']),
+        'symbolSing#' => scheme(new TArrow($str, new TCon('SSymbol', [new TVar('s')])), ['s']),
+        'charSing#' => scheme(new TArrow($char, new TCon('SChar', [new TVar('c')])), ['c']),
         'exceptionDisplay#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionShow#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionType#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
@@ -398,6 +419,24 @@ function typeSchemes(): array
             [],
         ),
         'yield#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmEnter#' => scheme(new TCon('IO', [$int]), []),
+        'stmLeave#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmLock#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmUnlock#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'threadBind#' => scheme(
+            new TArrow(new TCon('MVar', [$a]), new TCon('IO', [new TUnit()])),
+            ['a'],
+        ),
+        'threadSignal#' => scheme(
+            new TArrow(
+                $int,
+                new TArrow(
+                    $a,
+                    new TCon('IO', [new TUnit()]),
+                ),
+            ),
+            ['a'],
+        ),
         'newMVar#' => scheme(
             new TArrow($a, new TCon('IO', [new TCon('MVar', [$a])])),
             ['a'],
@@ -772,6 +811,12 @@ function ioPrimopRoles(): array
         'forkIO#' => 'io-action',
         'threadDelay#' => 'io-action',
         'yield#' => 'io-action',
+        'stmEnter#' => 'io-action',
+        'stmLeave#' => 'io-action',
+        'stmLock#' => 'io-action',
+        'stmUnlock#' => 'io-action',
+        'threadBind#' => 'io-action',
+        'threadSignal#' => 'io-action',
         'newMVar#' => 'io-action',
         'newEmptyMVar#' => 'io-action',
         'takeMVar#' => 'io-action',

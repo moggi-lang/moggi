@@ -8,9 +8,9 @@ require_once __DIR__ . '/../../../libraries/base/src/Control/Applicative.php';
 require_once __DIR__ . '/../../../libraries/base/src/Control/Monad.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Maybe.php';
 
-use function Control\Applicative\__ev_Applicative_Maybe;
-use function Control\Monad\__ev_Monad_Maybe;
-use function Data\Maybe\__ev_Functor_Maybe;
+use function Control\Applicative\__ev_Applicative_Maybe__m_19110179cc;
+use function Control\Monad\__ev_Monad_Maybe__m_c10ac9b406;
+use function Data\Maybe\__ev_Functor_Maybe__m_0b948d2b06;
 use function Data\Maybe\catMaybes;
 use function Data\Maybe\fromMaybe;
 use function Data\Maybe\mapMaybe;
@@ -38,22 +38,22 @@ function bindMaybe($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $mx, $f) {
 
 function justDemo() {
     $__t3 = ["Just", 41];
-    return fmapMaybe(__ev_Functor_Maybe(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $__t3);
+    return fmapMaybe(__ev_Functor_Maybe__m_0b948d2b06(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $__t3);
 }
 
 function apDemo() {
     $__t5 = ["Just", fn($x) => (\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))];
     $__t6 = ["Just", 21];
-    return apMaybe(__ev_Functor_Maybe(), __ev_Applicative_Maybe(), $__t5, $__t6);
+    return apMaybe(__ev_Functor_Maybe__m_0b948d2b06(), __ev_Applicative_Maybe__m_19110179cc(), $__t5, $__t6);
 }
 
 function bindDemo() {
     $__t8 = ["Just", 2];
-    return bindMaybe(__ev_Functor_Maybe(), __ev_Applicative_Maybe(), __ev_Monad_Maybe(), $__t8, fn($x) => __lambda_2($x));
+    return bindMaybe(__ev_Functor_Maybe__m_0b948d2b06(), __ev_Applicative_Maybe__m_19110179cc(), __ev_Monad_Maybe__m_c10ac9b406(), $__t8, fn($x) => __lambda_2($x));
 }
 
 function nothingShort() {
-    return bindMaybe(__ev_Functor_Maybe(), __ev_Applicative_Maybe(), __ev_Monad_Maybe(), ["Nothing"], fn($x) => __lambda_3($x));
+    return bindMaybe(__ev_Functor_Maybe__m_0b948d2b06(), __ev_Applicative_Maybe__m_19110179cc(), __ev_Monad_Maybe__m_c10ac9b406(), ["Nothing"], fn($x) => __lambda_3($x));
 }
 
 function fromMaybeDemo() {
@@ -63,7 +63,7 @@ function fromMaybeDemo() {
 function catMaybesDemo() {
     $__t14 = ["Just", 1];
     $__t15 = ["Just", 2];
-    return catMaybes([["Nothing"], $__t14, ["Nothing"], $__t15]);
+    return catMaybes(\Moggi\listCons(["Nothing"], \Moggi\listCons($__t14, \Moggi\listCons(["Nothing"], \Moggi\listCons($__t15, null)))));
 }
 
 function dropTwo($x) {
@@ -76,7 +76,7 @@ function dropTwo($x) {
 }
 
 function mapMaybeDemo() {
-    return mapMaybe(dropTwo(...), [1, 2, 3]);
+    return mapMaybe(dropTwo(...), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
 }
 
 function __lambda_0($x) {

@@ -1,6 +1,6 @@
 module
   function positive(n)
-      t1 = call __ev_Ord_Int()
+      t1 = call __ev_Ord_Int__m_8866f3f964()
       t0 = dict_call t1->>(n, 0)
       ret t0
   function twice(n)

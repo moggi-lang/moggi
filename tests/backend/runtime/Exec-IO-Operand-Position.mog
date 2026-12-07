@@ -22,6 +22,11 @@ twice action = do
   action
   action
 
+-- The same shape passed as a function: the callee applies `twice` to a fresh
+-- action, and that action still runs wherever `twice` runs it.
+applyTwice :: (IO () -> IO ()) -> IO () -> IO ()
+applyTwice f action = f action
+
 handler :: IOError -> IO ()
 handler _ = putStrLn "handler"
 
@@ -53,3 +58,4 @@ main = do
   (do putStrLn "bind-left") >>= \_ -> putStrLn "bind-right"
   putStrLn =<< (do pure "reverse-bind")
   mapM_ (\x -> do putStrLn (show x)) [1, 2]
+  applyTwice twice (putStrLn "opaque")

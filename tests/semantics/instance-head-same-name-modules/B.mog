@@ -1,0 +1,10 @@
+module SameName.B where
+
+import Moggi.Internal.Base
+
+-- Declares its own `Foo`, and its own `Show (Foo Bool)` whose answer differs
+-- from `SameName.A`'s: selecting A's instance here would print the wrong text.
+newtype Foo a = Foo a
+
+instance Show (Foo Bool) where
+  show (Foo True) = "B.Foo True"

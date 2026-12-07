@@ -1,0 +1,38 @@
+<?php declare(strict_types=1);
+
+namespace Tc\IO\ErrorInDo;
+
+const __MOGGI_MAP = [[13 => 0, 21 => 2, 22 => 3, 23 => 3, 28 => 1, 36 => 1], ['Tc\\IO\\ErrorInDo\\abort' => 0, 'Tc\\IO\\ErrorInDo\\__w_abort' => 0, 'Tc\\IO\\ErrorInDo\\main' => 1, 'Tc\\IO\\ErrorInDo\\__w_main' => 1], ['Tc\\IO\\ErrorInDo\\abort', 'Tc\\IO\\ErrorInDo\\main'], ['Tc\\IO\\ErrorInDo\\__w_abort', 'Tc\\IO\\ErrorInDo\\__w_main'], [[0, 0, 6, 9], [1, 0, 11, 8], [0, 0, 7, 3], [0, 0, 8, 3]], ['Tc.IO.ErrorInDo.abort', 'Tc.IO.ErrorInDo.main'], ['tests/backend/codegen/Tc-IO-ErrorInDo.mog']];
+
+require_once __DIR__ . '/../../../libraries/base/src/Moggi/Err.php';
+require_once __DIR__ . '/../../../libraries/base/src/System/IO.php';
+
+use function Moggi\Err\error;
+
+function abort() {
+    $__t3 = ['__io', static function(): mixed {
+        $__t2 = __w_abort();
+        return $__t2;
+    }];
+    return $__t3;
+}
+
+function __w_abort() {
+    $__t0 = \System\IO\__w_putStrLn("before");
+    $__t1 = error("boom");
+    \Moggi\ioRun($__t1);
+    return null;
+}
+
+function main() {
+    $__t6 = ['__io', static function(): mixed {
+        $__t5 = __w_main();
+        return $__t5;
+    }];
+    return $__t6;
+}
+
+function __w_main() {
+    $__t4 = __w_abort();
+    return null;
+}

@@ -51,6 +51,29 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         $state->env[$name] = $scheme;
     }
 
+    // A name this module declares itself shadows whatever an import spelled the
+    // same way. `Crypto.ECC` declares `type family Point curve`, while a module
+    // in its import closure exports a `Point` of kind `Type`; filing the
+    // imported kind here would put it in this module's own kind table, where
+    // `kindEnvForState` prefers it to the declaration.
+    $declaredTypeNames = [];
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\TypeSynonymDecl || $item instanceof Ast\DataDecl) {
+            $declaredTypeNames[$item->name] = true;
+        }
+    }
+    $state->declaredTypeNames = $declaredTypeNames;
+
+    foreach ($interface->importedKinds() as $name => $kind) {
+        if (isset($declaredTypeNames[$name])) {
+            continue;
+        }
+
+        if (! isset($state->kindEnv[Kinds\canonicalTypeConName($name)])) {
+            Kinds\registerTypeKind($state, $name, $kind);
+        }
+    }
+
     foreach ($interface->constructorRenames() as $local => $canonical) {
         $state->constructorRenames[$local] = $canonical;
     }
@@ -58,12 +81,22 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
     foreach ($interface->typeSynonyms() as $name => $type) {
         $state->typeSynonyms[$name] = $type;
         installTypeSynonymKind($state, $name, $type);
+
+        // A synonym's body can name a family this module never imported; its
+        // equations came along with the synonym and reduce it here.
+        foreach ($type['support'] ?? [] as $supportName => $supportType) {
+            if (isset($state->typeSynonyms[$supportName]) || isset($state->supportTypes[$supportName])) {
+                continue;
+            }
+            $state->supportTypes[$supportName] = $supportType;
+            installTypeSynonymKind($state, $supportName, $supportType);
+        }
     }
 
     foreach ($interface->data() as $name => $info) {
         $state->data[$name] = $info;
         $state->data[$name]['imported'] = true;
-        Kinds\registerTypeKind($state, $name, Kinds\kindFromDataInfo($info));
+        Kinds\registerTypeKind($state, $name, Kinds\kindFromDataInfo($info), $info['declaringModule'] ?? '');
         Kinds\installPromotedFromDataInfo($state, $name, $info);
     }
 
@@ -96,13 +129,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
     $state->checkedInstances = [];
     $state->programModuleBackend = $program->moduleBackend;
 
-    $declaredTypeNames = [];
-    foreach ($program->items as $item) {
-        if ($item instanceof Ast\TypeSynonymDecl || $item instanceof Ast\DataDecl) {
-            $declaredTypeNames[$item->name] = true;
-        }
-    }
-    $state->declaredTypeNames = $declaredTypeNames;
     syncAssociatedFamiliesFromClasses($state);
 }
 
@@ -268,6 +294,7 @@ function projectInstancesFromProgram(
                 'instanceHead' => $item->head,
                 'constraints' => $item->constraints,
                 'intrinsicMethods' => instanceIntrinsicMethods($item),
+                'syntheticLiteral' => $item->syntheticLiteral,
                 'associatedEquations' => associatedEquationsMapFromDecl($item),
                 'line' => $item->line,
                 'col' => $item->col,

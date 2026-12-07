@@ -7,7 +7,7 @@ const __MOGGI_MAP = [[19 => 0, 20 => 0, 33 => 4, 34 => 4, 65 => 5, 66 => 5], ['C
 require_once __DIR__ . '/../../../libraries/base/src/Data/Ord.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
 
-use function Data\Ord\__ev_Ord_Int;
+use function Data\Ord\__ev_Ord_Int__m_8866f3f964;
 use function Moggi\Internal\Base\otherwise;
 
 function moggi_u64_add(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao + $bo; $c = ($lo >> 32) & 0xffffffff; $hi = ($ah + $bh + $c) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
@@ -16,7 +16,7 @@ function moggi_u64_mul(int $a, int $b): int { $a0 = $a & 0xffff; $a1 = ($a >> 16
 function moggi_i64_mul(int $a, int $b): int { $r = $a * $b; return \is_int($r) ? $r : moggi_u64_mul($a, $b); }
 
 function positive($n) {
-    $__t1 = __ev_Ord_Int();
+    $__t1 = __ev_Ord_Int__m_8866f3f964();
     $__t0 = ($__t1[">"])($n, 0);
     return $__t0;
 }
@@ -27,30 +27,30 @@ function twice($n) {
 
 function firstSign($_p0) {
     do {
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_0 = $_p0;
-            $x = $__scrut_0[0];
-            $__t4 = __ev_Ord_Int();
+            $x = \Moggi\listHead($__scrut_0);
+            $__t4 = __ev_Ord_Int__m_8866f3f964();
             $__t3 = ($__t4["<"])($x, 0);
             if ($__t3) {
                 return "neg-first";
                 break;
             }
         }
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_1 = $_p0;
-            $x__0 = $__scrut_1[0];
+            $x__0 = \Moggi\listHead($__scrut_1);
             if (($x__0 === 0)) {
                 return "zero-first";
                 break;
             }
         }
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_2 = $_p0;
             return "other-list";
             break;
         }
-        if ($_p0 === []) {
+        if (\Moggi\listIsNil($_p0)) {
             return "empty";
             break;
         }

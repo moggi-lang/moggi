@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-ShowType.mog:9:1: type error: Maybe Int and Int -> Int and [Int]
+
+   9 | bad :: Reject (Maybe Int) (Int -> Int) [Int] -> Int
+     | ^^^

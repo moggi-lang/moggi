@@ -1,0 +1,10 @@
+module SameName.A where
+
+import Moggi.Internal.Base
+
+-- The same newtype and the same instance head spelling as `SameName.B`'s:
+-- only the declaring module tells the two `Show (Foo Bool)` instances apart.
+newtype Foo a = Foo a
+
+instance Show (Foo Bool) where
+  show (Foo True) = "A.Foo True"

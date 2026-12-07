@@ -28,11 +28,11 @@ program
       apply
         apply
           variable print
-          evidence_ref Show String
+          evidence_ref Show String module=Data.String
         apply
           variable render
           apply
             apply
               constructor_ref Box
-              evidence_ref Show Int
+              evidence_ref Show Int module=Data.Int
             integer 42

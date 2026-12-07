@@ -1,0 +1,28 @@
+-- A lifted tail-recursive local can capture a value only through the lifted
+-- callables it calls. `mergeAll` never names `gt`: it calls `reduceOnce`, which
+-- calls the recursive `merge`, which captures `gt`. Reading `mergeAll`'s own
+-- free locals alone therefore leaves its recall one slot short of the emitted
+-- signature — the under-filled `TailRecall` that broke the real merge sort's
+-- `mergeAll`. The recall must come from the capture vector published for the
+-- finished function, including what its nested callables need.
+--
+-- The group is the same shape as `Data.List.actualSort`'s local merge helpers,
+-- shrunk to the two passes a five-run input needs.
+
+sortish :: (Int -> Int -> Bool) -> [Int] -> [Int]
+sortish gt xs =
+  let merge [] ys = ys
+      merge xs [] = xs
+      merge (a : as) (b : bs) = case gt a b of
+        True -> b : merge (a : as) bs
+        False -> a : merge as (b : bs)
+      reduceOnce [] = []
+      reduceOnce [a] = [a]
+      reduceOnce [a, b] = [merge a b]
+      reduceOnce (a : b : rest) = merge a b : reduceOnce rest
+      mergeAll [x] = x
+      mergeAll runs = mergeAll (reduceOnce runs)
+  in mergeAll (map (\x -> [x]) xs)
+
+main :: IO ()
+main = putStrLn (show (sortish (>) [5, 3, 1, 4, 2]))

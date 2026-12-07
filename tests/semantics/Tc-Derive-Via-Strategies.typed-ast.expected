@@ -3,7 +3,7 @@ program
     constructor ViaSimple
       field  :: Int
     deriving (via (Int) Eq)
-  function __ev_Eq_ViaSimple_Op3d3d :: __Dict_Eq Int -> ViaSimple -> ViaSimple -> Bool
+  function __ev_Eq_ViaSimple__m_b0000ec1c8_Op3d3d :: __Dict_Eq Int -> ViaSimple -> ViaSimple -> Bool
     pat_var __ev_Eq
     pat_con ViaSimple
       pat_var __v0
@@ -14,7 +14,7 @@ program
         evidence_method Eq.== evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Eq_ViaSimple_Op2f3d :: __Dict_Eq Int -> ViaSimple -> ViaSimple -> Bool
+  function __ev_Eq_ViaSimple__m_b0000ec1c8_Op2f3d :: __Dict_Eq Int -> ViaSimple -> ViaSimple -> Bool
     pat_var __ev_Eq
     pat_con ViaSimple
       pat_var __v0
@@ -25,7 +25,7 @@ program
         evidence_method Eq./= evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Typeable_ViaSimple_typeRepOf :: TypeRep ViaSimple
+  function __ev_Typeable_ViaSimple__m_b0000ec1c8_typeRepOf :: TypeRep ViaSimple
     apply
       apply
         apply
@@ -43,7 +43,7 @@ program
     constructor ViaSum
       field  :: Int
     deriving (Eq)
-  function __ev_Eq_ViaSum_Op3d3d :: ViaSum -> ViaSum -> Bool
+  function __ev_Eq_ViaSum__m_b0000ec1c8_Op3d3d :: ViaSum -> ViaSum -> Bool
     pat_var __l
     pat_var __r
     case
@@ -62,7 +62,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_ViaSum_Op2f3d :: ViaSum -> ViaSum -> Bool
+  function __ev_Eq_ViaSum__m_b0000ec1c8_Op2f3d :: ViaSum -> ViaSum -> Bool
     pat_var __l
     pat_var __r
     case
@@ -88,7 +88,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Typeable_ViaSum_typeRepOf :: TypeRep ViaSum
+  function __ev_Typeable_ViaSum__m_b0000ec1c8_typeRepOf :: TypeRep ViaSum
     apply
       apply
         apply
@@ -106,7 +106,7 @@ program
     constructor ViaWrapped
       field  :: Int
     deriving (via (ViaSum) Eq)
-  function __ev_Eq_ViaWrapped_Op3d3d :: __Dict_Eq ViaSum -> ViaWrapped -> ViaWrapped -> Bool
+  function __ev_Eq_ViaWrapped__m_b0000ec1c8_Op3d3d :: __Dict_Eq ViaSum -> ViaWrapped -> ViaWrapped -> Bool
     pat_var __ev_Eq
     pat_con ViaWrapped
       pat_var __v0
@@ -121,7 +121,7 @@ program
       apply
         constructor_ref ViaSum
         variable __v1
-  function __ev_Eq_ViaWrapped_Op2f3d :: __Dict_Eq ViaSum -> ViaWrapped -> ViaWrapped -> Bool
+  function __ev_Eq_ViaWrapped__m_b0000ec1c8_Op2f3d :: __Dict_Eq ViaSum -> ViaWrapped -> ViaWrapped -> Bool
     pat_var __ev_Eq
     pat_con ViaWrapped
       pat_var __v0
@@ -136,7 +136,7 @@ program
       apply
         constructor_ref ViaSum
         variable __v1
-  function __ev_Typeable_ViaWrapped_typeRepOf :: TypeRep ViaWrapped
+  function __ev_Typeable_ViaWrapped__m_b0000ec1c8_typeRepOf :: TypeRep ViaWrapped
     apply
       apply
         apply
@@ -154,7 +154,7 @@ program
     constructor ViaInner
       field  :: Int
     deriving (Eq)
-  function __ev_Eq_ViaInner_Op3d3d :: ViaInner -> ViaInner -> Bool
+  function __ev_Eq_ViaInner__m_b0000ec1c8_Op3d3d :: ViaInner -> ViaInner -> Bool
     pat_var __l
     pat_var __r
     case
@@ -173,7 +173,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_ViaInner_Op2f3d :: ViaInner -> ViaInner -> Bool
+  function __ev_Eq_ViaInner__m_b0000ec1c8_Op2f3d :: ViaInner -> ViaInner -> Bool
     pat_var __l
     pat_var __r
     case
@@ -199,7 +199,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Typeable_ViaInner_typeRepOf :: TypeRep ViaInner
+  function __ev_Typeable_ViaInner__m_b0000ec1c8_typeRepOf :: TypeRep ViaInner
     apply
       apply
         apply
@@ -217,7 +217,7 @@ program
     constructor ViaOuter
       field  :: ViaInner
     deriving (via (Int) Eq)
-  function __ev_Eq_ViaOuter_Op3d3d :: __Dict_Eq Int -> ViaOuter -> ViaOuter -> Bool
+  function __ev_Eq_ViaOuter__m_b0000ec1c8_Op3d3d :: __Dict_Eq Int -> ViaOuter -> ViaOuter -> Bool
     pat_var __ev_Eq
     pat_con ViaOuter
       pat_con ViaInner
@@ -230,7 +230,7 @@ program
         evidence_method Eq.== evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Eq_ViaOuter_Op2f3d :: __Dict_Eq Int -> ViaOuter -> ViaOuter -> Bool
+  function __ev_Eq_ViaOuter__m_b0000ec1c8_Op2f3d :: __Dict_Eq Int -> ViaOuter -> ViaOuter -> Bool
     pat_var __ev_Eq
     pat_con ViaOuter
       pat_con ViaInner
@@ -243,7 +243,7 @@ program
         evidence_method Eq./= evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Typeable_ViaOuter_typeRepOf :: TypeRep ViaOuter
+  function __ev_Typeable_ViaOuter__m_b0000ec1c8_typeRepOf :: TypeRep ViaOuter
     apply
       apply
         apply
@@ -259,7 +259,7 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   class ViaEq a
     method === :: a -> a -> Bool
-  function __ev_ViaEq_Int_Op3d3d3d :: Int -> Int -> Bool
+  function __ev_ViaEq_Int__m_b0000ec1c8_Op3d3d3d :: Int -> Int -> Bool
     pat_var x
     pat_var y
     intrinsic intEq#
@@ -269,7 +269,7 @@ program
     constructor ViaUser
       field  :: Int
     deriving (via (Int) ViaEq)
-  function __ev_ViaEq_ViaUser_Op3d3d3d :: __Dict_ViaEq Int -> ViaUser -> ViaUser -> Bool
+  function __ev_ViaEq_ViaUser__m_b0000ec1c8_Op3d3d3d :: __Dict_ViaEq Int -> ViaUser -> ViaUser -> Bool
     pat_var __ev_ViaEq
     pat_con ViaUser
       pat_var __v0
@@ -280,7 +280,7 @@ program
         evidence_method ViaEq.=== evidence=__ev_ViaEq nullary=0
         variable __v0
       variable __v1
-  function __ev_Typeable_ViaUser_typeRepOf :: TypeRep ViaUser
+  function __ev_Typeable_ViaUser__m_b0000ec1c8_typeRepOf :: TypeRep ViaUser
     apply
       apply
         apply

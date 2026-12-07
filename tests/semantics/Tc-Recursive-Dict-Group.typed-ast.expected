@@ -3,23 +3,23 @@ program
     method tag :: a -> String
   class Labelled a
     method label :: a -> String
-  function __ev_Tag_Int_tag :: Int -> String
+  function __ev_Tag_Int__m_b0000ec1c8_tag :: Int -> String
     pat_var x
     string "int"
-  function __ev_Labelled_Int_label :: Int -> String
+  function __ev_Labelled_Int__m_b0000ec1c8_label :: Int -> String
     pat_var x
     apply
       evidence_method Tag.tag evidence= nullary=0
-        instance Int
+        instance Int module=Main
       variable x
-  function __ev_Tag_Bool_tag :: Bool -> String
+  function __ev_Tag_Bool__m_b0000ec1c8_tag :: Bool -> String
     pat_var x
     string "bool"
-  function __ev_Labelled_Bool_label :: Bool -> String
+  function __ev_Labelled_Bool__m_b0000ec1c8_label :: Bool -> String
     pat_var x
     apply
       evidence_method Tag.tag evidence= nullary=0
-        instance Bool
+        instance Bool module=Main
       variable x
   function mutualGroup :: Tuple2 String String
     where
@@ -28,15 +28,15 @@ program
           apply
             apply
               variable go
-              evidence_ref Tag Int
-            evidence_ref Labelled Int
+              evidence_ref Tag Int module=Main
+            evidence_ref Labelled Int module=Main
           integer 1
         apply
           apply
             apply
               variable go
-              evidence_ref Tag Bool
-            evidence_ref Labelled Bool
+              evidence_ref Tag Bool module=Main
+            evidence_ref Labelled Bool module=Main
           constructor_ref True
       binding
         pat_var go

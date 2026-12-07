@@ -210,7 +210,7 @@ function runSuite(): int
         return 2;
     }
 
-    if ($testArgs['paths'] === [] && $testArgs['shard'] === null && ! $testArgs['list']
+    if ($testArgs['paths'] === [] && $testArgs['groups'] === [] && $testArgs['shard'] === null && ! $testArgs['list']
         && \in_array('php', $backends, true)) {
         $gate = libraryFormatGate();
         if ($gate !== null) {

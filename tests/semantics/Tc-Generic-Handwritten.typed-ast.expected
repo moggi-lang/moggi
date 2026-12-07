@@ -1,4 +1,19 @@
 program
+  function __ev_KnownSymbol_h_48def43eaaa0d97b__m_b0000ec1c8_symbolSing :: SSymbol "Foo"
+    intrinsic symbolSing#
+      string "Foo"
+  function __ev_KnownSymbol_h_55e7e51ddb62b224__m_b0000ec1c8_symbolSing :: SSymbol "Main"
+    intrinsic symbolSing#
+      string "Main"
+  function __ev_KnownSymbol_h_0da7296b0420cbca__m_b0000ec1c8_symbolSing :: SSymbol "moggi"
+    intrinsic symbolSing#
+      string "moggi"
+  function __ev_KnownSymbol_h_062566167c278aec__m_b0000ec1c8_symbolSing :: SSymbol "Bar"
+    intrinsic symbolSing#
+      string "Bar"
+  function __ev_KnownSymbol_h_fadd810c739beefa__m_b0000ec1c8_symbolSing :: SSymbol "Baz"
+    intrinsic symbolSing#
+      string "Baz"
   data Foo
     constructor Bar
       field  :: Int
@@ -17,7 +32,7 @@ program
             string "Foo"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function from :: Foo -> Rep Foo t5
+  function from :: Foo -> Rep Foo t15
     pat_var x
     case
       variable x
@@ -44,7 +59,7 @@ program
             apply
               constructor_ref M1
               constructor_ref U1
-  function to :: Rep Foo t70 -> Foo
+  function to :: Rep Foo t80 -> Foo
     pat_var r
     case
       variable r
@@ -68,22 +83,22 @@ program
     pat_var x
     apply
       evidence_method Generic.to evidence= nullary=0
-        instance Foo
+        instance Foo module=Main
       apply
         evidence_method Generic.from evidence= nullary=0
-          instance Foo
+          instance Foo module=Main
         variable x
   function asRep :: Foo -> Rep Foo x
     pat_var x
     apply
       evidence_method Generic.from evidence= nullary=0
-        instance Foo
+        instance Foo module=Main
       variable x
   function fromRep :: Rep Foo x -> Foo
     pat_var r
     apply
       evidence_method Generic.to evidence= nullary=0
-        instance Foo
+        instance Foo module=Main
       variable r
   function sample :: Foo
     apply

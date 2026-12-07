@@ -24,7 +24,7 @@ function Rect($v0, $v1) {
     return ['Rect', $v0, $v1];
 }
 
-function __ev_Typeable_Shape(): array {
+function __ev_Typeable_Shape__m_2e8eed2f20(): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf(...$args)
     ];
@@ -32,7 +32,7 @@ function __ev_Typeable_Shape(): array {
 
 function typeRepOf() {
     $__t0 = MoggiTypeable\mkTyCon("StructureDataCtor", "main", "Shape");
-    return MoggiTypeable\mkTyConApp($__t0, [], MoggiTypeable\trLiftedRep());
+    return MoggiTypeable\mkTyConApp($__t0, null, MoggiTypeable\trLiftedRep());
 }
 
 function area($s) {

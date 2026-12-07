@@ -14,17 +14,17 @@ require_once __DIR__ . '/../../../libraries/base/src/Data/Ord.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Tuple.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
 
-use function Control\Applicative\__ev_Alternative_Maybe;
+use function Control\Applicative\__ev_Alternative_Maybe__m_19110179cc;
 use function Data\Char\isDigit;
-use function Data\Eq\__ev_Eq_Int;
-use function Data\List\__ev_Alternative_List;
-use function Data\Ord\__ev_Ord_Int;
+use function Data\Eq\__ev_Eq_Int__m_505d948dec;
+use function Data\List\__ev_Alternative_List__m_99c1b9391b;
+use function Data\Ord\__ev_Ord_Int__m_8866f3f964;
 use function Data\Ord\clamp;
 use function Data\Tuple\fst;
 
 function clampDemo() {
     $__t0 = [0, 10];
-    return clamp(__ev_Eq_Int(), __ev_Ord_Int(), $__t0, 99);
+    return clamp(__ev_Eq_Int__m_505d948dec(), __ev_Ord_Int__m_8866f3f964(), $__t0, 99);
 }
 
 function charDemo() {
@@ -34,14 +34,14 @@ function charDemo() {
 function altMaybeDemo() {
     $__t3 = ["Just", 1];
     $__t4 = ["Just", 2];
-    $__t6 = __ev_Alternative_Maybe();
+    $__t6 = __ev_Alternative_Maybe__m_19110179cc();
     $__t5 = ($__t6["<|>"])($__t3, $__t4);
     return $__t5;
 }
 
 function altListDemo() {
-    $__t8 = __ev_Alternative_List();
-    $__t7 = ($__t8["<|>"])([1], [2, 3]);
+    $__t8 = __ev_Alternative_List__m_99c1b9391b();
+    $__t7 = ($__t8["<|>"])(\Moggi\listCons(1, null), \Moggi\listCons(2, \Moggi\listCons(3, null)));
     return $__t7;
 }
 

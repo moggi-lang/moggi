@@ -322,7 +322,7 @@ function emitPackElement(EmitEnv $env, string $component): void
 function emitForeignIoWrap(EmitEnv $env, IR\IoWrap $wrap): void
 {
     match ($wrap) {
-        IR\IoWrap::MaybeString => emitForeignMaybeStringWrap($env),
+        IR\IoWrap::Maybe => emitForeignMaybeWrap($env),
         IR\IoWrap::Either => throw new \RuntimeException(
             'JVM foreign IoWrap::Either is not implemented; use Moggi try/catch',
         ),
@@ -331,7 +331,7 @@ function emitForeignIoWrap(EmitEnv $env, IR\IoWrap $wrap): void
 }
 
 /** Host null → Nothing; otherwise Just. */
-function emitForeignMaybeStringWrap(EmitEnv $env): void
+function emitForeignMaybeWrap(EmitEnv $env): void
 {
     $tmp = $env->freshLocal();
     $env->c->astore($tmp);

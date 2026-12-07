@@ -1,0 +1,35 @@
+<?php declare(strict_types=1);
+
+namespace Main;
+
+const __MOGGI_MAP = [[18 => 0, 26 => 1, 27 => 1, 28 => 1, 29 => 1, 30 => 2, 31 => 2, 32 => 2, 33 => 2], ['Main\\main' => 0, 'Main\\__w_main' => 0], ['Main\\main'], ['Main\\__w_main'], [[0, 0, 13, 8], [0, 0, 14, 3], [0, 0, 15, 3]], ['Main.main'], ['tests/semantics/instance-head-same-name-modules/Main.mog']];
+
+require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
+require_once __DIR__ . '/A.php';
+require_once __DIR__ . '/B.php';
+require_once __DIR__ . '/../../../libraries/base/src/System/IO.php';
+
+use function SameName\A\__ev_Show_h_101a3d4e9b25f1b1__m_9d19edcfe0;
+use function SameName\B\__ev_Show_h_101a3d4e9b25f1b1__m_243e416b58;
+use SameName\A as A;
+use SameName\B as B;
+
+function main() {
+    $__t9 = ['__io', static function(): mixed {
+        $__t8 = __w_main();
+        return $__t8;
+    }];
+    return $__t9;
+}
+
+function __w_main() {
+    $__t0 = true;
+    $__t2 = __ev_Show_h_101a3d4e9b25f1b1__m_9d19edcfe0();
+    $__t1 = ($__t2["show"])($__t0);
+    $__t3 = \System\IO\__w_putStrLn($__t1);
+    $__t4 = true;
+    $__t6 = __ev_Show_h_101a3d4e9b25f1b1__m_243e416b58();
+    $__t5 = ($__t6["show"])($__t4);
+    $__t7 = \System\IO\__w_putStrLn($__t5);
+    return null;
+}

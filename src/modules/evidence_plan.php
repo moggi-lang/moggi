@@ -83,7 +83,7 @@ function evidencePlanFor(Ast\AstNode $site): ?EvidencePlan
     if ($site instanceof Ast\EvidenceMethod) {
         $context = evidencePlansFor($site->contextEvidence, $site);
         if ($site->evidenceInstance !== null) {
-            $builder = evidenceRefOperand($site->class, $site->evidenceInstance);
+            $builder = evidenceRefOperand($site->class, $site->evidenceInstance, $site->evidenceModule ?? '');
 
             return new EvidencePlan(
                 $origin,
@@ -106,7 +106,7 @@ function evidencePlanFor(Ast\AstNode $site): ?EvidencePlan
     }
 
     if ($site instanceof Ast\EvidenceRef) {
-        $builder = evidenceRefOperand($site->class, $site->head);
+        $builder = evidenceRefOperand($site->class, $site->head, $site->evidenceModule ?? '');
 
         return new EvidencePlan(
             $origin,
@@ -460,6 +460,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
                 $node->handleUnboxArgs,
                 $node->nativeSig,
                 $node->packTrailingArg,
+                $node->packListArgs,
             ));
 
             return;

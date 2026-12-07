@@ -20,7 +20,7 @@ function m() {
 }
 
 function xs() {
-    return [1, 2];
+    return \Moggi\listCons(1, \Moggi\listCons(2, null));
 }
 
 function isTrue($b) {

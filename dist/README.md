@@ -75,6 +75,21 @@ program runs on — the same runtime `moggi runtime php install-ext` installs
 extensions into, the one `moggi runtime php build` copies into a self-contained
 tree, and the one the compiler verifies `foreign php` imports against.
 
+The bundled PHP carries the extensions its shipped packages and the compiler
+all call into. `secp256k1` is deliberately not one of them: its host needs a
+native `libsecp256k1` of its own, and only `crypto-secp256k1` calls it, so
+building it in would make every user carry a library they never use. A project
+that depends on that package installs it into the bundled PHP:
+
+```bash
+git clone --depth 1 https://github.com/1ma/secp256k1-php
+moggi runtime php install-ext secp256k1 --from secp256k1-php
+```
+
+Until then the compiler refuses the call and names the extension. A `--native`
+executable cannot carry it at all — the micro runtime is statically linked —
+which `moggi runtime php native` reports.
+
 ## Runtime availability
 
 Upstream does not publish every runtime for every target. This table is what
@@ -100,22 +115,23 @@ Two consequences worth stating plainly:
   binary's third-party libraries (`libzip`, `oniguruma`) are copied next to it and
   their `install_name`s rewritten with `install_name_tool`; the build fails rather
   than shipping a binary that only works on the machine that built it.
-* **Windows ARM64 is not a target.** php.net publishes no Windows ARM64 PHP and
-  static-php-cli publishes no Windows ARM64 `spc`, so there is neither a PHP to
-  bundle nor a micro runtime to build the compiler from. That makes even
-  `moggi-minimal` impossible, because `bin/moggi` itself needs the micro runtime,
-  so the target is dropped rather than shipped half-working.
+* **Windows ARM64 is not a target.** php.net publishes no Windows ARM64 PHP, so
+  there is neither a PHP to bundle nor a PHP to run `spc`, the source build tool
+  that compiles the micro runtime. That makes even `moggi-minimal` impossible,
+  because `bin/moggi` itself needs the micro runtime, so the target is dropped
+  rather than shipped half-working.
 * **The micro PHP runtime is built, not downloaded.** Its `runtimes.json` entry
   has no asset URL: it carries a `build` recipe, and `packaging/runtimes.php`
-  compiles it with `spc` — static-php-cli's build tool, which is itself a pinned
-  commit of that project's `v3` branch, built here with the pinned Composer
-  because 3.0 has no release tag. The
-  compiler `spc` uses on Linux is pinned the same way, because it cannot be left
-  to `spc`: `spc` installs whatever Zig ziglang.org lists as newest, and Zig
-  0.16.0 miscompiles static-musl code — its `strnlen` reads past its buffer, so
-  every binary it produces, this runtime included, segfaults before it starts.
-  The pinned version is installed, with the wrappers `spc` looks for beside it,
-  where `spc` finds it. The runtime is built from the same PHP source as the
+  compiles it with `spc` — static-php-cli's build tool, which is itself built
+  here from that project's 3.0.0 release source archive with the pinned
+  Composer — its `bin/spc` is a PHP script, and the build reads the `zig-cc`
+  wrapper out of that tree. The compiler `spc` uses on Linux is pinned the same
+  way, because it cannot be left to `spc`: `spc` installs whatever Zig
+  ziglang.org lists as newest, and Zig 0.16.0 miscompiles static-musl code —
+  its `strnlen` reads past its buffer, so every binary it produces, this runtime
+  included, segfaults before it starts.
+  The pinned version is installed where `spc` finds it, with the wrappers `spc`
+  looks for beside it. The runtime is built from the same PHP source as the
   `php` runtime, with its own (broader) extension list, so `intl` is there and
   `Data.Char`'s and `Data.String`'s `IntlChar` foreigns have a host under a
   native executable.

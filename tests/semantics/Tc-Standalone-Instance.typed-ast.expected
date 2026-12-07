@@ -28,6 +28,6 @@ program
     apply
       apply
         evidence_method Cz.cz evidence= nullary=0
-          instance B
+          instance B module=Main
         variable x
       variable y

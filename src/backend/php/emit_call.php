@@ -69,6 +69,10 @@ function emitStaticCall(EmitEnv $env, string $callee, array $args, ?string $owne
 
     $external = $env->externalFns[$callee] ?? null;
     if ($external !== null) {
+        if (isset($env->qualifiedExternals[$callee])) {
+            return formatQualifiedCallee($external, $env, false) . "({$argsCode})";
+        }
+
         return basePhpFunctionName($callee) . "({$argsCode})";
     }
 

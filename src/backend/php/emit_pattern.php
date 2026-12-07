@@ -305,11 +305,11 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pattern, string $scrutinee): 
         IR\PatChar::class => "{$scrutinee} === " . $pattern->value,
         IR\PatCon::class => emitConPatternTest($pattern, $scrutinee, $env),
         IR\PatTuple::class => emitTuplePatternTest($pattern, $scrutinee, $env),
-        IR\PatNil::class => "{$scrutinee} === []",
+        IR\PatNil::class => "\\Moggi\\listIsNil({$scrutinee})",
         IR\PatCons::class => joinPatternTests([
-            $scrutinee . ' !== []',
-            emitPatternTest($env, $pattern->head, $scrutinee . '[0]'),
-            emitPatternTest($env, $pattern->tail, '\array_slice(' . $scrutinee . ', 1)'),
+            '!\\Moggi\\listIsNil(' . $scrutinee . ')',
+            emitPatternTest($env, $pattern->head, '\\Moggi\\listHead(' . $scrutinee . ')'),
+            emitPatternTest($env, $pattern->tail, '\\Moggi\\listTail(' . $scrutinee . ')'),
         ]),
         default => throw new \RuntimeException('unsupported pattern `' . $pattern::class . '` in codegen'),
     };
@@ -403,8 +403,8 @@ function emitListConsPatternBindings(IR\Pattern $pattern, string $scrutinee, int
     $pad = \str_repeat('    ', $indent);
     $snap = nextPhpScrutineeSnapshot($env);
     $out = $pad . "{$snap} = {$scrutinee};\n";
-    $head = "{$snap}[0]";
-    $tail = "\array_slice({$snap}, 1)";
+    $head = "\\Moggi\\listHead({$snap})";
+    $tail = "\\Moggi\\listTail({$snap})";
 
     return $out
         . emitPatternBinding($pattern->head, $head, $indent, $env)

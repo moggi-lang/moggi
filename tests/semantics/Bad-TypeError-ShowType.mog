@@ -1,0 +1,10 @@
+-- `ShowType` renders the type it is applied to, so a message can name the type
+-- that was rejected. A type constructor application, a function type and a list
+-- all print the way GHC's `ShowType` prints them.
+import Moggi.TypeLits
+
+type family Reject (a :: Type) (b :: Type) (c :: Type) where
+  Reject a b c = TypeError ('ShowType a :<>: 'Text " and " :<>: 'ShowType b :<>: 'Text " and " :<>: 'ShowType c)
+
+bad :: Reject (Maybe Int) (Int -> Int) [Int] -> Int
+bad = id

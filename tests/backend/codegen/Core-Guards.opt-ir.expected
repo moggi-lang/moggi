@@ -1,13 +1,13 @@
 module
   function positive(n)
-      t1 = call __ev_Ord_Int()
+      t1 = call __ev_Ord_Int__m_8866f3f964()
       t0 = dict_call t1->>(n, 0)
       ret t0
   function twice(n)
       ret intrinsic intMul#(n, 2)
   function firstSign(_p0)
       match_return _p0
-        t4 = call __ev_Ord_Int()
+        t4 = call __ev_Ord_Int__m_8866f3f964()
         t3 = dict_call t4-><(x, 0)
         arm x : _ when t3
             ret "neg-first"

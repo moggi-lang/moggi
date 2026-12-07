@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Class-Method.mog:7:9: type error: a
+
+  7 |   m2 :: TypeError ('ShowType a) => a -> String
+    |         ^^^^^^^^^

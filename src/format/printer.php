@@ -282,10 +282,16 @@ function printHeader(Ast\Program $program): Doc
     }
 
     $name = $program->module;
-    $exports = $program->exports ?? [];
+    $exports = $program->exports;
 
-    if ($exports === []) {
+    if ($exports === null) {
         return joinDocs([...$docs, Doc::text('module ' . $name . ' where')]);
+    }
+
+    // An empty list is not an omitted one: `module M () where` exports nothing,
+    // while `module M where` exports everything, so the pair has to come back.
+    if ($exports === []) {
+        return joinDocs([...$docs, Doc::text('module ' . $name . ' () where')]);
     }
 
     $items = [];
@@ -492,14 +498,10 @@ function printDeclarationBody(Ast\AstNode $item): Doc
         if ($item->type === null) {
             return printTypeFamily($item);
         }
-        if (\count($item->params) === 2 && isSymbolicName($item->name)) {
-            return Doc::text('type ' . $item->params[0] . ' ' . $item->name . ' ' . $item->params[1]
-                . ' = ' . printType($item->type));
-        }
-
-        $params = $item->params === [] ? '' : ' ' . \implode(' ', $item->params);
-
-        return Doc::text('type ' . $item->name . $params . ' = ' . printType($item->type));
+        return printTypeSynonym($item);
+    }
+    if ($item instanceof Ast\RoleDecl) {
+        return Doc::text('type role ' . $item->name . ' ' . \implode(' ', $item->roles));
     }
     if ($item instanceof Ast\PatternSynonymDecl) {
         return printPatternSynonym($item);
@@ -515,6 +517,49 @@ function printDeclarationBody(Ast\AstNode $item): Doc
     }
 
     throw new FormatError('the printer does not handle ' . \get_class($item) . ' yet');
+}
+
+/**
+ * A type synonym, one line when its right-hand side carries no docs.
+ *
+ * An arrow segment may be documented (`-> ba  -- ^ the data`), and a doc in the
+ * middle of a flat line would comment out the rest of it. The documented form
+ * is broken the way a signature is: the first segment after `=`, every later
+ * one on its own line in front of its arrow, and each segment's doc under it.
+ */
+function printTypeSynonym(Ast\TypeSynonymDecl $item): Doc
+{
+    $head = \count($item->params) === 2 && isSymbolicName($item->name)
+        ? 'type ' . $item->params[0] . ' ' . $item->name . ' ' . $item->params[1]
+        : 'type ' . $item->name . ($item->params === [] ? '' : ' ' . \implode(' ', $item->params));
+
+    if (! typeHasDocs($item->type)) {
+        return Doc::text($head . ' = ' . printType($item->type));
+    }
+
+    $segments = [];
+    $node = $item->type;
+    while ($node instanceof Ast\TypeArrow) {
+        $segments[] = $node->from;
+        $node = $node->to;
+    }
+    $segments[] = $node;
+
+    $first = \array_shift($segments);
+    $lines = ['= ' . printedTypeSegment($first)];
+    \array_push($lines, ...printedTypeDocs($first));
+    foreach ($segments as $segment) {
+        $lines[] = '-> ' . printedTypeSegment($segment);
+        \array_push($lines, ...printedTypeDocs($segment));
+    }
+
+    $tail = [];
+    foreach ($lines as $line) {
+        $tail[] = Doc::line();
+        $tail[] = Doc::text($line);
+    }
+
+    return Doc::concat([Doc::text($head), Doc::nest(2, Doc::concat($tail))]);
 }
 
 /**
@@ -578,7 +623,7 @@ function printGadtData(Ast\DataDecl $data, string $head, array $clauses): Doc
                 $lines[] = Doc::text(\rtrim(($line === 0 ? '-- | ' : '-- ') . $text));
             }
         }
-        $lines[] = Doc::text(printedName($constructor->name) . ' :: ' . printType($constructor->signature));
+        $lines[] = gadtSignatureDoc($constructor);
 
         $nextLine = $index < $last ? $data->constructors[$index + 1]->line : Trivia::$boundary;
         foreach (commentLines(Trivia::takeAfter((int) $nextLine), 2) as $line) {
@@ -596,6 +641,90 @@ function printGadtData(Ast\DataDecl $data, string $head, array $clauses): Doc
     }
 
     return Doc::concat($parts);
+}
+
+/**
+ * A GADT constructor's `C :: …` line.
+ *
+ * A record constructor writes its fields in a record block (`C :: { x :: a } -> T a`), but the
+ * parser keeps those fields in `$fields` and hands the checker one synthetic arrow per field.
+ * Printing that signature back would give `C :: a -> T a`, a different tree: the field names, and
+ * the record syntax they were written in, would be gone. So the fields are written back as the
+ * block they came from, under the quantifier and context that preceded it.
+ */
+function gadtSignatureDoc(Ast\ConstructorDecl $constructor): Doc
+{
+    $name = printedName($constructor->name);
+    if (! $constructor->isRecord()) {
+        return Doc::text($name . ' :: ' . printType($constructor->signature));
+    }
+
+    $signature = $constructor->signature;
+    $forall = null;
+    if ($signature instanceof Ast\TypeForall) {
+        $forall = $signature;
+        $signature = $signature->body;
+    }
+    $constraints = [];
+    if ($signature instanceof Ast\TypeConstrained) {
+        $constraints = $signature->constraints;
+        $signature = $signature->body;
+    }
+
+    $result = $signature;
+    for ($remaining = \count($constructor->fields); $remaining > 0; --$remaining) {
+        if (! $result instanceof Ast\TypeArrow) {
+            throw new FormatError('a record GADT constructor with fewer field types than fields is not supported');
+        }
+        $result = $result->to;
+    }
+
+    $prefix = '';
+    if ($forall !== null) {
+        $prefix .= 'forall ' . printedTypeBinders($forall) . '. ';
+    }
+    if ($constraints !== []) {
+        $prefix .= printedContext($constraints) . ' => ';
+    }
+
+    $fields = [];
+    $documented = false;
+    foreach ($constructor->fields as $field) {
+        $fields[] = $field->name . ' :: ' . printType($field->type);
+        $documented = $documented || (\is_string($field->doc ?? null) && \trim($field->doc) !== '');
+    }
+
+    $flat = $name . ' :: ' . $prefix . '{ ' . \implode(', ', $fields) . ' } -> ' . printType($result);
+    if (! $documented && displayWidth($flat) <= WIDTH) {
+        return Doc::text($flat);
+    }
+
+    $lines = [Doc::text($name . ' ::')];
+    if ($forall !== null) {
+        $lines[] = Doc::text('  forall ' . printedTypeBinders($forall) . '.');
+    }
+    if ($constraints !== []) {
+        $lines[] = Doc::text('  ' . printedContext($constraints) . ' =>');
+    }
+    foreach ($constructor->fields as $index => $field) {
+        $marker = $index === 0 ? '  { ' : '  , ';
+        $body = '    ' . $field->name . ' :: ' . printType($field->type);
+        $doc = \is_string($field->doc ?? null) ? \trim($field->doc) : '';
+        if ($doc === '') {
+            $lines[] = Doc::text($marker . \ltrim($body));
+
+            continue;
+        }
+
+        foreach (\explode("\n", $doc) as $line => $text) {
+            $lines[] = Doc::text(\rtrim(($line === 0 ? $marker . '-- | ' : '    -- ') . $text));
+        }
+        $lines[] = Doc::text($body);
+    }
+    $lines[] = Doc::text('  }');
+    $lines[] = Doc::text('  -> ' . printType($result));
+
+    return joinLines($lines);
 }
 
 /** A signature and the binding it belongs to: no blank line between them. */
@@ -2036,8 +2165,19 @@ function printClass(Ast\ClassDecl $class): Doc
             ? ' ' . $param->name
             : ' (' . $param->name . ' :: ' . printKind($param->kind) . ')';
     }
+    if ($class->fundeps !== []) {
+        $dependencies = \array_map(
+            static fn (array $fundep): string => \implode(' ', $fundep['from'])
+                . ' -> ' . \implode(' ', $fundep['to']),
+            $class->fundeps,
+        );
+        $head .= ' | ' . \implode(', ', $dependencies);
+    }
     $members = [];
     foreach ($class->associatedTypes as $associated) {
+        foreach (commentLines(Trivia::takeBefore($associated->line, $associated->col), 2) as $line) {
+            $members[] = Doc::text($line);
+        }
         $params = $associated->params === [] ? '' : ' ' . \implode(' ', $associated->params);
         $kind = $associated->resultKind === null ? '' : ' :: ' . printKind($associated->resultKind);
         $members[] = Doc::text('type ' . $associated->name . $params . $kind);
@@ -2048,6 +2188,11 @@ function printClass(Ast\ClassDecl $class): Doc
     foreach ($class->methods as $method) {
         if (! $method instanceof Ast\ClassMethodSig) {
             throw new FormatError('the printer does not handle a class member that is not a method');
+        }
+        if (($method->line ?? 0) > 0) {
+            foreach (commentLines(Trivia::takeBefore($method->line, $method->col ?? 0), 2) as $line) {
+                $members[] = Doc::text($line);
+            }
         }
         if (\is_string($method->doc) && \trim($method->doc) !== '') {
             $members[] = docComment($method->doc);
@@ -2312,6 +2457,9 @@ function printTypeNode(Ast\TypeNode $type): string
     }
     if ($type instanceof Ast\TypeStringLit) {
         return literalString($type->value);
+    }
+    if ($type instanceof Ast\TypeCharLit) {
+        return literalChar($type->value);
     }
     if ($type instanceof Ast\TypeNatLit) {
         return $type->digits;

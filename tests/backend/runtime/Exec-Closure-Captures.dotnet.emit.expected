@@ -11,7 +11,7 @@
   ldloc.0
   brtrue match_fail_V0_0
   .line 9, 9 : 9, 9 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Control.Applicative::'__ev_Applicative_Maybe'()
+  call object Moggi.Control.Applicative::'__ev_Applicative_Maybe__m_19110179cc'()
   stloc.1
   .line 9, 9 : 9, 9 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.1
@@ -50,7 +50,7 @@ match_fail_V0_0:
   call object Moggi.Main::'n'(object, object, object)
   stloc.s 5
   .line 10, 10 : 15, 15 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Control.Monad::'__ev_Monad_Maybe'()
+  call object Moggi.Control.Monad::'__ev_Monad_Maybe__m_c10ac9b406'()
   stloc.s 6
   .line 10, 10 : 15, 15 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.s 6
@@ -107,7 +107,7 @@ match_end_V0:
   ldloc.0
   brtrue match_fail_V0_0
   .line 14, 14 : 9, 9 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Control.Applicative::'__ev_Applicative_Maybe'()
+  call object Moggi.Control.Applicative::'__ev_Applicative_Maybe__m_19110179cc'()
   stloc.1
   .line 14, 14 : 9, 9 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.1
@@ -146,7 +146,7 @@ match_fail_V0_0:
   call object Moggi.Main::'h3'(object, object, object)
   stloc.s 5
   .line 15, 15 : 15, 15 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Control.Monad::'__ev_Monad_Maybe'()
+  call object Moggi.Control.Monad::'__ev_Monad_Maybe__m_c10ac9b406'()
   stloc.s 6
   .line 15, 15 : 15, 15 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.s 6
@@ -253,8 +253,8 @@ match_end_V0:
   call object Moggi.Main::'n'(object, object, object)
   stloc.3
   .line 19, 19 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
-  call object Moggi.Data.Maybe::'__ev_Show_Maybe_1'(object)
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
+  call object Moggi.Data.Maybe::'__ev_Show_Maybe_1__m_0b948d2b06'(object)
   stloc.s 4
   .line 19, 19 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.s 4
@@ -296,8 +296,8 @@ match_end_V0:
   call object Moggi.Main::'h3'(object, object, object)
   stloc.s 8
   .line 20, 20 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
-  call object Moggi.Data.Maybe::'__ev_Show_Maybe_1'(object)
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
+  call object Moggi.Data.Maybe::'__ev_Show_Maybe_1__m_0b948d2b06'(object)
   stloc.s 9
   .line 20, 20 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
   ldloc.s 9

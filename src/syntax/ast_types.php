@@ -1042,6 +1042,8 @@ final class ClassDecl extends AstNode
         public ?string $minimalPragma = null,
         /** @var array{types: int, methods: int} */
         public array $minimalPragmaAfter = ['types' => 0, 'methods' => 0],
+        /** @var list<array{from: list<string>, to: list<string>}> as written: `a -> b, b -> a` */
+        public array $fundeps = [],
     ) {
         parent::__construct($line, $col, $endCol);
     }
@@ -1066,6 +1068,17 @@ final class InstanceDecl extends AstNode
     ) {
         parent::__construct($line, $col, $endCol);
     }
+
+    /**
+     * True for an instance preparation synthesized for a type-level literal
+     * (`KnownNat 5`), rather than one the source wrote.
+     *
+     * Two modules that both use the same literal each get the instance, so the
+     * project instance world holds copies with one head; the duplicates are the
+     * same instance and are folded together instead of being rejected as
+     * ambiguous.
+     */
+    public bool $syntheticLiteral = false;
 
     public function nameRefs(): array
     {
@@ -1629,6 +1642,14 @@ final class QualifiedRef extends AstNode
 final class EvidenceRef extends AstNode
 {
     /**
+     * The module that declares the instance this reference names, when it is a
+     * project instance: two modules may declare instances with one spelled head
+     * (their own `WriterT`), and the instance's module is what tells their
+     * evidence symbols apart.
+     */
+    public ?string $evidenceModule = null;
+
+    /**
      * @param list<AstNode> $context leading dictionaries for `C a => C (F a)` instances
      */
     public function __construct(
@@ -1646,6 +1667,9 @@ final class EvidenceRef extends AstNode
 /** Created during type inference by `applyEvidenceMethodInfo` (was in-place tag rewrite). */
 final class EvidenceMethod extends AstNode
 {
+    /** The module that declares the instance this projection reads, when it is a project instance. */
+    public ?string $evidenceModule = null;
+
     /**
      * @param list<AstNode> $contextEvidence leading dicts for constrained instances
      *        (e.g. `Bounded Int` when projecting `maxBound` from `Bounded (Min Int)`)
@@ -1699,6 +1723,13 @@ final class ForeignCall extends AstNode
          * packed, a foreign array type is not.
          */
         public bool $packTrailingArg = false,
+        /**
+         * Indexes of arguments a backend may not pass as a value: the declaration names a Moggi
+         * list there, and a host function written for PHP takes the host array instead.
+         *
+         * @var list<int>
+         */
+        public array $packListArgs = [],
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
@@ -2078,6 +2109,19 @@ final class TypePromoted extends AstNode implements TypeNode
 final class TypeStringLit extends AstNode implements TypeNode
 {
     public function __construct(public string $value, int $line = 0, int $col = 0, int $endCol = 0)
+    {
+        parent::__construct($line, $col, $endCol);
+    }
+}
+
+/**
+ * A character type literal of kind `Char` (DataKinds), e.g. `'a'`.
+ *
+ * `$value` is the Unicode scalar the literal names, as for `CharLit`.
+ */
+final class TypeCharLit extends AstNode implements TypeNode
+{
+    public function __construct(public int $value, int $line = 0, int $col = 0, int $endCol = 0)
     {
         parent::__construct($line, $col, $endCol);
     }

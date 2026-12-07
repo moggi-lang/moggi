@@ -15,6 +15,7 @@ use function Moggi\Optimize\optimize;
 use function Moggi\Optimize\PassCheckpoints\enabled;
 use function Moggi\Optimize\Partial\legalizeCallables;
 use function Moggi\Optimize\Support\visibleConstructors;
+use function Moggi\Optimize\Tco\lowerSelfTailCalls;
 
 use Moggi\Optimize\Facts\Facts;
 use function Moggi\Semantics\Effects\checkAndNormalize;
@@ -100,8 +101,12 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
         $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->data()));
         $irOpt = optimize($ir, $facts);
     } else {
+        // Self tail calls become loops even without the optimizer. The managed backends have no
+        // proper tail calls, so skipping that lowering would grow the host's stack by a frame per
+        // iteration for every tail-recursive loop the source writes. `--no-opt` asks for an
+        // unoptimized pipeline, not for a program the host may not be able to run.
         $irOpt = new Module(
-            legalizeCallables($ir->functions),
+            lowerSelfTailCalls(legalizeCallables($ir->functions)),
             $ir->data,
             $ir->instanceEvidence,
             $ir->entry,

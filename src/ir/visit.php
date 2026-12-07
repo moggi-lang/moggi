@@ -132,6 +132,7 @@ function mapOperandChildren(IR\Operand $operand, callable $mapChild): IR\Operand
                 $operand->handleUnboxArgs,
                 $operand->nativeSig,
                 $operand->packTrailingArg,
+                $operand->packListArgs,
             );
         })(),
         IR\ConstInt::class, IR\ConstStr::class, IR\ConstChar::class, IR\ConstDouble::class,

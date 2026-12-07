@@ -408,13 +408,15 @@ function dump(AstNode $node, int $indent = 0): string
         OperatorRef::class => $pad . 'operator_ref ' . $node->name . "\n",
         QualifiedRef::class => $pad . 'qualified_ref ' . $node->module . '.' . $node->name . "\n",
         EvidenceRef::class => $pad . 'evidence_ref ' . $node->class
-            . ' ' . dumpTypeInline($node->head) . "\n",
+            . ' ' . dumpTypeInline($node->head)
+            . evidenceModuleSuffix($node->evidenceModule) . "\n",
         EvidenceMethod::class => $pad . 'evidence_method ' . $node->class . '.' . $node->method
             . ' evidence=' . $node->evidence
             . ' nullary=' . ($node->methodNullary ? '1' : '0') . "\n"
             . ($node->evidenceInstance === null
                 ? ''
-                : $pad . '  instance ' . dumpTypeInline($node->evidenceInstance) . "\n"),
+                : $pad . '  instance ' . dumpTypeInline($node->evidenceInstance)
+                    . evidenceModuleSuffix($node->evidenceModule) . "\n"),
         Apply::class => dumpApply($node, $indent),
         Infix::class => $pad . 'infix ' . $node->operator . "\n"
             . dump($node->left, $indent + 1)
@@ -716,6 +718,16 @@ function isInstanceHeadMarker(TypeNode $type): bool
 }
 
 /** Dump a surface type AST (not TypeExpr — that uses Types\typeToString). */
+/**
+ * The module an evidence node's instance was declared in, when it is a project instance: two
+ * modules can declare instances with one spelled head, so the module is what tells their evidence
+ * symbols apart. An instance imported from another module has none of its own to name here.
+ */
+function evidenceModuleSuffix(?string $module): string
+{
+    return $module === null ? '' : ' module=' . $module;
+}
+
 function dumpTypeInline(TypeNode $node): string
 {
     return match ($node::class) {
@@ -724,6 +736,7 @@ function dumpTypeInline(TypeNode $node): string
         TypeCon::class => $node->name,
         TypePromoted::class => "'" . $node->name,
         TypeStringLit::class => \json_encode($node->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        TypeCharLit::class => \sprintf("'\\u{%X}'", $node->value),
         TypeNatLit::class => ($node->negative ? '-' : '') . $node->digits,
         TypeQualified::class => $node->module . '.' . $node->name,
         TypeApp::class => (static function () use ($node): string {

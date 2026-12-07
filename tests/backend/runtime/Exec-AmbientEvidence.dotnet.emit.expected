@@ -131,7 +131,7 @@ match_end_V0:
   .maxstack 64
   .line 24, 24 : 14, 14 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 12, 12 : 13, 13 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
   ldc.i8 3
   call object Moggi.Rt.RT::BoxInt(int64)
   ldc.i8 3
@@ -147,7 +147,7 @@ match_end_V0:
   .maxstack 64
   .line 27, 27 : 15, 15 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 12, 12 : 13, 13 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
   ldc.i8 3
   call object Moggi.Rt.RT::BoxInt(int64)
   ldc.i8 4
@@ -164,7 +164,7 @@ match_end_V0:
   .locals init (object V0)
   .line 30, 30 : 15, 15 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 30, 30 : 15, 15 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
   ldc.i8 3
   call object Moggi.Rt.RT::BoxInt(int64)
   ldnull
@@ -197,7 +197,7 @@ match_end_V0:
   .locals init (object V0)
   .line 33, 33 : 16, 16 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 33, 33 : 16, 16 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
   ldc.i8 9
   call object Moggi.Rt.RT::BoxInt(int64)
   ldnull
@@ -254,11 +254,11 @@ match_end_V0:
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
   stelem.ref
   dup
   ldc.i4.1
-  call object Moggi.Data.Ord::'__ev_Ord_Int'()
+  call object Moggi.Data.Ord::'__ev_Ord_Int__m_8866f3f964'()
   stelem.ref
   newobj instance void Moggi.Rt.Partial::.ctor(int32, class Moggi.Rt.Fn, object[])
   ldnull
@@ -313,7 +313,7 @@ match_end_V0:
   .locals init (object V0, object V1, object V2, object V3, object V4, object V5, object V6, object V7, object V8, object V9, object V10, object V11)
   .line 45, 45 : 8, 8 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Text.Show::'__ev_Show_Bool'()
+  call object Moggi.Text.Show::'__ev_Show_Bool__m_885aafb575'()
   stloc.0
   .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   ldloc.0
@@ -376,8 +376,8 @@ match_end_V0:
   call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 8
   .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
-  call object Moggi.Data.List::'__ev_Show_List_1'(object)
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
+  call object Moggi.Data.List::'__ev_Show_List_1__m_99c1b9391b'(object)
   stloc.s 9
   .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   ldloc.s 9

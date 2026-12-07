@@ -1,0 +1,5 @@
+tests/semantics/Bad-TypeError-Instance-ShowType.mog:13:7: type error: Int
+is banned
+
+  13 | bad = describe
+     |       ^^^^^^^^

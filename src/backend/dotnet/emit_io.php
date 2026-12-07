@@ -5,6 +5,7 @@ namespace Moggi\Backend\DotNet\Codegen;
 
 use Moggi\IR;
 use function Moggi\Backend\Meta\lambdaCaptureNamesInBlock;
+use function Moggi\IR\Visit\boundLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInOperand;
 use function Moggi\IR\Visit\stmtNestedBlocks;
@@ -130,6 +131,10 @@ function emitIoAssignAction(EmitEnv $env, IR\IoAssignAction $stmt): void
         }
     };
     $collectAssigned($stmt->body);
+    // A match arm's pattern binders are locals of the body too. Once the optimizer folds
+    // `let x = __fieldN(s)` into `arm Con x`, they are no longer `let` statements the walk
+    // above sees, and counting them as captures would read an unbound name.
+    $assigned += boundLocalsInBlock($stmt->body);
 
     $captures = [];
     foreach ([...collectLocalsInBlock($stmt->body), ...collectLocalsInOperand($stmt->result)] as $name) {
@@ -284,6 +289,42 @@ function emitIntrinsicState(EmitEnv $env, IR\Intrinsic $op): bool
             $env->m->emit('callvirt instance int32 [System.Private.CoreLib]System.Threading.Thread::get_ManagedThreadId()');
             $env->m->emit('conv.i8');
             $env->m->emit('box int64');
+
+            return true;
+        case 'stmEnter#':
+            $env->m->emit('call int32 Moggi.Rt.Stm::Enter()');
+            $env->m->emit('conv.i8');
+            $env->m->emit('box int64');
+
+            return true;
+        case 'stmLeave#':
+            $env->m->emit('call void Moggi.Rt.Stm::Leave()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'stmLock#':
+            $env->m->emit('call void Moggi.Rt.Stm::Lock()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'stmUnlock#':
+            $env->m->emit('call void Moggi.Rt.Stm::Unlock()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'threadBind#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass Moggi.Rt.MVar');
+            $env->m->emit('call void Moggi.Rt.Stm::Bind(object)');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'threadSignal#':
+            emitOperand($env, $args[0]);
+            unboxInt($env);
+            emitOperand($env, $args[1]);
+            $env->m->emit('call void Moggi.Rt.Stm::Signal(int64, object)');
+            $env->m->emit('ldnull');
 
             return true;
         case 'stPure#':

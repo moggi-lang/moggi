@@ -266,14 +266,28 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             );
 
             return true;
+        case 'natSing#':
+        case 'symbolSing#':
+        case 'charSing#':
+            emitOperand($env, $args[0]);
+
+            return true;
         case 'typeableDict#':
+        case 'knownNatDict#':
+        case 'knownSymbolDict#':
+        case 'knownCharDict#':
             $env->c->new_($env->cp->class_('moggi/rt/Dict'));
             $env->c->dup();
             $env->c->iconst(2);
             $env->c->anewarray($env->cp->class_('java/lang/Object'));
             $env->c->dup();
             $env->c->iconst(0);
-            $env->c->ldc($env->cp->string_('typeRepOf'));
+            $env->c->ldc($env->cp->string_(match ($op->name) {
+                'typeableDict#' => 'typeRepOf',
+                'knownNatDict#' => 'natSing',
+                'knownSymbolDict#' => 'symbolSing',
+                default => 'charSing',
+            }));
             $env->c->aastore();
             $env->c->dup();
             $env->c->iconst(1);

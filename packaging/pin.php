@@ -184,26 +184,6 @@ function upstreamChecksum(string $runtime, string $url, array $asset, string $ta
         );
     }
 
-    if ($runtime === 'spc') {
-        try {
-            $release = \json_decode(httpGetContent(expandAssetTemplate((string) $config['runtimes'][$runtime]['checksumsUrl'], $runtime, $target, $config)), true);
-        } catch (\RuntimeException) {
-            return null;
-        }
-
-        $wanted = \basename((string) \parse_url($url, \PHP_URL_PATH));
-        foreach ((array) ($release['assets'] ?? []) as $entry) {
-            $digest = $entry['digest'] ?? null;
-            if (($entry['name'] ?? '') === $wanted && \is_string($digest) && \str_starts_with($digest, 'sha256:')) {
-                return ['sha256' => \strtolower(\substr($digest, 7)), 'source' => 'github-release'];
-            }
-        }
-
-        throw new \RuntimeException(
-            "spc: {$wanted} is not an asset of the pinned static-php-cli release (has the tag moved?)",
-        );
-    }
-
     foreach ([['sha256Url', 'sha256', 64], ['sha512Url', 'sha512', 128]] as [$sidecarKey, $field, $length]) {
         if (! isset($asset[$sidecarKey])) {
             continue;

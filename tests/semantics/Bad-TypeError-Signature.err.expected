@@ -1,0 +1,5 @@
+tests/semantics/Bad-TypeError-Signature.mog:7:6: type error: signature refusal
+write a real signature
+
+  7 | f :: TypeError ('Text "signature refusal" :$$: 'Text "write a real signature") => Int
+    |      ^^^^^^^^^

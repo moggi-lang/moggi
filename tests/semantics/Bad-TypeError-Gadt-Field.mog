@@ -1,0 +1,7 @@
+-- A GADT constructor's field type is checked with the declaration, so a
+-- `TypeError` nested under another constructor is reported at the constructor,
+-- as GHC's validity check reports it.
+import Moggi.TypeLits
+
+data T where
+  MkT :: Maybe (TypeError ('Text "nested gadt field")) -> T

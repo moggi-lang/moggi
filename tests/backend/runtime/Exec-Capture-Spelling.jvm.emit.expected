@@ -128,7 +128,7 @@ public class moggi.Main {
         82: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
         85: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
         88: astore_2
-        89: invokestatic  #69                 // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
+        89: invokestatic  #69                 // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
         92: astore_3
         93: aload_3
         94: ldc           #71                 // String show

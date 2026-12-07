@@ -239,6 +239,7 @@ function dumpAstTypeForDocs(Ast\TypeNode $node, array $rename = []): string
         Ast\TypeCon::class => $node->name,
         Ast\TypePromoted::class => "'" . $node->name,
         Ast\TypeStringLit::class => \json_encode($node->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        Ast\TypeCharLit::class => \sprintf("'\\u{%X}'", $node->value),
         Ast\TypeNatLit::class => ($node->negative ? '-' : '') . $node->digits,
         Ast\TypeQualified::class => $node->module . '.' . $node->name,
         Ast\TypeApp::class => (static function () use ($node, $rename): string {

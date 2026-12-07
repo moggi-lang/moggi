@@ -278,6 +278,139 @@ function ioRun(mixed $action): mixed
     return ($action[1])();
 }
 
+/**
+ * One cons cell of a PHP-backend list.
+ *
+ * A list is a chain of cells ending in `null`. An object makes consing and
+ * taking the tail O(1): the old array encoding, `[$x, ...$tail]`, copied the
+ * tail, and a tail-recursive builder then kept every intermediate copy alive,
+ * so building a 5000-element list cost O(n^2) memory. Objects also keep a host
+ * PHP array coming back from `foreign php` distinguishable from a cell; the
+ * list helpers below accept such an array as a list too.
+ */
+final class ListCell
+{
+    public function __construct(public mixed $head, public mixed $tail)
+    {
+    }
+}
+
+/** Nil is `null`; a host array from `foreign php` may be an empty list too. */
+function listIsNil(mixed $list): bool
+{
+    return $list === null || $list === [];
+}
+
+function listCons(mixed $head, mixed $tail): ListCell
+{
+    return new ListCell($head, $tail);
+}
+
+function listHead(mixed $list): mixed
+{
+    return $list instanceof ListCell ? $list->head : $list[0];
+}
+
+function listTail(mixed $list): mixed
+{
+    return $list instanceof ListCell ? $list->tail : \array_slice($list, 1);
+}
+
+/**
+ * Append two lists, `(++)`.
+ *
+ * The first list's spine is copied once, by consing from the last head
+ * backwards so every cons is O(1); the second list is shared as the result's
+ * tail, which is the same sharing `(++)` has on every other backend.
+ */
+function listAppend(mixed $xs, mixed $ys): mixed
+{
+    $heads = [];
+    while (! listIsNil($xs)) {
+        if ($xs instanceof ListCell) {
+            $heads[] = $xs->head;
+            $xs = $xs->tail;
+        } else {
+            foreach ($xs as $item) {
+                $heads[] = $item;
+            }
+            $xs = null;
+        }
+    }
+
+    $result = $ys;
+    for ($i = \count($heads) - 1; $i >= 0; --$i) {
+        $result = new ListCell($heads[$i], $result);
+    }
+
+    return $result;
+}
+
+/** Element equality, using the same `===` the array encoding compared with. */
+function listEquals(mixed $left, mixed $right): bool
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        if (listHead($left) !== listHead($right)) {
+            return false;
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+
+    return listIsNil($left) && listIsNil($right);
+}
+
+/** Lexicographic comparison, answering the `Ordering` tag. */
+function listCompare(mixed $left, mixed $right): array
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        $ordering = listHead($left) <=> listHead($right);
+        if ($ordering < 0) {
+            return ['LT'];
+        }
+        if ($ordering > 0) {
+            return ['GT'];
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+    if (listIsNil($left)) {
+        return listIsNil($right) ? ['EQ'] : ['LT'];
+    }
+
+    return ['GT'];
+}
+
+/** A Moggi list (cells or a host array) as a host array, for `foreign php`. */
+function listToArray(mixed $list): array
+{
+    $out = [];
+    while (! listIsNil($list)) {
+        if ($list instanceof ListCell) {
+            $out[] = $list->head;
+            $list = $list->tail;
+        } else {
+            foreach ($list as $item) {
+                $out[] = $item;
+            }
+            $list = null;
+        }
+    }
+
+    return $out;
+}
+
+/** Turn a host array into a list, in order; the reverse of {@see listToArray()}. */
+function listFromArray(array $items): mixed
+{
+    $result = null;
+    for ($i = \count($items) - 1; $i >= 0; --$i) {
+        $result = new ListCell($items[$i], $result);
+    }
+
+    return $result;
+}
+
 /** The id of the current Moggi thread; forked threads carry the id they were given. */
 function concurrentMyThreadId(): int
 {
@@ -334,6 +467,31 @@ function concurrentMVarEncode(mixed $value): mixed
  */
 function concurrentMVarTransferable(mixed $value): mixed
 {
+    // An immortal weak pointer is a strong key/value pair: PHP cannot make the
+    // key weak (it is a scalar or an array), so the pointer behaves as if the
+    // key is never collected in any thread, and carrying it across loses
+    // nothing. A pointer whose key can be collected cannot follow: weakness is
+    // per process, so the receiving thread would neither observe the key dying
+    // nor run the finalizer at the same point.
+    if ($value instanceof WeakRef) {
+        if (! $value->immortal) {
+            throw new \RuntimeException(
+                'MVar cannot share a weak pointer whose key can be collected: '
+                . 'weakness is per process, so the pointer would stop referring to the '
+                . 'same lifetime',
+            );
+        }
+
+        return concurrentMVarTransferable(['__mweak', $value->pair, $value->strongKey, $value->value]);
+    }
+
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarTransferable($value->head),
+            concurrentMVarTransferable($value->tail),
+        );
+    }
+
     if (! \is_array($value)) {
         return $value;
     }
@@ -373,6 +531,19 @@ function concurrentMVarRestore(mixed $value): mixed
 
         return ['__mvar', $state, $cell, $value->id];
     }
+    if (\is_array($value) && ($value[0] ?? null) === '__mweak') {
+        $pair = (bool) $value[1];
+        $key = concurrentMVarRestore($value[2]);
+        $stored = concurrentMVarRestore($value[3]);
+
+        return platformMkWeak($key, $stored, null, $pair);
+    }
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarRestore($value->head),
+            concurrentMVarRestore($value->tail),
+        );
+    }
     if (\is_array($value)) {
         foreach ($value as $key => $item) {
             $value[$key] = concurrentMVarRestore($item);
@@ -389,7 +560,36 @@ function concurrentMVarDecode(mixed $value): mixed
     }
 
     return concurrentMVarRestore(
-        \unserialize(\substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED))),
+        \unserialize(
+            \substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED)),
+            // A list is one cell per element, so a long list nests deeply.
+            ['max_depth' => 1_000_000],
+        ),
+    );
+}
+
+/**
+ * Refuse to run the thread runtime on a PHP that cannot host it.
+ *
+ * `MVar`, `forkIO` and `STM` are built on `parallel\Sync`, `parallel\Channel`
+ * and `parallel\Runtime`, which exist only in a ZTS PHP build with
+ * ext-parallel loaded. Without the extension the first `new \parallel\Sync`
+ * raises a bare "Class not found" fatal that names neither the extension nor
+ * the build it needs; this guard turns that into one actionable error.
+ */
+function concurrentRequireParallel(): void
+{
+    if (\extension_loaded('parallel') && \class_exists(\parallel\Sync::class)) {
+        return;
+    }
+
+    throw new \RuntimeException(
+        'the PHP backend needs a ZTS PHP build with ext-parallel for MVar, forkIO and STM; '
+        . 'this runtime is ' . (\PHP_ZTS ? 'ZTS' : 'NTS')
+        . ' and has ' . (\extension_loaded('parallel')
+            ? 'ext-parallel without parallel\\Sync'
+            : 'no ext-parallel')
+        . ' (the project dev shell provides PHP 8.6 ZTS with parallel 1.2.16)',
     );
 }
 
@@ -399,13 +599,14 @@ function concurrentMVarDecode(mixed $value): mixed
  * The value lives in a one-slot {@see \parallel\Channel} and the full/empty
  * flag in a {@see \parallel\Sync}; the flag is the lock, and `wait()` releases it
  * while a thread sleeps, so a blocked writer never keeps a reader out. There is
- * no single-threaded fallback: if ext-parallel is absent, constructing these
- * host objects fails.
+ * no single-threaded fallback: if ext-parallel is absent,
+ * {@see concurrentRequireParallel()} raises an actionable error.
  *
  * @return array{string, mixed, mixed, string}
  */
 function concurrentMakeMVar(mixed $value, bool $full): array
 {
+    concurrentRequireParallel();
     $id = 'mvar:' . \getmypid() . ':' . \bin2hex(\random_bytes(16));
     $state = new \parallel\Sync($full);
     $cell = new \parallel\Channel(1);
@@ -548,20 +749,49 @@ function concurrentIsEmptyMVar(array $mvar): bool
 }
 
 /**
+ * The runtime file of the program that is running, for a forked child's bootstrap.
+ *
+ * A forked thread receives the parent's closure through `parallel\Runtime::run`,
+ * and ext-parallel transfers that argument before any of this program's code
+ * runs in the child. A value of a class the child has not declared yet arrives
+ * as `parallel\Runtime\Type\Unavailable`, and a list is a `ListCell` now, so a
+ * captured list would reach the child as a placeholder. Declaring the runtime as
+ * the child's bootstrap puts its classes there first; the child's own
+ * `require` of the entry then finds the runtime already loaded.
+ *
+ * A phar or a native build answers the path inside the archive, which is not a
+ * file the host can bootstrap; those fall back to a plain runtime.
+ */
+function concurrentRuntimeBootstrapFile(): ?string
+{
+    foreach (\get_included_files() as $file) {
+        if (\basename($file) === '_runtime.php' && \is_file($file)) {
+            return $file;
+        }
+    }
+
+    return null;
+}
+
+/**
  * Start a host thread running the given IO action.
  *
  * The action value is a compiled `['__io', closure]`. ext-parallel copies a
- * closure into the new thread by value, and the child `require`s the entry file
- * first, so the functions and classes the closure calls exist there. The guard
+ * closure into the new thread by value. The child loads the runtime as its
+ * bootstrap and then `require`s the entry file, so the functions and classes the
+ * closure calls, and the classes of whatever it captured, exist there. The guard
  * is a thread-local global, set before the include: `putenv` is process-wide and
  * would make the parent skip its own `main`.
  *
  * The runtime is kept in a global so it is not closed while its task runs; the
  * process ends without joining, which is the daemonic-thread rule `forkIO`
- * promises.
+ * promises. A runtime whose task has finished is released by
+ * `concurrentReapForks()`, because each one keeps a whole interpreter and the
+ * loaded program alive.
  */
 function concurrentFork(array $action): int
 {
+    concurrentRequireParallel();
     $entry = $GLOBALS['__moggiEntryFile'] ?? null;
     if (! \is_string($entry) || ! \is_file($entry)) {
         throw new \RuntimeException('forkIO cannot locate the compiled entry file to load in the child thread');
@@ -586,8 +816,11 @@ function concurrentFork(array $action): int
         });
     }
 
-    $runtime = new \parallel\Runtime();
-    $GLOBALS['__moggiForkRuntimes'][] = $runtime;
+    concurrentReapForks();
+
+    $bootstrap = concurrentRuntimeBootstrapFile();
+    $runtime = $bootstrap === null ? new \parallel\Runtime() : new \parallel\Runtime($bootstrap);
+    $GLOBALS['__moggiForkRuntimes'][$id] = $runtime;
     $runtime->run(static function (array $action, string $entry, int $id): void {
         $GLOBALS['__moggiForkChild'] = true;
         $GLOBALS['__moggiThreadId'] = $id;
@@ -597,10 +830,62 @@ function concurrentFork(array $action): int
             ($action[1])();
         } catch (\Throwable $error) {
             \file_put_contents('php://stderr', formatExceptionReport($error));
+        } finally {
+            concurrentForkFinished($id);
         }
     }, [$action, $entry, $id]);
 
     return $id;
+}
+
+/**
+ * Record that a forked thread's action has finished.
+ *
+ * Written last, after any uncaught report, so the runtime is only reaped once
+ * its task has nothing left to run.
+ */
+function concurrentForkFinished(int $threadId): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId . '.done';
+    @\file_put_contents($file, '1', \LOCK_EX);
+}
+
+/**
+ * Release the interpreters of forked threads that have finished.
+ *
+ * Each fork owns a `parallel\Runtime`, and a runtime keeps a PHP interpreter
+ * with the whole loaded program -- tens of megabytes for a compiled program.
+ * Holding a finished thread's runtime until the process exits makes a program
+ * that forks many short-lived threads cost memory in proportion to the number
+ * of forks rather than the number of threads alive at once, so the next fork
+ * kills the runtimes whose marker says their task is done. The thread's gate
+ * binding and marker go with it: a killThread that arrives later finds no gate
+ * and is the best-effort no-op it already is for a thread that has exited.
+ */
+function concurrentReapForks(): void
+{
+    $dir = concurrentThreadRegistryDir();
+    $markers = \glob($dir . '/*.done');
+    if ($markers === false) {
+        return;
+    }
+
+    foreach ($markers as $marker) {
+        $id = (int) \substr(\basename($marker), 0, -5);
+        $runtime = $GLOBALS['__moggiForkRuntimes'][$id] ?? null;
+        if ($runtime === null) {
+            // The fork that owns this marker has not registered its runtime
+            // yet; the next fork reaps it.
+            continue;
+        }
+        try {
+            $runtime->kill();
+        } catch (\Throwable) {
+        }
+        unset($GLOBALS['__moggiForkRuntimes'][$id]);
+        @\unlink($marker);
+        @\unlink($dir . '/' . $id);
+    }
 }
 
 function concurrentThreadDelay(int $microseconds): void
@@ -616,6 +901,135 @@ function concurrentThreadDelay(int $microseconds): void
 function concurrentYield(): void
 {
     \usleep(0);
+}
+
+/**
+ * Directory holding the per-thread retry gates. MVars cannot live in shared
+ * memory across parallel runtimes, so each binding writes the (encoded) gate
+ * to a pid- and thread-keyed file that any thread can read.
+ */
+function concurrentThreadRegistryDir(): string
+{
+    $dir = \sys_get_temp_dir() . '/moggi-thread-registry-' . \getmypid();
+    if (! \is_dir($dir)) {
+        @\mkdir($dir, 0700, true);
+    }
+
+    return $dir;
+}
+
+/** Bind the current thread to a retry gate so foreign threads can cancel it. */
+function concurrentThreadBind(mixed $gate): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . concurrentMyThreadId();
+    $encoded = concurrentMVarEncode($gate);
+    \file_put_contents($file, \is_string($encoded) ? $encoded : \serialize($encoded), \LOCK_EX);
+}
+
+/** Signal a foreign thread's retry gate, if it is bound. */
+function concurrentThreadSignal(int $threadId, mixed $value): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId;
+    if (! \is_file($file)) {
+        return;
+    }
+    $raw = \file_get_contents($file);
+    if ($raw === false) {
+        return;
+    }
+    // Bindings written as a serialized non-string are recovered here.
+    if (! \str_starts_with($raw, CONCURRENT_MVAR_SERIALIZED)) {
+        try {
+            $raw = \unserialize($raw);
+        } catch (\Throwable) {
+            return;
+        }
+    }
+    try {
+        $gate = concurrentMVarDecode($raw);
+    } catch (\Throwable) {
+        return;
+    }
+    if (! \is_array($gate)) {
+        return;
+    }
+    try {
+        concurrentTryPutMVar($gate, $value);
+    } catch (\Throwable) {
+        // The gate may be gone or full; cancellation is best-effort.
+    }
+}
+
+/**
+ * Enter a transaction, answering the nesting depth after this call.
+ *
+ * The depth is thread-local state, not a lock: a transaction runs with no lock
+ * held at all, so entering one never blocks and a thread that dies between
+ * entering and leaving cannot wedge any other thread. `atomically` reports
+ * depth 2 as a nested transaction, which is reachable only from an unsafely
+ * performed action.
+ */
+function stmEnter(): int
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    $GLOBALS['__moggiStmDepth'] = $depth + 1;
+
+    return $depth + 1;
+}
+
+/** Leave a transaction, restoring the nesting depth of the caller outside it. */
+function stmLeave(): void
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    if ($depth <= 0) {
+        throw new \RuntimeException('stmLeave called outside an STM transaction');
+    }
+    $GLOBALS['__moggiStmDepth'] = $depth - 1;
+}
+
+/**
+ * Take the process-wide STM commit lock.
+ *
+ * Only the commit phase — validating the read set and applying the write set —
+ * runs under this lock. It is a channel opened by name: `ext-parallel` threads
+ * share no ordinary PHP state (a forked thread re-`require`s the entry file and
+ * gets its own globals), so a channel named for the process is the one thing
+ * every thread can reach. The first caller makes it and puts the permit in;
+ * anyone else opens it.
+ */
+function stmLock(): void
+{
+    stmChannel()->recv();
+}
+
+/** Release the STM commit lock. */
+function stmUnlock(): void
+{
+    stmChannel()->send(true);
+}
+
+/** The process-wide STM commit mutex: a named channel holding one permit. */
+function stmChannel(): \parallel\Channel
+{
+    concurrentRequireParallel();
+    static $channel = null;
+    if ($channel !== null) {
+        return $channel;
+    }
+
+    $name = 'moggi:stm:' . \getmypid();
+    try {
+        $channel = \parallel\Channel::open($name);
+    } catch (\Throwable) {
+        try {
+            $channel = \parallel\Channel::make($name, 1);
+            $channel->send(true);
+        } catch (\Throwable) {
+            $channel = \parallel\Channel::open($name);
+        }
+    }
+
+    return $channel;
 }
 
 /**
@@ -857,6 +1271,15 @@ function stThawArray(ArrArray $a, bool $copy): array
     }];
 }
 
+/** The program's arguments after its name, as a list. */
+function platformArgv(): mixed
+{
+    global $argv;
+    $values = $argv ?? $GLOBALS['argv'] ?? [];
+
+    return listFromArray(\array_values(\array_slice($values, 1)));
+}
+
 /**
  * The program's argv with the program name first.
  *
@@ -865,11 +1288,10 @@ function stThawArray(ArrArray $a, bool $copy): array
  * called; a value this program installed with `platformSetProgArgv()` is
  * answered exactly as given, so `withProgName` can choose a name of its own.
  */
-function platformProgArgv(): array
+function platformProgArgv(): mixed
 {
-    $saved = $GLOBALS['__moggiProgArgv'] ?? null;
-    if (\is_array($saved)) {
-        return $saved;
+    if (\array_key_exists('__moggiProgArgv', $GLOBALS)) {
+        return $GLOBALS['__moggiProgArgv'];
     }
 
     global $argv;
@@ -878,11 +1300,11 @@ function platformProgArgv(): array
         $values[0] = \basename($values[0]);
     }
 
-    return $values;
+    return listFromArray($values);
 }
 
 /** Replace argv; the action answers Unit. */
-function platformSetProgArgv(array $argv): mixed
+function platformSetProgArgv(mixed $argv): mixed
 {
     $GLOBALS['__moggiProgArgv'] = $argv;
 
@@ -890,11 +1312,11 @@ function platformSetProgArgv(array $argv): mixed
 }
 
 /** The host environment as `NAME=value` entries, one string per variable. */
-function platformEnvEntries(): array
+function platformEnvEntries(): mixed
 {
     $entries = \getenv();
     if (! \is_array($entries)) {
-        return [];
+        return null;
     }
 
     $out = [];
@@ -902,7 +1324,7 @@ function platformEnvEntries(): array
         $out[] = $name . '=' . $value;
     }
 
-    return $out;
+    return listFromArray($out);
 }
 
 /**
@@ -911,11 +1333,11 @@ function platformEnvEntries(): array
  * An entry is `NAME=value` for a set variable, and a bare `NAME` for one that
  * was unset, so a set-to-empty is told apart from an absence.
  *
- * @return list<string>
+ * @return mixed the entries as a list, or nil when there are none
  */
-function platformEnvOverrides(): array
+function platformEnvOverrides(): mixed
 {
-    return $GLOBALS['__moggiEnvOverrides'] ?? [];
+    return $GLOBALS['__moggiEnvOverrides'] ?? null;
 }
 
 /** Set a variable, the empty value included; the action answers Unit. */
@@ -936,9 +1358,7 @@ function platformUnsetenv(string $name): mixed
 
 function platformPushEnvOverride(string $entry): void
 {
-    $list = $GLOBALS['__moggiEnvOverrides'] ?? [];
-    \array_unshift($list, $entry);
-    $GLOBALS['__moggiEnvOverrides'] = $list;
+    $GLOBALS['__moggiEnvOverrides'] = new ListCell($entry, $GLOBALS['__moggiEnvOverrides'] ?? null);
 }
 
 /** The path of the script the host started, resolved against the working directory. */
