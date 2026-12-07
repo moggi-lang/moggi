@@ -138,7 +138,9 @@ function emitTopLevelFnValue(EmitEnv $env, string $name, int $arity, ?string $ow
 
     $external = $env->externalFns[$name] ?? null;
     $phpName = $external !== null
-        ? basePhpFunctionName($name)
+        ? (isset($env->qualifiedExternals[$name])
+            ? formatQualifiedCallee($external, $env, false)
+            : basePhpFunctionName($name))
         : phpFunctionName($name, $env->phpNames);
     $arity = $env->functionArity[$name] ?? $arity;
 
