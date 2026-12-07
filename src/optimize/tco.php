@@ -5,6 +5,35 @@ namespace Moggi\Optimize\Tco;
 use Moggi\IR;
 
 use function Moggi\Optimize\Support\preserveMatchArm;
+use function Moggi\Semantics\IoBoundary\functionReturnsIo;
+
+/**
+ * Lower one function's self tail call into a loop.
+ *
+ * The `--no-opt` pipeline runs this too, though it runs no pass of {@see \Moggi\Optimize\optimize()}:
+ * the managed backends have no proper tail calls, so a tail-recursive loop written in the source
+ * would grow the host stack one frame per iteration. IO-shaped declarations stay out, exactly as
+ * they do for the optimizer's own tail-recursion passes.
+ */
+function lowerSelfTailCall(IR\FunctionDecl $function): IR\FunctionDecl
+{
+    if ($function->shape->ioStraightLine || functionReturnsIo($function->type)) {
+        return $function;
+    }
+
+    return $function->withBody(
+        eliminateTailRecursion($function->name, $function->runtimeSlots(), $function->body),
+    );
+}
+
+/**
+ * @param list<IR\FunctionDecl> $functions
+ * @return list<IR\FunctionDecl>
+ */
+function lowerSelfTailCalls(array $functions): array
+{
+    return \array_map(lowerSelfTailCall(...), $functions);
+}
 
 /**
  * Rewrite a self tail call into a loop.
@@ -48,8 +77,12 @@ function findTailRecPlan(string $name, array $params, array $items): ?array
         return findMatchReturnTailRecPlan($name, $params, $last);
     }
 
-    if (\count($items) === 2 && $items[1] instanceof IR\Ret && $items[0] instanceof IR\MatchStmt) {
-        return findMatchTailRecPlan($name, $params, $items[0], $items[1]);
+    // The decision is the body's last two statements, whatever computes their operands before them:
+    // the whole body ends up inside the loop, so a prefix (the `dict_call` an unoptimized body still
+    // keeps as a statement, e.g.) runs per iteration instead of once per call.
+    $count = \count($items);
+    if ($count >= 2 && $items[$count - 1] instanceof IR\Ret && $items[$count - 2] instanceof IR\MatchStmt) {
+        return findMatchTailRecPlan($name, $params, $items[$count - 2], $items[$count - 1]);
     }
 
     return null;

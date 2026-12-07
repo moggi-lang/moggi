@@ -41,6 +41,7 @@ use function Moggi\Optimize\Partial\publishedCaptures;
 use function Moggi\Optimize\Partial\specializePartialReturnFunction;
 use function Moggi\Optimize\Support\moduleConstructors;
 use function Moggi\Optimize\Tco\eliminateTailRecursion;
+use function Moggi\Optimize\Tco\lowerSelfTailCalls;
 
 /**
  * Publishes the facts the passes below read for this function list: the callable table and the locals a
@@ -173,11 +174,16 @@ function optimize(Module $module, ?Facts $owner = null): Module
             static fn (array $fns): array => foldPartialApply($fns, $moduleName),
             false,
         );
+        // The second tail-recursion pass, run once the partial-application rewrites have spelled a
+        // lifted self call as one `partial` application: the early pass sees a recursive local as
+        // the curried chain `__letrecN` produces — `f x` applied one argument at a time — which
+        // names no entry to recall, while by this point the collapse has folded that chain into the
+        // partial the runtime actually builds.
         $functions = PassCheckpoints\runOnFunctions(
             'tail-recursion',
             $module,
             $functions,
-            static fn (array $fns): array => \array_map(optimizeFunctionTailRecursion(...), $fns),
+            lowerSelfTailCalls(...),
             false,
         );
 
@@ -263,27 +269,6 @@ function optimizeFunctionEarly(FunctionDecl $function, Model $effects, Facts $fa
     ));
 
     return $function->withBody($body);
-}
-
-/**
- * The second tail-recursion pass, run once the partial-application rewrites
- * have spelled a lifted self call as one `partial` application.
- *
- * The early pass sees a recursive local as the curried chain `__letrecN`
- * produces — `f x` applied one argument at a time — which names no entry to
- * recall. By this point the collapse has folded that chain into the partial the
- * runtime actually builds, so a lifted recursive binding such as `length`'s
- * scalar walk becomes a loop instead of a stack-growing call per code point.
- */
-function optimizeFunctionTailRecursion(FunctionDecl $function): FunctionDecl
-{
-    if ($function->shape->ioStraightLine || functionReturnsIo($function->type)) {
-        return $function;
-    }
-
-    return $function->withBody(
-        eliminateTailRecursion($function->name, $function->runtimeSlots(), $function->body),
-    );
 }
 
 function optimizeFunctionAfterInline(FunctionDecl $function, Model $effects, Facts $facts): FunctionDecl
