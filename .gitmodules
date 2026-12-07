@@ -50,3 +50,19 @@
 	path = libraries/transformers
 	url = git@github.com:moggi-lang/transformers.git
 	branch = master
+[submodule "libraries/stm"]
+	path = libraries/stm
+	url = git@github.com:moggi-lang/stm.git
+	branch = master
+[submodule "libraries/mtl"]
+	path = libraries/mtl
+	url = git@github.com:moggi-lang/mtl.git
+	branch = master
+[submodule "libraries/splitmix"]
+	path = libraries/splitmix
+	url = git@github.com:moggi-lang/splitmix.git
+	branch = master
+[submodule "libraries/random"]
+	path = libraries/random
+	url = git@github.com:moggi-lang/random.git
+	branch = master
