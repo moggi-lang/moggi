@@ -46,8 +46,9 @@ function arguments, not record fields, not constructor fields.
   recurse into must be buildable without being forced — a function is the usual
   shape, `mfix (\rec -> pure (\n -> … rec (n - 1)))`, and an argument that is
   never demanded also works. `MonadFix` has instances for `IO`, `Identity`,
-  `Maybe`, `Either e` and `Down`, and `fixIO`, `unsafeFixIO` and
-  `Control.Arrow`'s `loop` for `(->)` behave the same way.
+  `Maybe`, `Either e` and `Down`, and the `stm` package adds one for `STM`;
+  `fixIO`, `unsafeFixIO` and `Control.Arrow`'s `loop` for `(->)` behave the
+  same way.
 
 ## Strings and characters
 
@@ -127,8 +128,11 @@ The synchronous `base-4.22` API is available, including typed handlers,
 `ExceptionContext`, annotations, and the masking names. The differences that
 matter are:
 
-- No asynchronous delivery: `throwTo` and `killThread` only target the calling
-  thread, and masking is a no-op (`getMaskingState` is always `Unmasked`).
+- Exception delivery reaches a thread that is waiting in a transaction:
+  `throwTo` and `killThread` make a parked `atomically` raise the exception
+  instead of committing. A thread that is not waiting keeps running, because
+  compiled code has no other point at which it could be interrupted. Masking is
+  a no-op (`getMaskingState` is always `Unmasked`).
 - `Exception` requires `(Typeable, Show)`. `Typeable` is synthesized, so a
   normal exception only needs `Show`; `SomeException` is a pattern synonym but
   still constructs and matches as expected. `Control.Exception.Backtrace` is
@@ -151,13 +155,33 @@ available. `forkIO` creates an OS thread, not a green thread; forked threads
 are daemons and do not keep the process alive after `main`. A blocking foreign
 call blocks only the thread that makes it.
 
-- Async exceptions cannot cross threads; `throwTo`/`killThread` only target the
-  caller, and masking is a no-op.
+- Async exceptions cross threads at one point: `throwTo`/`killThread` wake a
+  thread waiting in `atomically`, which raises the exception instead of
+  committing. A thread that is not waiting is unaffected, and masking is a
+  no-op.
 - Capabilities are fixed at one: `forkOn` ignores its argument,
   `getNumCapabilities` is `1`, `setNumCapabilities` has no effect, and `forkOS`
   is `forkIO`.
 - `threadWaitRead`, `threadWaitWrite`, and their STM forms raise an unsupported
-  operation error: there is no descriptor readiness or STM.
+  operation error: the runtime has no descriptor readiness to wait for.
+- Transactions are the `stm` package (`Control.Monad.STM`,
+  `Control.Concurrent.STM.*`). An `atomically` block is serializable: `retry`,
+  `orElse`, `check`, `throwSTM` and `catchSTM` behave as in GHC, and the writes
+  of an attempt that retried, was caught or threw are discarded, while the
+  reads it made are not. `readTVarIO` answers the committed value without
+  joining a transaction, `modifyTVar` and `modifyTVar'` are the same strict
+  function, and nesting `atomically` raises `NestedAtomically`. No `unsafeIOToSTM`
+  is exported, as in `stm`.
+- A transaction that retries without having read or written a variable raises
+  `BlockedIndefinitelyOnSTM` at once; a deadlock elsewhere is not detected.
+- `MonadFix STM` ties a recursive function, not a value: the reference answers
+  only after the body has returned, so `rec + 1` is not something it can
+  produce (the `IO` instance behaves the same way).
+- On PHP a `TVar` is a one-slot cell like an `MVar`, so what it holds must
+  cross the `ext-parallel` thread boundary and be serializable: no closures.
+- Weak pointers never collect on PHP: a key is a Moggi value, which
+  `WeakReference` cannot refer to, so `deRefWeak` always answers `Just` and a
+  finalizer never runs.
 - `getChanContents` is strict: it drains the values queued at the call and
   returns `[]` when empty; use `readChan` in a loop for a live stream.
 - PHP needs ZTS and `ext-parallel`, with no single-threaded fallback. A forked
@@ -216,6 +240,24 @@ cannot be expressed at all. `Debug.Trace`'s eventlog and marker functions are
 no-ops, and `traceStack` prints host frames where `base` would print profiling
 annotations.
 
+## Bundled packages
+
+`transformers`, `mtl`, `stm`, `splitmix`, `random`, `crypto` and
+`crypto-secp256k1` port their Haskell counterparts module for module. What to
+know when porting code against them:
+
+- There is one strict module per transformer (`Control.Monad.Writer`,
+  `.State`, `.RWS`), so the `Lazy` and `Strict` module names are absent. The
+  `CPS` transformers are there: their types are `WriterTCPS` and `RWSTCPS`
+  rather than `WriterT` and `RWST`, and the `mtl` modules
+  `Control.Monad.Writer.CPS` and `Control.Monad.RWS.CPS` export the reference's
+  names for them.
+- `System.Random.SplitMix32` calls its generator `SMGen32`, `AtomicGenM` and
+  `IOGenM` wrap an `MVar`, and `random` has no `Float`, so the functions that
+  take or answer one use a `Double`.
+- `crypto` is strict throughout — one `ByteString`, no lazy variants — and
+  `NFData` is the package's own class, whose `rnf` does nothing.
+
 ## No language extensions to enable
 
 There are no `{-# LANGUAGE … #-}` opt-ins for features. Everything the compiler
@@ -244,7 +286,7 @@ you would write there and the syntax that works here with no pragma at all.
 | `TypeFamilies` | associated types (`class Collection c where type Element c`) and closed families declared on their own (`type family Not (x :: Bool) where`) |
 | `KindSignatures` | `data Tagged (c :: Color) = Tagged` |
 | `RoleAnnotations` | `type role T phantom representational` |
-| `DataKinds` | promoted constructors (`'Red`), `Nat`, `Symbol` |
+| `DataKinds` | promoted constructors (`'Red`), `Nat` with `+`, `-`, `*`, `^`, `Div`, `Mod`, `Log2`, `Symbol`, `Char` |
 | `DuplicateRecordFields` | two records may both declare `name` |
 | `OverloadedRecordDot` | `person.name`, chained |
 | `OverloadedRecordUpdate` | `p { age = 31 }`, nested included |
@@ -262,6 +304,41 @@ The reverse has no analogue: an extension with nothing behind it has no pragma
 either. `GADTs` is the one readers look for first, and it is part of the
 language: `data Expr a where …` parses, refines and runs like it does in
 Haskell ([data types](types/data-types.md#gadts)).
+
+### Type-level literals
+
+`Moggi.TypeNats` and `Moggi.TypeLits` port `GHC.TypeNats` and `GHC.TypeLits`: the
+export lists are `base`'s, `CmpNat`, `CmpSymbol` and `CmpChar` are families of
+their own as there, and the compiler answers `+`, `-`, `*`, `^`, `Div`, `Mod`,
+`Log2`, `AppendSymbol`, `ConsSymbol`, `CharToNat`, `NatToChar`, `Compare` and the
+three `Cmp` families for literal operands. The compiler also synthesizes the
+`KnownNat`, `KnownSymbol` and `KnownChar` instance for every literal, as `base`
+does, so a module never declares one and there is no unsafe builder to import.
+The singletons behave as in `base` too: matching `SNat`, `SSymbol` or `SChar`
+brings `KnownNat`, `KnownSymbol` or `KnownChar` into scope, `Eq`, `Ord` and `Show`
+print `SNat @5`, `SSymbol @"host"` and `SChar @'a'`, `TestEquality` and
+`TestCoercion` have instances for all three, and `TypeError` reports the message
+a program writes wherever the reduced type is needed. Three things differ from
+`base`:
+
+- **`natVal'`, `symbolVal'` and `charVal'` take `Proxy`, not `Proxy#`.** Moggi has
+  no unboxed proxy, so they are `natVal`, `symbolVal` and `charVal` under their
+  other `base` names.
+- **A message is built from four families, not four promoted constructors.**
+  A data declaration here cannot have a `Symbol`, `Nat` or `Char` field, so
+  `Text`, `ShowType`, `:<>:` and `:$$:` are families of kind `ErrorMessage`
+  instead of `base`'s promoted constructors. The quoted spellings `'Text "…"`
+  and `'ShowType a` still typecheck, but the names are separate exports, so an
+  import list that says only `ErrorMessage(..)` has to name them too.
+- **`UnconsSymbol` answers an ordinary type, not `Maybe (Char, Symbol)`.** A
+  promoted pair is not a kind here, so the family's result kind is `Type` and it
+  has no equations.
+
+An instance may carry `TypeError` in its context — `instance TypeError … => C T`:
+the instance matches as it would, and the message is reported where it is used,
+after the instance's variables are filled in, as in GHC. A `TypeError` in a
+signature is reported at that declaration, and one in a constructor's field type
+is refused at the constructor.
 
 ## What is *not* different
 
