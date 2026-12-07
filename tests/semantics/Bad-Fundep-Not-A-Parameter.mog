@@ -1,0 +1,7 @@
+-- A dependency may only name the class's own parameters.
+--
+-- `c` is not among `Convert`'s parameters, so the dependency cannot be read as
+-- parameter positions and the class is refused where it is written.
+
+class Convert a b | a -> c where
+  convert :: a -> b

@@ -2012,8 +2012,7 @@ function improveConstraintFromInstances(
     Ast\PendingConstraint $wanted,
     int $depth = 0,
 ): void {
-    $classInfo = $state->classes[$wanted->class] ?? null;
-    $fundeps = $classInfo['fundeps'] ?? [];
+    $fundeps = $state->classes[$wanted->class]['fundeps'] ?? [];
     if ($fundeps === [] || $depth > 8) {
         return;
     }
@@ -2023,29 +2022,30 @@ function improveConstraintFromInstances(
         $args[] = prune($state, $arg);
     }
 
-    // With every determining position still open, a match only renames the
-    // instance's variables to the wanted's and nothing is learned.
-    $known = false;
+    // A dependency decides its positions only when every position it reads from
+    // is known: `a b -> c` says nothing about `c` while `b` is open.
+    $usable = [];
     foreach ($fundeps as $fundep) {
+        $known = true;
         foreach ($fundep['from'] as $i) {
             $arg = $args[$i] ?? null;
-            $known = $known || ($arg instanceof Type && ! $arg instanceof TVar && ! $arg instanceof TVarApp);
+            $known = $known && $arg instanceof Type && ! $arg instanceof TVar && ! $arg instanceof TVarApp;
+        }
+        if ($known) {
+            $usable[] = $fundep;
         }
     }
-    if (! $known) {
+    if ($usable === []) {
         return;
     }
 
-    $head = instanceHeadFromConstraintArgs($state, $classInfo['params'], $args, null);
-
+    // An instance is a candidate when it agrees at every position the wanted
+    // already fixes (`C Int String` at `C Int b`); the open ones are what the
+    // dependency is asked to name.
+    $candidates = [];
     foreach ($state->projectInstancesByClass[$wanted->class] ?? [] as $instance) {
         $instanceHead = $instance['instanceHead'] ?? null;
         if (! $instanceHead instanceof Ast\TypeNode) {
-            continue;
-        }
-
-        $bindings = matchConstraintPattern($state, $instanceHead, $head);
-        if ($bindings === null || $bindings === []) {
             continue;
         }
 
@@ -2054,34 +2054,89 @@ function improveConstraintFromInstances(
             continue;
         }
 
-        foreach ($fundeps as $fundep) {
-            foreach ($fundep['to'] as $i) {
-                try {
-                    unify(
-                        $state,
-                        $args[$i],
-                        instantiateContextArg($state, $instanceArgs[$i], $bindings),
-                    );
-                } catch (TypeError) {
-                    // Another instance, or the ordinary search, decides this one.
-                }
-            }
-        }
-
-        foreach ($instance['constraints'] ?? [] as $context) {
-            if (! $context instanceof Ast\TypeApp || ! $context->con instanceof Ast\TypeCon) {
+        $bindings = [];
+        $applies = true;
+        foreach ($args as $i => $arg) {
+            if ($arg instanceof TVar || $arg instanceof TVarApp) {
                 continue;
             }
-
-            $contextArgs = [];
-            foreach ($context->args as $contextArg) {
-                $contextArgs[] = instantiateContextArg($state, $contextArg, $bindings);
+            $matched = matchInstanceHeadVars($state, $instanceArgs[$i], $arg);
+            if ($matched === null) {
+                $applies = false;
+                break;
             }
+            $bindings = [...$bindings, ...$matched];
+        }
+        if ($applies) {
+            $candidates[] = [$instance, $bindings];
+        }
+    }
 
-            improveConstraintFromInstances(
+    // Two instances that agree where the wanted is fixed but not at a position a
+    // dependency decides are a contradiction in the instance table, and
+    // unification cannot be undone, so this pass picks no side: the ordinary
+    // search reports the constraint.
+    if (\count($candidates) !== 1) {
+        return;
+    }
+
+    [$instance, $bindings] = $candidates[0];
+    $instanceHead = $instance['instanceHead'];
+    $instanceArgs = $instanceHead instanceof Ast\TypeApp ? $instanceHead->args : [$instanceHead];
+
+    // Every decided position is checked before any of them is bound: unification
+    // cannot be undone, so a later position that disagrees must not leave an
+    // earlier one committed.
+    $saved = $state->subst;
+    try {
+        bindFundepPositions($state, $usable, $args, $instanceArgs, $bindings);
+    } catch (TypeError) {
+        return;
+    } finally {
+        $state->subst = $saved;
+    }
+
+    bindFundepPositions($state, $usable, $args, $instanceArgs, $bindings);
+
+    foreach ($instance['constraints'] ?? [] as $context) {
+        if (! $context instanceof Ast\TypeApp || ! $context->con instanceof Ast\TypeCon) {
+            continue;
+        }
+
+        $contextArgs = [];
+        foreach ($context->args as $contextArg) {
+            $contextArgs[] = instantiateContextArg($state, $contextArg, $bindings);
+        }
+
+        improveConstraintFromInstances(
+            $state,
+            new Ast\PendingConstraint($context->con->name, $contextArgs, ''),
+            $depth + 1,
+        );
+    }
+}
+
+/**
+ * Unify the positions the usable dependencies decide with the instance's.
+ *
+ * @param list<array{from: list<int>, to: list<int>}> $usable
+ * @param list<Type> $args
+ * @param list<Ast\TypeNode> $instanceArgs
+ * @param array<string, Type> $bindings
+ */
+function bindFundepPositions(
+    TypeCheckState $state,
+    array $usable,
+    array $args,
+    array $instanceArgs,
+    array $bindings,
+): void {
+    foreach ($usable as $fundep) {
+        foreach ($fundep['to'] as $i) {
+            unify(
                 $state,
-                new Ast\PendingConstraint($context->con->name, $contextArgs, ''),
-                $depth + 1,
+                $args[$i],
+                instantiateContextArg($state, $instanceArgs[$i], $bindings),
             );
         }
     }

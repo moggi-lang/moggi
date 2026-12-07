@@ -775,6 +775,7 @@ function validateInstance(TypeCheckState $state, Ast\InstanceDecl $decl, Type $h
 {
     validateInstanceSuperclasses($state, $decl);
     validateNoDuplicateInstance($state, $decl, $headType);
+    validateInstanceFundeps($state, $decl, $headType);
     validateAssociatedTypeEquations($state, $decl);
 }
 
@@ -1459,6 +1460,151 @@ function validateNoDuplicateInstance(TypeCheckState $state, Ast\InstanceDecl $de
             );
         }
     }
+}
+
+/**
+ * Refuse two instances of one class that answer a functional dependency
+ * differently.
+ *
+ * `a -> b` says a `C` constraint's `b` is a function of its `a`, so `C Int
+ * String` and `C Int Bool` cannot both be instances: a use at `C Int b` would
+ * have two answers, and which one it got would depend on declaration order. The
+ * heads are freshened apart and unified one dependency at a time — the deciding
+ * positions must unify, and then the decided ones must too — under a
+ * substitution frame, so the probe binds nothing.
+ */
+function validateInstanceFundeps(TypeCheckState $state, Ast\InstanceDecl $decl, Type $headType): void
+{
+    $classInfo = $state->classes[$decl->class] ?? null;
+    $fundeps = $classInfo['fundeps'] ?? [];
+    if ($fundeps === []) {
+        return;
+    }
+
+    // This module's instances are the ones already checked; the project index
+    // holds every other module's, and the copies of this module's own.
+    $here = $state->currentModule ?? '';
+    $others = [];
+    foreach ($state->checkedInstances as $instance) {
+        if (($instance['class'] ?? '') === $decl->class) {
+            $others[] = $instance;
+        }
+    }
+    foreach ($state->projectInstancesByClass[$decl->class] ?? [] as $instance) {
+        if (($instance['module'] ?? '') !== $here) {
+            $others[] = $instance;
+        }
+    }
+
+    foreach ($others as $instance) {
+        try {
+            $otherHead = $instance['instanceHead'] instanceof Type
+                ? $instance['instanceHead']
+                : declarationType($state, $instance['instanceHead']);
+        } catch (TypeError) {
+            continue;
+        }
+
+        $conflict = fundepInstanceConflict($state, $fundeps, $headType, $otherHead);
+        if ($conflict === null) {
+            continue;
+        }
+
+        throw typeFail(
+            $state,
+            'conflicting instance for `' . $decl->class . ' ' . instanceHeadString($headType)
+                . '`: `' . fundepLabel($classInfo, $conflict) . '` of `' . $decl->class
+                . '` is already decided differently by `' . $decl->class . ' '
+                . instanceHeadString($otherHead) . '`',
+            $decl,
+        );
+    }
+}
+
+/**
+ * The first dependency two instance heads disagree on, or null when they agree.
+ *
+ * @param list<array{from: list<int>, to: list<int>}> $fundeps
+ * @return array{from: list<int>, to: list<int>}|null
+ */
+function fundepInstanceConflict(TypeCheckState $state, array $fundeps, Type $left, Type $right): ?array
+{
+    $leftArgs = instanceHeadArgTypes(freshenTypeVars($state, $left));
+    $rightArgs = instanceHeadArgTypes(freshenTypeVars($state, $right));
+    if (\count($leftArgs) !== \count($rightArgs)) {
+        return null;
+    }
+
+    foreach ($fundeps as $fundep) {
+        pushSubstFrame($state);
+        $conflict = false;
+
+        try {
+            foreach ($fundep['from'] as $i) {
+                unify($state, $leftArgs[$i], $rightArgs[$i], null);
+            }
+
+            foreach ($fundep['to'] as $i) {
+                try {
+                    unify($state, $leftArgs[$i], $rightArgs[$i], null);
+                } catch (TypeError) {
+                    $conflict = true;
+
+                    break;
+                }
+            }
+        } catch (TypeError) {
+            // The deciding positions cannot coincide, so nothing is given two answers.
+        } finally {
+            popSubstFrame($state);
+        }
+
+        if ($conflict) {
+            return $fundep;
+        }
+    }
+
+    return null;
+}
+
+/** @return list<Type> */
+function instanceHeadArgTypes(Type $head): array
+{
+    return $head instanceof TCon && $head->name === Ast\instanceHeadMarker()
+        ? $head->args
+        : [$head];
+}
+
+/** The head's arguments as written (`Int Bool`), without the marker that carries them. */
+function instanceHeadString(Type $head): string
+{
+    $args = instanceHeadArgTypes($head);
+    $rename = friendlyTypeVarNames($args);
+
+    return \implode(' ', \array_map(
+        static fn (Type $arg): string => typeToString($arg, $rename),
+        $args,
+    ));
+}
+
+/**
+ * The dependency as it was written, `a -> b`, from its resolved positions.
+ *
+ * @param array<string, mixed> $classInfo
+ * @param array{from: list<int>, to: list<int>} $fundep
+ */
+function fundepLabel(array $classInfo, array $fundep): string
+{
+    $spell = static function (array $positions) use ($classInfo): string {
+        $names = [];
+        foreach ($positions as $i) {
+            $names[] = $classInfo['params'][$i]['name'] ?? ('#' . $i);
+        }
+
+        return \implode(' ', $names);
+    };
+
+    return $spell($fundep['from']) . ' -> ' . $spell($fundep['to']);
 }
 
 /** @param array<string, mixed> $mapping */

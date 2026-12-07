@@ -609,56 +609,6 @@ function printTypeFamily(Ast\TypeSynonymDecl $family): Doc
  *
  * @param list<string> $clauses
  */
-/**
- * A GADT constructor's signature with its record block, or null when it has none.
- *
- * The parser turns `C :: { left :: Int, right :: Bool } -> T` into the arrow
- * chain the fields stand for, keeping the fields themselves on the constructor,
- * so the signature alone no longer says the fields were written as a record.
- * Printing that chain would drop the labels — the module then still compiled,
- * but its selectors were gone, and the suite's format gate caught exactly that.
- * The `forall` and context in front of the block are the same ones the broken
- * signature printer reads, so they are printed the same way.
- */
-function gadtRecordSignature(Ast\ConstructorDecl $constructor): ?string
-{
-    if ($constructor->fields === [] || $constructor->signature === null) {
-        return null;
-    }
-
-    $node = $constructor->signature;
-    $forall = null;
-    if ($node instanceof Ast\TypeForall) {
-        $forall = $node;
-        $node = $node->body;
-    }
-
-    $constraints = [];
-    if ($node instanceof Ast\TypeConstrained) {
-        $constraints = $node->constraints;
-        $node = $node->body;
-    }
-
-    while ($node instanceof Ast\TypeArrow) {
-        $node = $node->to;
-    }
-
-    $fields = [];
-    foreach ($constructor->fields as $field) {
-        $fields[] = $field->name . ' :: ' . printType($field->type);
-    }
-
-    $prefix = '';
-    if ($forall !== null) {
-        $prefix .= 'forall ' . printedTypeBinders($forall) . '. ';
-    }
-    if ($constraints !== []) {
-        $prefix .= printedContext($constraints) . ' => ';
-    }
-
-    return $prefix . '{ ' . \implode(', ', $fields) . ' } -> ' . printType($node);
-}
-
 function printGadtData(Ast\DataDecl $data, string $head, array $clauses): Doc
 {
     $lines = [];
@@ -673,8 +623,7 @@ function printGadtData(Ast\DataDecl $data, string $head, array $clauses): Doc
                 $lines[] = Doc::text(\rtrim(($line === 0 ? '-- | ' : '-- ') . $text));
             }
         }
-        $signature = gadtRecordSignature($constructor) ?? printType($constructor->signature);
-        $lines[] = Doc::text(printedName($constructor->name) . ' :: ' . $signature);
+        $lines[] = gadtSignatureDoc($constructor);
 
         $nextLine = $index < $last ? $data->constructors[$index + 1]->line : Trivia::$boundary;
         foreach (commentLines(Trivia::takeAfter((int) $nextLine), 2) as $line) {
@@ -692,6 +641,90 @@ function printGadtData(Ast\DataDecl $data, string $head, array $clauses): Doc
     }
 
     return Doc::concat($parts);
+}
+
+/**
+ * A GADT constructor's `C :: …` line.
+ *
+ * A record constructor writes its fields in a record block (`C :: { x :: a } -> T a`), but the
+ * parser keeps those fields in `$fields` and hands the checker one synthetic arrow per field.
+ * Printing that signature back would give `C :: a -> T a`, a different tree: the field names, and
+ * the record syntax they were written in, would be gone. So the fields are written back as the
+ * block they came from, under the quantifier and context that preceded it.
+ */
+function gadtSignatureDoc(Ast\ConstructorDecl $constructor): Doc
+{
+    $name = printedName($constructor->name);
+    if (! $constructor->isRecord()) {
+        return Doc::text($name . ' :: ' . printType($constructor->signature));
+    }
+
+    $signature = $constructor->signature;
+    $forall = null;
+    if ($signature instanceof Ast\TypeForall) {
+        $forall = $signature;
+        $signature = $signature->body;
+    }
+    $constraints = [];
+    if ($signature instanceof Ast\TypeConstrained) {
+        $constraints = $signature->constraints;
+        $signature = $signature->body;
+    }
+
+    $result = $signature;
+    for ($remaining = \count($constructor->fields); $remaining > 0; --$remaining) {
+        if (! $result instanceof Ast\TypeArrow) {
+            throw new FormatError('a record GADT constructor with fewer field types than fields is not supported');
+        }
+        $result = $result->to;
+    }
+
+    $prefix = '';
+    if ($forall !== null) {
+        $prefix .= 'forall ' . printedTypeBinders($forall) . '. ';
+    }
+    if ($constraints !== []) {
+        $prefix .= printedContext($constraints) . ' => ';
+    }
+
+    $fields = [];
+    $documented = false;
+    foreach ($constructor->fields as $field) {
+        $fields[] = $field->name . ' :: ' . printType($field->type);
+        $documented = $documented || (\is_string($field->doc ?? null) && \trim($field->doc) !== '');
+    }
+
+    $flat = $name . ' :: ' . $prefix . '{ ' . \implode(', ', $fields) . ' } -> ' . printType($result);
+    if (! $documented && displayWidth($flat) <= WIDTH) {
+        return Doc::text($flat);
+    }
+
+    $lines = [Doc::text($name . ' ::')];
+    if ($forall !== null) {
+        $lines[] = Doc::text('  forall ' . printedTypeBinders($forall) . '.');
+    }
+    if ($constraints !== []) {
+        $lines[] = Doc::text('  ' . printedContext($constraints) . ' =>');
+    }
+    foreach ($constructor->fields as $index => $field) {
+        $marker = $index === 0 ? '  { ' : '  , ';
+        $body = '    ' . $field->name . ' :: ' . printType($field->type);
+        $doc = \is_string($field->doc ?? null) ? \trim($field->doc) : '';
+        if ($doc === '') {
+            $lines[] = Doc::text($marker . \ltrim($body));
+
+            continue;
+        }
+
+        foreach (\explode("\n", $doc) as $line => $text) {
+            $lines[] = Doc::text(\rtrim(($line === 0 ? $marker . '-- | ' : '    -- ') . $text));
+        }
+        $lines[] = Doc::text($body);
+    }
+    $lines[] = Doc::text('  }');
+    $lines[] = Doc::text('  -> ' . printType($result));
+
+    return joinLines($lines);
 }
 
 /** A signature and the binding it belongs to: no blank line between them. */
