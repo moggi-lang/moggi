@@ -1,0 +1,15 @@
+-- A recursive family reduces when a recursive call passes a strict subterm,
+-- even though another argument is a type variable. `F a ('S ('S 'Z))` steps
+-- to `F a ('S 'Z)`, then `F a 'Z`, then `'Z`, so the equality holds.
+module Main where
+
+import Data.Kind (Type)
+
+data N = Z | S N
+
+type family F (a :: Type) (n :: N) :: N where
+  F a 'Z = 'Z
+  F a ('S n) = F a n
+
+good :: forall a. (F a ('S ('S 'Z)) ~ 'Z) => Int
+good = 0

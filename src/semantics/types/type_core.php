@@ -21,6 +21,7 @@ use Moggi\Semantics\TypeExpr\TInt8;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
 use Moggi\Semantics\TypeExpr\TStr;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -405,6 +406,7 @@ function typeAstVars(Ast\TypeNode $type): array
         Ast\TypeCon::class,
         Ast\TypePromoted::class,
         Ast\TypeStringLit::class,
+        Ast\TypeCharLit::class,
         Ast\TypeNatLit::class,
         Ast\TypeQualified::class => [],
         Ast\TypeApp::class => \array_merge(
@@ -1348,6 +1350,14 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
         throw typeFail($state, formatUnifyError($state, $left, $right), $at, 'unify');
     }
 
+    if ($left instanceof TCharLit || $right instanceof TCharLit) {
+        if ($left instanceof TCharLit && $right instanceof TCharLit && $left->value === $right->value) {
+            return;
+        }
+
+        throw typeFail($state, formatUnifyError($state, $left, $right), $at, 'unify');
+    }
+
     if ($left instanceof TNatLit || $right instanceof TNatLit) {
         if ($left instanceof TNatLit && $right instanceof TNatLit && $left->digits === $right->digits) {
             return;
@@ -1416,7 +1426,14 @@ function unifyVarApp(TypeCheckState $state, TVarApp $app, Type $other, ?Ast\AstN
             return;
         }
 
-        throw typeFail($state, formatUnifyError($state, $app, $other), $at, 'unify');
+        // The mirrored case: the left application is the longer one, so the
+        // right side's head takes the left side's leading arguments and the
+        // remaining arguments pair off (`f a b c` against `g x y` binds
+        // `g := f a`). Without it the same pair unifies when written the other
+        // way round, so the split is a property of the applications and not of
+        // the order the checker happened to build them in.
+        unifyHktSplitVarHead($state, $other, $app, $at);
+        return;
     }
 
     if ($other instanceof TArrow) {
@@ -2119,12 +2136,34 @@ function typeToStringArgument(Type $type, array $rename = []): string
     $atomic = match ($type::class) {
         TInt::class, TStr::class, TChar::class, TWord::class, TWord8::class, TWord16::class,
         TWord32::class, TWord64::class, TInt8::class, TInt16::class, TInt32::class, TInt64::class,
-        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TNatLit::class => true,
+        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TCharLit::class,
+        TNatLit::class => true,
         TCon::class => $type->name === 'List' ? \count($type->args) === 1 : $type->args === [],
         default => false,
     };
 
     return $atomic ? $text : '(' . $text . ')';
+}
+
+/**
+ * A type-level character literal as source writes it, e.g. `'a'`.
+ *
+ * The printable ASCII scalars show themselves; the escapes and everything
+ * outside that range are spelled numerically, so a message never carries an
+ * invisible character.
+ */
+function typeCharLiteral(int $value): string
+{
+    return match ($value) {
+        0x27 => "'\\''",
+        0x5c => "'\\\\'",
+        0x0a => "'\\n'",
+        0x09 => "'\\t'",
+        0x0d => "'\\r'",
+        default => $value >= 0x20 && $value < 0x7f
+            ? "'" . \chr($value) . "'"
+            : "'\\x{" . \strtoupper(\dechex($value)) . "}'",
+    };
 }
 
 /** @param array<string, string> $rename */
@@ -2160,6 +2199,7 @@ function typeToString(Type $type, array $rename = []): string
             ? ' ' . \implode(' ', \array_map(static fn (Type $arg): string => typeToString($arg, $rename), $type->args))
             : ''),
         TStringLit::class => \json_encode($type->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        TCharLit::class => typeCharLiteral($type->value),
         TNatLit::class => $type->digits,
         TCon::class => (static function () use ($type, $rename): string {
             if ($type->name === '->') {
@@ -2226,6 +2266,7 @@ function internedTypeNode(Ast\TypeNode $node): Ast\TypeNode
         Ast\TypePromoted::class => 'P:' . $node->name,
         Ast\TypeUnit::class => 'U',
         Ast\TypeStringLit::class => 'S:' . $node->value,
+        Ast\TypeCharLit::class => 'CH:' . $node->value,
         Ast\TypeNatLit::class => 'N:' . $node->digits . ':' . ($node->negative ? '1' : '0'),
         Ast\TypeQualified::class => 'Q:' . $node->module . '::' . $node->name,
         Ast\TypeApp::class => 'A:' . \spl_object_id($node->con) . ':'
@@ -2289,6 +2330,7 @@ function internalTypeToAstNode(Type $type): Ast\TypeNode
                 $type->args,
             )),
         TStringLit::class => new Ast\TypeStringLit($type->value),
+        TCharLit::class => new Ast\TypeCharLit($type->value),
         TNatLit::class => new Ast\TypeNatLit($type->digits, false),
         TCon::class => \count($type->args) === 0
             ? new Ast\TypeCon($type->name)

@@ -201,12 +201,26 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             $env->m->emit('call string [System.Runtime]System.String::Concat(string, string)');
 
             return true;
+        case 'natSing#':
+        case 'symbolSing#':
+        case 'charSing#':
+            emitOperand($env, $args[0]);
+
+            return true;
         case 'typeableDict#':
+        case 'knownNatDict#':
+        case 'knownSymbolDict#':
+        case 'knownCharDict#':
             $env->m->emit('ldc.i4.2');
             $env->m->emit('newarr [System.Runtime]System.Object');
             $env->m->emit('dup');
             $env->m->emit('ldc.i4.0');
-            $env->m->emit('ldstr "typeRepOf"');
+            $env->m->emit('ldstr "' . match ($op->name) {
+                'typeableDict#' => 'typeRepOf',
+                'knownNatDict#' => 'natSing',
+                'knownSymbolDict#' => 'symbolSing',
+                default => 'charSing',
+            } . '"');
             $env->m->emit('stelem.ref');
             $env->m->emit('dup');
             $env->m->emit('ldc.i4.1');

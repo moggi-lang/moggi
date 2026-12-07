@@ -16,6 +16,7 @@ use Moggi\Semantics\TypeExpr\TInt8;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
 use Moggi\Semantics\TypeExpr\TStr;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -32,6 +33,7 @@ use Moggi\Syntax\Ast\TypeNode;
 use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\Semantics\IntrinsicRegistry\isIoIntrinsic;
 use function Moggi\Semantics\IntrinsicRegistry\isStIntrinsic;
+use function Moggi\Semantics\TypeExpr\canonicalNatDigits;
 use function Moggi\Semantics\TypeExpr\collectTypeVars;
 use function Moggi\Semantics\TypeExpr\scheme;
 
@@ -253,7 +255,10 @@ function instanceMethodSchemes(TypeCheckState $state, Ast\InstanceDecl $decl): a
         foreach ($contextInfo['params'] as $j => $param) {
             $argAst = $constraint->args[$j] ?? null;
             if ($argAst instanceof Ast\TypeVar) {
-                $state->varKinds[$argAst->name] = Kinds\classParamKind($state, $param);
+                $state->varKinds[$argAst->name] = Kinds\instantiateKindVars(
+                    $state,
+                    Kinds\classParamKind($state, $param),
+                );
             }
         }
     }
@@ -552,9 +557,11 @@ function checkInstanceWithinKindScope(TypeCheckState $state, Ast\InstanceDecl $d
         }
     }
     $evidenceHeadAst = $headAst;
-    $evName = evidenceFunctionName($className, $evidenceHeadAst);
+    $evidenceModule = $state->currentModule ?? '';
+    $evName = evidenceFunctionName($className, $evidenceHeadAst, $evidenceModule);
     $state->instanceEvidence[] = [
         'evidenceName' => $evName,
+        'module' => $evidenceModule,
         'methods' => $methodMap,
         'headAst' => $headAst,
         'className' => $className,
@@ -609,6 +616,7 @@ function uniquifyCollidingInstanceMethods(TypeCheckState $state, array $freeFnNa
                 $className,
                 $headAst,
                 $surfaceName,
+                $evidence['module'] ?? '',
             );
         }
     }
@@ -626,7 +634,7 @@ function uniquifyCollidingInstanceMethods(TypeCheckState $state, array $freeFnNa
     }
 
     foreach ($state->instanceEvidence as &$evidence) {
-        unset($evidence['headAst'], $evidence['className']);
+        unset($evidence['headAst'], $evidence['className'], $evidence['module']);
     }
     unset($evidence);
 }
@@ -900,19 +908,21 @@ function validateInstanceSuperclasses(TypeCheckState $state, Ast\InstanceDecl $d
             continue;
         }
 
-        $superHead = null;
+        // A superclass is a whole class application, so every argument is read
+        // through the instance head: `MonadReader r m` at `RWST r w s m` is
+        // `MonadReader r (RWST r w s m)`, not just its first parameter. Taking
+        // the first argument that happened to be an instance variable is only
+        // right for a one-parameter class (`Eq a`), and it dropped the rest of
+        // a multi-parameter one.
+        $superArgs = [];
         foreach ($superClassInfo['params'] as $i => $param) {
             $arg = $super->args[$i] ?? throw typeFail($state, "class `{$superClass}` applied to too few arguments", $decl);
-            if ($arg instanceof Ast\TypeVar && isset($mapping[$arg->name])) {
-                $superHead = $mapping[$arg->name];
-
-                break;
-            }
+            $superArgs[] = $arg instanceof Ast\TypeVar && isset($mapping[$arg->name])
+                ? $mapping[$arg->name]
+                : astType($state, substituteInstanceTypeAst($arg, $mapping));
         }
 
-        if ($superHead === null) {
-            $superHead = astType($state, substituteInstanceTypeAst($super, $mapping));
-        }
+        $superHead = instanceHeadFromConstraintArgs($state, $superClassInfo['params'], $superArgs, $decl);
 
         if (peerInstanceCoversSuperclass($state, $superClass, $superHead, $decl)) {
             continue;
@@ -1015,6 +1025,9 @@ function constraintGivensFromAsts(TypeCheckState $state, array $constraints): ar
             $givens = \array_merge($givens, constraintGivensFromAsts($state, $constraint->constraints));
             $constraint = $constraint->body;
         }
+        if (isTypeErrorMessageConstraint($state, $constraint)) {
+            continue;
+        }
         if (! $constraint instanceof Ast\TypeApp || ! $constraint->con instanceof Ast\TypeCon) {
             continue;
         }
@@ -1041,6 +1054,30 @@ function constraintGivensFromAsts(TypeCheckState $state, array $constraints): ar
  *
  * @param list<array{class: string, args: list<Type>}> $givens
  */
+/**
+ * The canonical key of a constraint: its class plus its head form.
+ *
+ * A one-parameter class's constraint is its single argument (`Eq a`), while a
+ * multi-parameter one is all of its arguments under the instance-head marker
+ * (`MonadReader r m`), which is how instance heads are recorded. Givens are
+ * carried as argument lists, so keying them through the head is what lets a
+ * given `MonadReader r m` answer a wanted `MonadReader r m`; keying the raw
+ * argument list counted `MonadReader r m` as one argument called `r m`.
+ *
+ * @param list<Type> $args
+ */
+function constraintHeadKey(TypeCheckState $state, string $className, array $args): string
+{
+    $params = $state->classes[$className]['params'] ?? [];
+    if ($params !== [] && \count($args) === \count($params)) {
+        $head = instanceHeadFromConstraintArgs($state, $params, $args);
+
+        return $className . ':' . constraintArgsKey([prune($state, $head)]);
+    }
+
+    return $className . ':' . constraintArgsKey($args);
+}
+
 function constraintProvableFrom(
     TypeCheckState $state,
     string $className,
@@ -1065,7 +1102,7 @@ function constraintProvableFrom(
     $queue = $givens;
     while ($queue !== []) {
         $given = \array_pop($queue);
-        $key = $given['class'] . ':' . constraintArgsKey($given['args']);
+        $key = constraintHeadKey($state, $given['class'], $given['args']);
         if (isset($givenKeys[$key])) {
             continue;
         }
@@ -1210,6 +1247,9 @@ function constraintProvableFrom(
             }
 
             $instantiated = substituteInstanceTypeAst($need, $headVars);
+            if (isTypeErrorMessageConstraint($state, $instantiated)) {
+                continue;
+            }
             if (! $instantiated instanceof Ast\TypeApp || ! $instantiated->con instanceof Ast\TypeCon) {
                 $proved = false;
 
@@ -1291,6 +1331,7 @@ function typeAstKey(TypeNode $type): string
         Ast\TypeUnit::class => 'unit',
         Ast\TypeNatLit::class => 'nat:' . ($type->negative ? '-' : '') . $type->digits,
         Ast\TypeStringLit::class => 'str:' . $type->value,
+        Ast\TypeCharLit::class => 'chr:' . $type->value,
         Ast\TypeApp::class => 'app(' . typeAstKey($type->con) . ';'
             . \implode(',', \array_map(static fn (TypeNode $arg): string => typeAstKey($arg), $type->args)) . ')',
         Ast\TypeArrow::class => 'fn(' . typeAstKey($type->from) . '->' . typeAstKey($type->to) . ')',
@@ -1390,6 +1431,11 @@ function validateNoDuplicateInstance(TypeCheckState $state, Ast\InstanceDecl $de
 
     foreach ($candidates as $instance) {
         if ($instance['module'] === ($state->currentModule ?? '')) {
+            continue;
+        }
+
+        if ($decl->syntheticLiteral && ($instance['syntheticLiteral'] ?? false) === true) {
+            // The project-wide copy of the instance this module also synthesized.
             continue;
         }
 
@@ -1578,7 +1624,16 @@ function projectInstanceCandidates(TypeCheckState $state, string $className, Typ
 function instanceHeadDeclaringModule(TypeCheckState $state, string $headKey): ?string
 {
     $info = $state->data[$headKey] ?? null;
-    $module = \is_array($info) ? ($info['declaringModule'] ?? null) : null;
+    if (! \is_array($info)) {
+        return null;
+    }
+
+    $module = $info['declaringModule'] ?? null;
+    if (! \is_string($module) || $module === '') {
+        // A declaration registered by the module that is being checked carries
+        // its module on the result type instead.
+        $module = ($info['result'] ?? null)?->module ?? null;
+    }
 
     return \is_string($module) && $module !== '' ? $module : null;
 }
@@ -1620,6 +1675,7 @@ function matchingProjectInstances(TypeCheckState $state, string $className, Type
             $instance['instanceHead'],
             instanceHeadMatchModule($state, $instance),
         )) {
+
             yield $instance;
         }
     }
@@ -2287,6 +2343,12 @@ function instanceContextRequirements(TypeCheckState $state, array $instance, arr
     $context = [];
 
     foreach ($instance['constraints'] ?? [] as $constraintAst) {
+        // The instance's `TypeError` asks for no dictionary, so it never makes
+        // the context unsatisfiable -- it is reported when the instance is used.
+        if (isTypeErrorMessageConstraint($state, $constraintAst)) {
+            continue;
+        }
+
         if (! $constraintAst instanceof Ast\TypeApp || ! $constraintAst->con instanceof Ast\TypeCon) {
             return null;
         }
@@ -2305,6 +2367,23 @@ function instanceContextRequirements(TypeCheckState $state, array $instance, arr
 /**
  * @return array<string, Type>|null
  */
+/**
+ * The module a required head's type constructor means.
+ *
+ * A head built from an internal type can arrive without the module its AST
+ * carried, and a spelling declared in two modules means this module's own
+ * declaration here: that is the reading the instance records are compared
+ * against.
+ */
+function targetTypeModule(TypeCheckState $state, TCon $target): ?string
+{
+    if (\is_string($target->module) && $target->module !== '') {
+        return $target->module;
+    }
+
+    return instanceHeadDeclaringModule($state, $target->name);
+}
+
 function matchInstanceHeadVars(
     TypeCheckState $state,
     Ast\AstNode $pattern,
@@ -2321,6 +2400,10 @@ function matchInstanceHeadVars(
 
     if ($pattern instanceof Ast\TypeStringLit) {
         return ($target instanceof TStringLit && $target->value === $pattern->value) ? [] : null;
+    }
+
+    if ($pattern instanceof Ast\TypeCharLit) {
+        return ($target instanceof TCharLit && $target->value === $pattern->value) ? [] : null;
     }
 
     if ($pattern instanceof Ast\TypeNatLit) {
@@ -2365,8 +2448,9 @@ function matchInstanceHeadVars(
                 return null;
             }
             $module = $headModuleOverride ?? instanceHeadDeclaringModule($state, $pattern->name);
+            $targetModule = targetTypeModule($state, $target);
 
-            return $module !== null && $target->module !== null && $module !== $target->module
+            return $module !== null && $targetModule !== null && $module !== $targetModule
                 ? null : [];
         }
         if ($target instanceof TPromoted) {
@@ -2464,7 +2548,8 @@ function matchInstanceHeadVars(
         if (! $target instanceof TCon || $target->name !== $headName) {
             return null;
         }
-        if ($headModule !== null && $target->module !== null && $headModule !== $target->module) {
+        $targetModule = targetTypeModule($state, $target);
+        if ($headModule !== null && $targetModule !== null && $headModule !== $targetModule) {
             return null;
         }
         if (\count($patternArgs) !== \count($target->args)) {
@@ -2592,6 +2677,7 @@ function declarationHeadType(TypeCheckState $state, Ast\TypeNode $ast): Type
     return match (true) {
         $ast instanceof Ast\TypePromoted => new TPromoted($ast->name),
         $ast instanceof Ast\TypeStringLit => new TStringLit($ast->value),
+        $ast instanceof Ast\TypeCharLit => new TCharLit($ast->value),
         $ast instanceof Ast\TypeNatLit => new TNatLit(canonicalNatDigits($ast->digits)),
         $ast instanceof Ast\TypeUnit => new TUnit(),
         default => astType($state, $ast),
@@ -2629,10 +2715,12 @@ function instanceHeadsMatch(
         return false;
     }
 
-    if ($headModule !== null
-        && matchInstanceHeadVars($state, $instanceHeadAst, $requiredHead, $headModule) !== null
-    ) {
-        return true;
+    // A head whose spelling more than one module declares is that declaration,
+    // not the spelling: the record carries the module it was declared in, so a
+    // spelling-only unification below would match a same-named type from
+    // another module just as well.
+    if ($headModule !== null) {
+        return matchInstanceHeadVars($state, $instanceHeadAst, $requiredHead, $headModule) !== null;
     }
 
     pushSubstFrame($state);
@@ -2684,7 +2772,13 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
     }
 
     if (\count($classParams) === 1) {
-        $expectedKind = Kinds\classParamKind($state, $classParams[0], $at);
+        // One instance is one use of the class's parameter kind. Reading the
+        // declaration's own generalised variable would let this head bind it
+        // (`SNat :: Nat -> Type` fixing `k` to `Nat` for every other use).
+        $expectedKind = Kinds\instantiateKindVars(
+            $state,
+            Kinds\classParamKind($state, $classParams[0], $at),
+        );
         Kinds\assertKind($state, $headType, $expectedKind, $state->varKinds, $at);
 
         return [$paramNames[0] => $headType];
@@ -2700,7 +2794,10 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
 
     $mapping = [];
     foreach ($classParams as $i => $param) {
-        $expectedKind = Kinds\classParamKind($state, $param, $at);
+        $expectedKind = Kinds\instantiateKindVars(
+            $state,
+            Kinds\classParamKind($state, $param, $at),
+        );
         Kinds\assertKind($state, $headType->args[$i], $expectedKind, $state->varKinds, $at);
         $mapping[$param['name']] = $headType->args[$i];
     }
@@ -2728,6 +2825,15 @@ function instanceContextConstraints(TypeCheckState $state, Ast\InstanceDecl $dec
                     . 'quantify a superclass instead (`class (forall a. C (f a)) => D f`)',
                 $decl,
             );
+        }
+
+        // `TypeError msg` is a constraint with no dictionary: the instance still
+        // matches, and the message is reported when it is used. It is checked
+        // here (kind included) and left out of the dictionary list.
+        if (isTypeErrorMessageConstraint($state, $constraint)) {
+            assertTypeErrorMessageArgument($state, $constraint, $decl);
+
+            continue;
         }
 
         if (! $constraint instanceof Ast\TypeApp || ! $constraint->con instanceof Ast\TypeCon) {
@@ -2811,6 +2917,10 @@ function buildInstanceConstraintEnv(TypeCheckState $state, array $constraints, T
                 'a quantified constraint cannot appear in an instance context; '
                     . 'quantify a superclass instead (`class (forall a. C (f a)) => D f`)',
             );
+        }
+
+        if (isTypeErrorMessageConstraint($state, $constraint)) {
+            continue;
         }
 
         if (! $constraint instanceof Ast\TypeApp || ! $constraint->con instanceof Ast\TypeCon) {
@@ -3426,9 +3536,13 @@ function checkInstanceMethod(
  * the instantiated form is reserved for the fallback, where no instance answers
  * the constraint and there is no declaration to name.
  */
-function findProjectInstanceHeadAst(TypeCheckState $state, string $className, Type $requiredHead): Ast\TypeNode
-{
-    $declared = instanceDeclaredHeadAst($state, $className, $requiredHead);
+function findProjectInstanceHeadAst(
+    TypeCheckState $state,
+    string $className,
+    Type $requiredHead,
+    ?string &$module = null,
+): Ast\TypeNode {
+    $declared = instanceDeclaredHeadAst($state, $className, $requiredHead, $module);
     if ($declared !== null) {
         return $declared;
     }
@@ -3449,10 +3563,21 @@ function findProjectInstanceHeadAst(TypeCheckState $state, string $className, Ty
  * match `C (K1 i (Maybe Int))`), so the declaration is read from the instance
  * the solver actually picks: naming the instantiated head instead would build a
  * symbol no declaration defines.
+ *
+ * `$module` answers the module the picked instance is declared in, which its
+ * evidence symbol carries: one head spelling can name two declarations
+ * (`instance Monad (WriterT w m)` in two modules).
  */
-function instanceDeclaredHeadAst(TypeCheckState $state, string $className, Type $requiredHead): ?Ast\TypeNode
-{
-    $declared = findProjectInstanceRecord($state, $className, $requiredHead)['instance']['instanceHead'] ?? null;
+function instanceDeclaredHeadAst(
+    TypeCheckState $state,
+    string $className,
+    Type $requiredHead,
+    ?string &$module = null,
+): ?Ast\TypeNode {
+    $instance = findProjectInstanceRecord($state, $className, $requiredHead)['instance'] ?? null;
+    $declaring = $instance['module'] ?? null;
+    $module = \is_string($declaring) && $declaring !== '' ? $declaring : null;
+    $declared = $instance['instanceHead'] ?? null;
     if ($declared instanceof Ast\TypeNode) {
         return $declared;
     }

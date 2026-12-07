@@ -959,6 +959,20 @@ function parseDataHead(ParserState $state): array
         return parsePrefixOperatorDataHead($state);
     }
 
+    // `data (a :: k) :*: (b :: k)` — an infix head whose parameters carry their
+    // kinds, which is how a kind-indexed operator such as an error message's
+    // `:<>` is declared. The parenthesised form below is the unannotated one.
+    if (isAt($state, TokenKind::LParen) && looksLikeKindAnnotatedDataParam($state)) {
+        $left = parseDataParamAtom($state);
+        $opToken = expect($state, TokenKind::Op);
+        if (! isConstructorOperator($opToken->lexeme)) {
+            throw parseError($state, 'expected a type operator (name starting with `:`)');
+        }
+        $right = parseDataParamAtom($state);
+
+        return [$opToken->lexeme, [$left, $right, ...parseDataParams($state)], $opToken];
+    }
+
     if (isAt($state, TokenKind::LParen)) {
         return parseInfixDataHead($state);
     }
@@ -1513,7 +1527,7 @@ function parseTypeFamilyHead(ParserState $state): array
         $left = parseDataParamAtom($state);
         $opToken = expect($state, TokenKind::Op);
         if (! isConstructorOperator($opToken->lexeme) && ! isTypeLevelOperator($opToken->lexeme)) {
-            throw parseError($state, 'expected a type operator (a name starting with `:`, `~`, `&&` or `||`)');
+            throw parseError($state, 'expected a type operator (a name starting with `:`, `~`, `&&`, `||`, `+`, `-`, `*` or `^`)');
         }
         $right = parseDataParamAtom($state);
 
@@ -1600,11 +1614,13 @@ function isFamilyEquationArgStart(ParserState $state): bool
 /**
  * Spells the type-level operator a family may be named by that does not start
  * with `:`. They are reserved where a type operator is expected, so a family
- * named `&&` cannot be confused with an expression operator.
+ * named `&&` cannot be confused with an expression operator. The four
+ * arithmetic names are GHC's type-level ones; declaring a family over them is
+ * what turns on the compiler's reduction of literal operands.
  */
 function isTypeLevelOperator(string $lexeme): bool
 {
-    return $lexeme === '~' || $lexeme === '&&' || $lexeme === '||' || $lexeme === '==';
+    return \in_array($lexeme, ['~', '&&', '||', '==', '+', '-', '*', '^'], true);
 }
 
 /**
@@ -1635,6 +1651,8 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
     }
 
     [$name, $params] = classHeadFromType($headType, $state);
+
+    $fundeps = parseClassFundeps($state);
 
     $headCon = $headType instanceof Ast\TypeApp ? $headType->con : $headType;
     $headLoc = $headCon->line ? $headCon : $classToken;
@@ -1744,7 +1762,53 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
         minimalGroups: $minimalGroups,
         minimalPragma: $minimalPragma,
         minimalPragmaAfter: $minimalPragmaAfter,
+        fundeps: $fundeps,
     );
+}
+
+/**
+ * The dependencies after the `|`, as written: commas separate them, and the
+ * variables on either side of an arrow are one side of a single dependency.
+ *
+ * @return list<array{from: list<string>, to: list<string>}>
+ */
+function parseClassFundeps(ParserState $state): array
+{
+    if (! isAt($state, TokenKind::Pipe)) {
+        return [];
+    }
+    advance($state);
+
+    $fundeps = [];
+    while (true) {
+        $from = parseFundepSide($state);
+        if (! isAt($state, TokenKind::Op) || peek($state)->lexeme !== '->') {
+            throw parseError($state, 'a functional dependency must be written `a b -> c`');
+        }
+        advance($state);
+        $to = parseFundepSide($state);
+        $fundeps[] = ['from' => $from, 'to' => $to];
+
+        if (! isAt($state, TokenKind::Comma)) {
+            return $fundeps;
+        }
+        advance($state);
+    }
+}
+
+/** @return list<string> */
+function parseFundepSide(ParserState $state): array
+{
+    $vars = [];
+    while (isAt($state, TokenKind::VarId)) {
+        $vars[] = advance($state)->lexeme;
+    }
+
+    if ($vars === []) {
+        throw parseError($state, 'a functional dependency names at least one type variable');
+    }
+
+    return $vars;
 }
 
 /**

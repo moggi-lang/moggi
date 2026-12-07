@@ -10,6 +10,7 @@ use Moggi\Semantics\TypeExpr\TForall;
 use Moggi\Semantics\TypeExpr\TCon;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -111,6 +112,7 @@ function astType(TypeCheckState $state, Ast\TypeNode $type, array $expanding = [
         Ast\TypeCon::class => resolveTypeCon($state, $type->name, $expanding, $type),
         Ast\TypePromoted::class => resolvePromotedType($state, $type->name, $type),
         Ast\TypeStringLit::class => new TStringLit($type->value),
+        Ast\TypeCharLit::class => new TCharLit($type->value),
         Ast\TypeNatLit::class => astTypeNatLit($state, $type),
         Ast\TypeApp::class => applyTypeApp($state, $type->con, $type->args, $expanding),
         Ast\TypeArrow::class => astTypeArrow($state, $type, $expanding),
@@ -268,6 +270,17 @@ function resolvePromotedType(TypeCheckState $state, string $name, Ast\AstNode|As
             );
         }
 
+        // A promoted constructor that carries a kind (the `'Text` of an
+        // `ErrorMessage`) cannot be declared as a data constructor: no data
+        // declaration can have a `Symbol` or `Nat` field. `Moggi.TypeLits`
+        // declares each of them as a type of that kind instead, and quotes it
+        // here, so the spelling base's programs use keeps working.
+        if (unqualifiedTypeDeclaration($state, $name, $at) !== null
+            || isTypeFamilyDeclared($state, $name)
+        ) {
+            return resolveTypeCon($state, $name, [], $at);
+        }
+
         throw typeFail($state, "unknown promoted constructor `'{$name}`", $at);
     }
 
@@ -362,13 +375,19 @@ function resolveTypeCon(TypeCheckState $state, string $name, array $expanding, A
     }
 
     $declaration = unqualifiedTypeDeclaration($state, $name, $at);
+    if ($declaration === null
+        && isset($state->supportTypes[$name])
+        && ! isset($state->supportTypes[$name]['family'])
+    ) {
+        $declaration = 'synonym';
+    }
 
     if ($declaration === 'synonym') {
         if (isset($expanding[$name])) {
             throw typeFail($state, "cyclic type synonym `{$name}`", $at);
         }
 
-        $syn = $state->typeSynonyms[$name];
+        $syn = $state->typeSynonyms[$name] ?? $state->supportTypes[$name];
         if ($syn['params'] !== []) {
             throw typeFail(
                 $state,
@@ -526,6 +545,21 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
     }
 
     if ($con instanceof Ast\TypePromoted) {
+        // `'Text "a"`: a quoted name that is not a promoted constructor but a
+        // type of a kind other than `Type` (see {@see resolvePromotedType})
+        // takes its arguments as the type it names.
+        if (! isset($state->promoted[$con->name])
+            && (unqualifiedTypeDeclaration($state, $con->name, $con) !== null
+                || isTypeFamilyDeclared($state, $con->name))
+        ) {
+            return applyTypeApp(
+                $state,
+                new Ast\TypeCon($con->name, $con->line, $con->col, $con->endCol),
+                $argAsts,
+                $expanding,
+            );
+        }
+
         return applyPromotedTypeApp($state, $con, $argAsts, $expanding);
     }
 
@@ -560,7 +594,7 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
         return new TCon($qualifiedHead->name, $args, $qualifiedHead->module);
     }
 
-    if (isTypeFamilyDeclared($state, $baseName)) {
+    if (isReducibleFamily($state, $baseName)) {
         $args = [];
         foreach ($argAsts as $argAst) {
             $args[] = astTypeArgument($state, $argAst, $expanding);
@@ -570,7 +604,12 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
         return new TCon($baseName, $args);
     }
 
-    if (unqualifiedTypeDeclaration($state, $baseName, $con) === 'synonym') {
+    $baseDeclaration = unqualifiedTypeDeclaration($state, $baseName, $con);
+    if ($baseDeclaration === 'synonym'
+        || ($baseDeclaration === null
+            && isset($state->supportTypes[$baseName])
+            && ! isset($state->supportTypes[$baseName]['family']))
+    ) {
         return expandSynonymApp($state, $baseName, $argAsts, $expanding, $con);
     }
 
@@ -721,7 +760,7 @@ function expandSynonymApp(
         throw typeFail($state, "cyclic type synonym `{$name}`", $at);
     }
 
-    $syn = $state->typeSynonyms[$name];
+    $syn = $state->typeSynonyms[$name] ?? $state->supportTypes[$name];
     $params = $syn['params'];
     $arity = \count($params);
     if (\count($argAsts) < $arity) {

@@ -236,6 +236,86 @@ function exposeTypeSynonym(array &$available, array $localTypes, string $name): 
 }
 
 /**
+ * The declarations a synonym's body names, for an importer that never imported
+ * them.
+ *
+ * The body of `type a <=? b = OrdCond (Compare a b) 'True 'True 'False` is
+ * written in the module that declares `OrdCond`, but it expands wherever `<=?`
+ * is imported. Reduction then needs `OrdCond`'s equations, so they travel with
+ * the synonym entry (transitively) and are installed privately on import.
+ *
+ * @param array<string, array<string, mixed>> $types every type synonym in scope for the closure
+ * @return array<string, array<string, mixed>>
+ */
+function typeEntrySupport(array $types, string $name, array &$seen): array
+{
+    $entry = $types[$name] ?? null;
+    if ($entry === null || isset($seen[$name])) {
+        return [];
+    }
+    $seen[$name] = true;
+
+    $support = [$name => $entry];
+    foreach ($entry['support'] ?? [] as $dependency => $dependencyEntry) {
+        $seen[$dependency] = true;
+        $support[$dependency] = $dependencyEntry;
+    }
+
+    foreach (typeEntryReferencedNames($entry) as $dependency => $_) {
+        foreach (typeEntrySupport($types, $dependency, $seen) as $supportName => $supportEntry) {
+            $support[$supportName] = $supportEntry;
+        }
+    }
+
+    return $support;
+}
+
+/**
+ * The type names an entry's right-hand sides mention.
+ *
+ * @param array<string, mixed> $entry
+ * @return array<string, true>
+ */
+function typeEntryReferencedNames(array $entry): array
+{
+    $names = [];
+    if (($entry['rhs'] ?? null) instanceof Ast\TypeNode) {
+        collectTypeAstNames($entry['rhs'], $names);
+    }
+
+    foreach ($entry['family']['equations'] ?? [] as $equation) {
+        foreach ($equation['lhsArgs'] ?? [] as $arg) {
+            if ($arg instanceof Ast\TypeNode) {
+                collectTypeAstNames($arg, $names);
+            }
+        }
+        if (($equation['rhs'] ?? null) instanceof Ast\TypeNode) {
+            collectTypeAstNames($equation['rhs'], $names);
+        }
+    }
+
+    return $names;
+}
+
+/**
+ * @param array<string, true> $names
+ */
+function collectTypeAstNames(Ast\AstWalkable $node, array &$names): void
+{
+    if ($node instanceof Ast\TypeCon || $node instanceof Ast\TypePromoted) {
+        $names[$node->name] = true;
+    }
+
+    foreach ($node->childValues() as $child) {
+        foreach (\is_array($child) ? $child : [$child] as $value) {
+            if ($value instanceof Ast\AstWalkable) {
+                collectTypeAstNames($value, $names);
+            }
+        }
+    }
+}
+
+/**
  * A data declaration together with every constructor it brings into scope.
  *
  * @param array<string, mixed> $available
@@ -597,6 +677,36 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
             $available['env'][$name] = $scheme;
             $available['origins'][$name] = exportOrigin($moduleName, $namespace, $name);
         }
+    }
+
+    // A body can name a family declared further down the same file, and an
+    // imported one too, so the closure is taken once here, after every local
+    // declaration is exposed. The lookup is every local synonym plus the ones
+    // the imports select; imports themselves stay out of `$available` until an
+    // export item asks for one.
+    $supportSources = $available['typeSynonyms'];
+    if ($supportSources !== []) {
+        foreach ($program->imports as $import) {
+            $targetName = Ast\moduleName($import->path);
+            $target = $units[$targetName] ?? null;
+            if ($target === null) {
+                continue;
+            }
+            $targetExports = collectExports($target['program'], $target['localTypes'], $units, $targetName);
+            foreach (selectImportedNames($import, $targetExports)['typeSynonyms'] as $importedName => $importedEntry) {
+                $supportSources[$importedName] ??= $importedEntry;
+            }
+        }
+    }
+    foreach ($available['typeSynonyms'] as $availableName => $availableEntry) {
+        $seen = [$availableName => true];
+        $support = [];
+        foreach (typeEntryReferencedNames($availableEntry) as $dependency => $_) {
+            foreach (typeEntrySupport($supportSources, $dependency, $seen) as $supportName => $supportEntry) {
+                $support[$supportName] = $supportEntry;
+            }
+        }
+        $available['typeSynonyms'][$availableName]['support'] = $support;
     }
 
     $exportItems = $program->exports;
@@ -1164,6 +1274,9 @@ function addExportedType(
             throw exportError("duplicate export `{$name}` in module `{$moduleName}`", $item, $unit);
         }
 
+        // Every synonym entry carries its closure by the time it is exported:
+        // a local one from `collectExportsUncached`, an imported one from the
+        // module that declared it.
         $exports['typeSynonyms'][$name] = $available['typeSynonyms'][$name];
 
         $children = $item['children'] ?? ['mode' => 'none', 'names' => []];
@@ -1229,7 +1342,10 @@ function addExportedType(
  */
 function isBuiltinKindExportName(string $name): bool
 {
-    return $name === 'Type';
+    // `Symbol` is the compiler's kind of type-level strings: a signature writes
+    // `(s :: Symbol)` without importing anything, so `GHC.TypeLits` re-exports
+    // the name the way `Data.Kind` re-exports `Type`.
+    return $name === 'Type' || $name === 'Symbol';
 }
 
 /**

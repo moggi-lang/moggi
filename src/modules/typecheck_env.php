@@ -185,6 +185,14 @@ function mergeExportedTypes(
                 $state->typeSynonyms[$name] = $type;
             }
             Types\installTypeSynonymKind($state, $name, $type);
+
+            foreach ($type['support'] ?? [] as $supportName => $supportType) {
+                if (isset($state->typeSynonyms[$supportName]) || isset($state->supportTypes[$supportName])) {
+                    continue;
+                }
+                $state->supportTypes[$supportName] = $supportType;
+                Types\installTypeSynonymKind($state, $supportName, $supportType);
+            }
         }
 
         applyDeclaredRoles($state, $unit);
@@ -916,9 +924,21 @@ function indexProjectInstances(array $projectInstances): array
     $byClassHead = [];
     $associatedEquations = [];
     $seenDerivedHeads = [];
+    $seenLiteralHeads = [];
     foreach ($projectInstances as $instance) {
         $className = $instance['class'];
         $headKey = Types\instanceHeadIndexKeyFromAst($instance['instanceHead']);
+
+        if (($instance['syntheticLiteral'] ?? false) === true && $instance['instanceHead'] instanceof Ast\AstNode) {
+            // Every module that uses a literal declares its instance, so two
+            // modules hold copies of one instance; the first record stands for
+            // all of them.
+            $headText = $className . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
+            if (isset($seenLiteralHeads[$headText])) {
+                continue;
+            }
+            $seenLiteralHeads[$headText] = true;
+        }
 
         if (($instance['fromDeriving'] ?? false) === true && $instance['instanceHead'] instanceof Ast\AstNode) {
             $headText = $className . "\0" . Ast\dumpTypeInline($instance['instanceHead']);

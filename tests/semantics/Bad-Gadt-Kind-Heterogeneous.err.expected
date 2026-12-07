@@ -1,0 +1,4 @@
+tests/semantics/Bad-Gadt-Kind-Heterogeneous.mog:8:23: type error: kind mismatch applying `:~:`: expected `Type`, got `Type -> Type`
+
+   8 | separated :: (Int :~: Maybe) -> Int
+     |                       ^^^^^

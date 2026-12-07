@@ -34,7 +34,7 @@ function lower(Ast\Program $program, array $importedData = [], string $sourceFil
     $state = new LowerState();
     $dataIndex = buildDataIndex($program, $importedData);
     $newtypeIndex = buildNewtypeIndex($program, $importedData);
-    $constructorModules = buildConstructorModules($program, $importedData);
+    $constructorModules = buildConstructorModules($program, $importedData, $moduleName);
     $functions = [];
     $data = [];
     $knownFunctions = [];
@@ -198,9 +198,21 @@ function buildDataIndex(Ast\Program $program, array $importedData = []): array
     return $index;
 }
 
-function buildConstructorModules(Ast\Program $program, array $importedData = []): array
+function buildConstructorModules(Ast\Program $program, array $importedData = [], string $ownModule = ''): array
 {
     $modules = [];
+    // A constructor this module declares belongs to this module, whatever an
+    // imported module happens to export under the same bare name.
+    if ($ownModule !== '') {
+        foreach ($program->items as $item) {
+            if (! $item instanceof Ast\DataDecl) {
+                continue;
+            }
+            foreach ($item->constructors as $ctor) {
+                $modules[$ctor->name] = $ownModule;
+            }
+        }
+    }
     foreach ($importedData as $info) {
         $result = $info['result'] ?? null;
         $module = \is_object($result) ? ($result->module ?? null) : null;
@@ -217,7 +229,7 @@ function buildConstructorModules(Ast\Program $program, array $importedData = [])
             $name = \is_array($ctor)
                 ? ($ctor['name'] ?? (\is_string($key) ? $key : null))
                 : (\is_string($ctor) ? $ctor : null);
-            if (\is_string($name) && $name !== '') {
+            if (\is_string($name) && $name !== '' && ! isset($modules[$name])) {
                 $modules[$name] = $module;
             }
         }

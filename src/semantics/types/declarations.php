@@ -36,6 +36,9 @@ require_once __DIR__ . '/../st_boundary.php';
  * the synonym) has no `IO#` of its own to ask.
  *
  * @param list<string> $params
+ * @param array<string, Kinds\Kind> $bodyKinds the declared kinds of the
+ *        constructors `$body` mentions; an importer of the synonym alone has no
+ *        other way to learn them (`RWS r w s a = RWST r w s Identity a`)
  * @return array{params: list<string>, rhs: Ast\TypeNode, body: ?Type, kind: ?Kinds\Kind}
  */
 function synonymEntry(
@@ -44,8 +47,46 @@ function synonymEntry(
     ?Type $body = null,
     ?Kinds\Kind $kind = null,
     ?string $module = null,
+    array $bodyKinds = [],
 ): array {
-    return ['params' => $params, 'rhs' => $rhs, 'body' => $body, 'kind' => $kind, 'module' => $module];
+    return [
+        'params' => $params,
+        'rhs' => $rhs,
+        'body' => $body,
+        'kind' => $kind,
+        'module' => $module,
+        'bodyKinds' => $bodyKinds,
+    ];
+}
+
+/**
+ * The declared kinds of every type constructor a type mentions.
+ *
+ * A synonym's body is elaborated where it is declared, against that module's
+ * kind table; the body then travels to importers that never named its
+ * constructors, so the facts travel with it.
+ *
+ * @return array<string, Kinds\Kind>
+ */
+function typeConKindsOf(TypeCheckState $state, Type $type): array
+{
+    $kinds = [];
+    $walk = function (Type $node) use (&$walk, &$kinds, $state): void {
+        if ($node instanceof TCon) {
+            $canonical = Kinds\canonicalTypeConName($node->name);
+            $kind = $state->kindEnv[$canonical] ?? null;
+            if ($kind instanceof Kinds\Kind) {
+                $kinds[$node->name] = $kind;
+            }
+        }
+
+        foreach (typeChildren($node) as $arg) {
+            $walk($arg);
+        }
+    };
+    $walk($type);
+
+    return $kinds;
 }
 
 /**
@@ -59,12 +100,23 @@ function synonymEntry(
  */
 function installTypeSynonymKind(TypeCheckState $state, string $name, array $info): bool
 {
+    // The body's constructors come along too: the importer wrote only the
+    // synonym's name, so nothing else would tell it that `RWST r w s Identity a`
+    // applies `RWST` five times or that `Identity` takes one argument.
+    foreach ($info['bodyKinds'] ?? [] as $conName => $conKind) {
+        if (! $conKind instanceof Kinds\Kind || isset($state->kindEnv[Kinds\canonicalTypeConName($conName)])) {
+            continue;
+        }
+
+        Kinds\registerTypeKind($state, $conName, $conKind, \is_string($info['module'] ?? null) ? $info['module'] : null);
+    }
+
     $kind = $info['kind'] ?? null;
     if (! $kind instanceof Kinds\Kind || isset($state->kindEnv[Kinds\canonicalTypeConName($name)])) {
         return false;
     }
 
-    Kinds\registerTypeKind($state, $name, $kind);
+    Kinds\registerTypeKind($state, $name, $kind, \is_string($info['module'] ?? null) ? $info['module'] : null);
 
     return true;
 }
@@ -232,6 +284,7 @@ function registerData(TypeCheckState $state, Ast\DataDecl $decl): void
                     $state->varKinds,
                     $field->type,
                 );
+                assertNoTypeErrorInFieldType($state, $fieldType, $field->type);
                 $fieldTypes[] = $fieldType;
                 $fieldNames[] = $field->name;
             }
@@ -360,6 +413,39 @@ function validateConstructorFieldTypeVars(TypeCheckState $state, Ast\Constructor
 }
 
 /**
+ * Refuse a `TypeError` anywhere inside a constructor's field type.
+ *
+ * A field's type is checked with the declaration, so GHC's validity check
+ * forces `TypeError` there even when it is nested under another constructor
+ * (`Maybe (TypeError …)`), and reports the message at the constructor: no
+ * value of that field could ever be built, so the type itself is refused. A
+ * message that is still stuck (it mentions a variable) is not reported, as in
+ * GHC. The check descends through the same children the type laws visit.
+ */
+function assertNoTypeErrorInFieldType(TypeCheckState $state, Type $type, Ast\AstNode $at): void
+{
+    $type = prune($state, $type);
+
+    if ($type instanceof TCon
+        && $type->name === 'TypeError'
+        && \count($type->args) === 1
+        && ! isset($state->classes['TypeError'])
+        && isset($state->typeSynonyms['TypeError']['family'])
+    ) {
+        $rendered = renderTypeErrorMessage($type->args[0]);
+        if ($rendered !== null) {
+            throw typeFail($state, $rendered, $at);
+        }
+
+        return;
+    }
+
+    foreach (typeChildren($type) as $child) {
+        assertNoTypeErrorInFieldType($state, $child, $at);
+    }
+}
+
+/**
  * Elaborate one GADT constructor signature into the shape the checker
  * registers: its runtime fields, the type it constructs, the variables it
  * quantifies and the context it depends on.
@@ -428,6 +514,10 @@ function gadtConstructorShape(
     while ($signature instanceof TArrow) {
         $fieldTypes[] = $signature->from;
         $signature = $signature->to;
+    }
+
+    foreach ($fieldTypes as $fieldType) {
+        assertNoTypeErrorInFieldType($state, $fieldType, $ctor);
     }
 
     $result = $signature;
@@ -545,24 +635,69 @@ function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): 
         throw typeFail($state, "type synonym `{$name}` conflicts with data type", $decl);
     }
 
+    if (synonymIsEqualityConstraint($state, $decl)) {
+        registerEqualityConstraintSynonym($state, $decl);
+
+        return;
+    }
+
     $kindScope = Kinds\pushKindScope($state);
     foreach ($decl->params as $param) {
-        $state->varKinds[$param] = new Kinds\KType();
+        // A synonym's parameters take the kinds its right-hand side gives them,
+        // as they do in GHC: `type a <=? b = OrdCond (Compare a b) …` is
+        // `k -> k -> Bool`, not `Type -> Type -> Bool`, so it compares `Nat`
+        // literals too. A parameter the body never uses stays a kind variable
+        // and is generalized below.
+        $state->varKinds[$param] = Kinds\freshStateKindVar($state);
     }
     $body = null;
     $kind = null;
 
     try {
         $body = astType($state, $decl->type);
-        $kind = Kinds\kindOfType($state, $body);
-        foreach (\array_reverse($decl->params) as $param) {
-            $kind = new Kinds\KArrow($state->varKinds[$param], $kind);
+
+        // Infer the parameters' kinds by walking the body as written: applying
+        // a constructor to them unifies their kinds with its parameter kinds,
+        // which `kindOfType` on the elaborated type does not do. `type a <=? b
+        // = OrdCond (Compare a b) …` is the case that matters — `Compare` ties
+        // `a` and `b` to one kind, and the synonym has to keep that.
+        $inference = Kinds\newKindInferCtx($state);
+        foreach ($decl->params as $param) {
+            $inference->varKinds[$param] = Kinds\freshKindVar($inference);
         }
+        $kind = Kinds\inferKindAst($inference, $decl->type);
+        $paramKinds = [];
+        $shared = [];
+        foreach ($decl->params as $param) {
+            $paramKinds[$param] = Kinds\pruneKind($inference, $inference->varKinds[$param]);
+            if ($paramKinds[$param] instanceof Kinds\KVar) {
+                $key = Kinds\kindVarKey($paramKinds[$param]);
+                $shared[$key] = ($shared[$key] ?? 0) + 1;
+            }
+        }
+        foreach (\array_reverse($decl->params) as $param) {
+            // A parameter the body never constrains is `Type`, as it is in GHC
+            // without a kind signature. `type MVar a = MVar# a` is the case
+            // that matters: `MVar#`'s canonical kind is registered under the
+            // synonym's own name, so the body leaves `a` open.
+            //
+            // Parameters the body ties to one another keep that shared kind
+            // variable instead: `type a <=? b = OrdCond (Compare a b) …` has
+            // `a` and `b` at one `k`, and defaulting them to `Type` would stop
+            // the family comparing `Nat` literals.
+            $paramKind = $paramKinds[$param];
+            if ($paramKind instanceof Kinds\KVar && $shared[Kinds\kindVarKey($paramKind)] === 1) {
+                $paramKind = new Kinds\KType();
+            }
+            $kind = new Kinds\KArrow($paramKind, $kind);
+        }
+    } catch (\InvalidArgumentException $e) {
+        throw typeFail($state, "kind error in type synonym `{$name}`: " . $e->getMessage(), $decl);
     } finally {
         Kinds\restoreKindScope($state, $kindScope);
     }
 
-    Kinds\registerTypeKind($state, $name, $kind);
+    Kinds\registerTypeKind($state, $name, Kinds\generalizeKindVars($kind));
 
     $state->typeSynonyms[$name] = synonymEntry(
         $decl->type,
@@ -570,7 +705,73 @@ function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): 
         $body,
         $kind,
         $state->currentModule ?? $state->module ?? null,
+        $body === null ? [] : typeConKindsOf($state, $body),
     );
+}
+
+/**
+ * Whether a synonym's right-hand side is an equality constraint.
+ *
+ * `type IsDivisibleBy8 n = IsDiv8 n n ~ 'True` names a constraint, not a type:
+ * it can appear where a class is written (`f :: IsDivisibleBy8 128 => …`) and
+ * nowhere else. Elaborating the sides as a type would fail -- `~` is not an
+ * ordinary type constructor -- so those synonyms are registered differently and
+ * expanded by {@see parseConstraints}.
+ */
+function synonymIsEqualityConstraint(TypeCheckState $state, Ast\TypeSynonymDecl $decl): bool
+{
+    $head = $decl->type;
+    while ($head instanceof Ast\TypeApp) {
+        $head = $head->con;
+    }
+
+    return $head instanceof Ast\TypeCon
+        && ($head->name === '~' || $head->name === '~~')
+        && ! isset($state->classes[$head->name]);
+}
+
+/**
+ * Register a synonym whose right-hand side is an equality constraint.
+ *
+ * Its parameters' kinds are inferred from the sides rather than fixed at
+ * `Type`: `IsDiv8 n n ~ 'True` makes `n` a `Nat` because that is the kind
+ * `IsDiv8` takes. The result kind is `Type`, the way a class's kind is in this
+ * checker (a written constraint is kind-checked as a type), and the body stays
+ * unelaborated -- {@see expandConstraintSynonym} substitutes the arguments into
+ * the stored syntax and parses the result as the constraint it is.
+ */
+function registerEqualityConstraintSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): void
+{
+    $inference = Kinds\newKindInferCtx($state);
+
+    $paramKinds = [];
+    foreach ($decl->params as $param) {
+        $paramKinds[$param] = Kinds\freshKindVar($inference);
+        $inference->varKinds[$param] = $paramKinds[$param];
+    }
+
+    try {
+        Kinds\unifyKind($inference, Kinds\inferKindAst($inference, $decl->type), new Kinds\KType());
+    } catch (\InvalidArgumentException $e) {
+        throw typeFail($state, "kind error in type synonym `{$decl->name}`: " . $e->getMessage(), $decl);
+    }
+
+    $kind = new Kinds\KType();
+    foreach (\array_reverse($decl->params) as $param) {
+        $kind = new Kinds\KArrow(Kinds\pruneKind($inference, $paramKinds[$param]), $kind);
+    }
+    Kinds\registerTypeKind($state, $decl->name, Kinds\generalizeKindVars($kind));
+
+    $state->typeSynonyms[$decl->name] = [
+        ...synonymEntry(
+            $decl->type,
+            $decl->params,
+            null,
+            Kinds\generalizeKindVars($kind),
+            $state->currentModule ?? $state->module ?? null,
+        ),
+        'constraint' => true,
+    ];
 }
 
 /**
@@ -641,7 +842,9 @@ function registerTypeFamily(TypeCheckState $state, Ast\TypeSynonymDecl $decl): v
     };
 
     Kinds\registerTypeKind($state, $name, Kinds\generalizeKindVars($familyKind($paramKinds, $resultKind)));
-    $inference->env = $state->kindEnv;
+    // The family's own kind was registered after this context was built, and
+    // its equations may name the family (or another one this module declares).
+    $inference->env = Kinds\kindEnvForState($state);
 
     $equations = [];
     try {
@@ -674,7 +877,7 @@ function registerTypeFamily(TypeCheckState $state, Ast\TypeSynonymDecl $decl): v
 
     $kind = Kinds\generalizeKindVars($familyKind($paramKinds, $resultKind));
 
-    Kinds\registerTypeKind($state, $name, $kind);
+    Kinds\registerTypeKind($state, $name, $kind, \is_string($info['module'] ?? null) ? $info['module'] : null);
     $state->typeSynonyms[$name] = [
         'params' => $paramNames,
         'rhs' => null,
@@ -753,6 +956,48 @@ function bindFamilyPatternKindVars(Kinds\KindInferCtx $ctx, Ast\TypeNode $patter
     }
 }
 
+/**
+ * A class's dependencies as parameter positions: `m -> r` on `MonadReader r m`
+ * becomes `['from' => [1], 'to' => [0]]`.
+ *
+ * @param list<array{name: string}> $params
+ * @return list<array{from: list<int>, to: list<int>}>
+ */
+function resolveClassFundeps(TypeCheckState $state, array $params, Ast\ClassDecl $decl): array
+{
+    if ($decl->fundeps === []) {
+        return [];
+    }
+
+    $position = [];
+    foreach ($params as $i => $param) {
+        $position[$param['name']] = $i;
+    }
+
+    $resolved = [];
+    foreach ($decl->fundeps as $fundep) {
+        $side = [];
+        foreach (['from', 'to'] as $end) {
+            $positions = [];
+            foreach ($fundep[$end] as $name) {
+                if (! isset($position[$name])) {
+                    throw typeFail(
+                        $state,
+                        "functional dependency of class `{$decl->name}` names `{$name}`, "
+                            . 'which is not one of its parameters',
+                        $decl,
+                    );
+                }
+                $positions[] = $position[$name];
+            }
+            $side[$end] = $positions;
+        }
+        $resolved[] = $side;
+    }
+
+    return $resolved;
+}
+
 function registerClass(TypeCheckState $state, Ast\ClassDecl $decl, string $module = ''): void
 {
     $name = $decl->name;
@@ -782,10 +1027,13 @@ function registerClass(TypeCheckState $state, Ast\ClassDecl $decl, string $modul
         $paramKinds[$param['name']] = Kinds\classParamKind($state, $param, $decl);
     }
 
+    $fundeps = resolveClassFundeps($state, $params, $decl);
+
     $state->classes[$name] = [
         'params' => $params,
         'methods' => [],
         'superclasses' => $decl->superclasses,
+        'fundeps' => $fundeps,
         'associatedTypes' => [],
         'minimalGroups' => $decl->minimalGroups,
         'roles' => [],
@@ -850,6 +1098,7 @@ function registerClass(TypeCheckState $state, Ast\ClassDecl $decl, string $modul
         'params' => $params,
         'methods' => $methods,
         'superclasses' => $decl->superclasses,
+        'fundeps' => $fundeps,
         'associatedTypes' => $associatedTypes,
         'minimalGroups' => $decl->minimalGroups,
         'roles' => impliedRoles($methods, $decl->params),

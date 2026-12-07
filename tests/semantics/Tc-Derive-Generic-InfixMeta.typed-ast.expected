@@ -1,10 +1,22 @@
 program
+  function __ev_KnownSymbol_h_7a5c1f32fa1354d4__m_b0000ec1c8_symbolSing :: SSymbol ":||"
+    intrinsic symbolSing#
+      string ":||"
+  function __ev_KnownSymbol_h_dc941f99d330aecd__m_b0000ec1c8_symbolSing :: SSymbol ":/"
+    intrinsic symbolSing#
+      string ":\/"
+  function __ev_KnownSymbol_h_55e7e51ddb62b224__m_b0000ec1c8_symbolSing :: SSymbol "Main"
+    intrinsic symbolSing#
+      string "Main"
+  function __ev_KnownSymbol_h_0da7296b0420cbca__m_b0000ec1c8_symbolSing :: SSymbol "moggi"
+    intrinsic symbolSing#
+      string "moggi"
   data :|| a b
     constructor :||
       field  :: a
       field  :: b
     deriving (Generic)
-  function __ev_Generic_h_b8548481df989cca_from :: t2 :|| t3 -> Rep t2 :|| t3 t10
+  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_from :: t10 :|| t11 -> Rep t10 :|| t11 t18
     pat_var __x
     case
       variable __x
@@ -27,7 +39,7 @@ program
                 apply
                   constructor_ref K1
                   variable __f1
-  function __ev_Generic_h_b8548481df989cca_to :: Rep t2 :|| t3 t65 -> t2 :|| t3
+  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_to :: Rep t10 :|| t11 t73 -> t10 :|| t11
     pat_var __r
     case
       variable __r
@@ -44,37 +56,37 @@ program
         infix_con :||
           variable __t0
           variable __t1
-  function __ev_Datatype_h_d77b7ee700b54aaa_datatypeName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_datatypeName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
     pat_var _d
     string ":||"
-  function __ev_Datatype_h_d77b7ee700b54aaa_moduleName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_moduleName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
     pat_var _d
     string "Main"
-  function __ev_Datatype_h_d77b7ee700b54aaa_packageName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_packageName :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> String
     pat_var _d
     string "moggi"
-  function __ev_Datatype_h_d77b7ee700b54aaa_isNewtype :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_isNewtype :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Datatype_h_d77b7ee700b54aaa_isAllNullary :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_isAllNullary :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Datatype_h_d77b7ee700b54aaa_isSum :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_d77b7ee700b54aaa__m_b0000ec1c8_isSum :: MetaProxy MetaData ":||" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Constructor_h_7bfdbba6bd92c825_conName :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> String
+  function __ev_Constructor_h_7bfdbba6bd92c825__m_b0000ec1c8_conName :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> String
     pat_var _c
     string ":||"
-  function __ev_Constructor_h_7bfdbba6bd92c825_conIsRecord :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Bool
+  function __ev_Constructor_h_7bfdbba6bd92c825__m_b0000ec1c8_conIsRecord :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Bool
     pat_var _c
     constructor_ref False
-  function __ev_Constructor_h_7bfdbba6bd92c825_conArity :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Int
+  function __ev_Constructor_h_7bfdbba6bd92c825__m_b0000ec1c8_conArity :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Int
     pat_var _c
     integer 2
   function selName :: MetaProxy MetaSel Nothing 'NoSourceUnpackedness 'NoSourceStrictness 'DecidedLazy -> String
     pat_var _s
     string ""
-  function __ev_Typeable_h_0c0263f3315fd2bd_typeRepOf :: __Dict_Typeable t69 -> __Dict_Typeable t70 -> TypeRep t69 :|| t70
+  function __ev_Typeable_h_0c0263f3315fd2bd__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t77 -> __Dict_Typeable t78 -> TypeRep t77 :|| t78
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -115,7 +127,7 @@ program
       field  :: a
       field  :: b
     deriving (Generic)
-  function __ev_Generic_h_8f61ed4f8cae09bd_from :: t89 :/ t90 -> Rep t89 :/ t90 t97
+  function __ev_Generic_h_8f61ed4f8cae09bd__m_b0000ec1c8_from :: t97 :/ t98 -> Rep t97 :/ t98 t105
     pat_var __x
     case
       variable __x
@@ -138,7 +150,7 @@ program
                 apply
                   constructor_ref K1
                   variable __f1
-  function __ev_Generic_h_8f61ed4f8cae09bd_to :: Rep t89 :/ t90 t152 -> t89 :/ t90
+  function __ev_Generic_h_8f61ed4f8cae09bd__m_b0000ec1c8_to :: Rep t97 :/ t98 t160 -> t97 :/ t98
     pat_var __r
     case
       variable __r
@@ -155,34 +167,34 @@ program
         infix_con :/
           variable __t0
           variable __t1
-  function __ev_Datatype_h_8d7328ef65e4354a_datatypeName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_datatypeName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
     pat_var _d
     string ":\/"
-  function __ev_Datatype_h_8d7328ef65e4354a_moduleName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_moduleName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
     pat_var _d
     string "Main"
-  function __ev_Datatype_h_8d7328ef65e4354a_packageName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_packageName :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> String
     pat_var _d
     string "moggi"
-  function __ev_Datatype_h_8d7328ef65e4354a_isNewtype :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_isNewtype :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Datatype_h_8d7328ef65e4354a_isAllNullary :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_isAllNullary :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Datatype_h_8d7328ef65e4354a_isSum :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
+  function __ev_Datatype_h_8d7328ef65e4354a__m_b0000ec1c8_isSum :: MetaProxy MetaData ":/" "Main" "moggi" 'False -> Bool
     pat_var _d
     constructor_ref False
-  function __ev_Constructor_h_5cf7947f3a67fa14_conName :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> String
+  function __ev_Constructor_h_5cf7947f3a67fa14__m_b0000ec1c8_conName :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> String
     pat_var _c
     string ":\/"
-  function __ev_Constructor_h_5cf7947f3a67fa14_conIsRecord :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> Bool
+  function __ev_Constructor_h_5cf7947f3a67fa14__m_b0000ec1c8_conIsRecord :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> Bool
     pat_var _c
     constructor_ref False
-  function __ev_Constructor_h_5cf7947f3a67fa14_conArity :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> Int
+  function __ev_Constructor_h_5cf7947f3a67fa14__m_b0000ec1c8_conArity :: MetaProxy MetaCons ":/" 'InfixI 'RightAssociative 'False -> Int
     pat_var _c
     integer 2
-  function __ev_Typeable_h_d117c95103e74e42_typeRepOf :: __Dict_Typeable t156 -> __Dict_Typeable t157 -> TypeRep t156 :/ t157
+  function __ev_Typeable_h_d117c95103e74e42__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t164 -> __Dict_Typeable t165 -> TypeRep t164 :/ t165
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

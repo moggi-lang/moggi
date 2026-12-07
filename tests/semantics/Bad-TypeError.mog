@@ -1,0 +1,10 @@
+import Moggi.TypeLits
+
+-- `TypeError` reports the message a program writes once the reduced type is
+-- needed, as GHC's does.
+type family Nope (a :: Nat) :: Type where
+  Nope 0 = TypeError ('Text "zero is not allowed" :$$: 'Text "use a positive number")
+  Nope n = Int
+
+bad :: Nope 0
+bad = 0

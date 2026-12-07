@@ -7,6 +7,7 @@ use Moggi\Semantics\TypeExpr\TArrow;
 use Moggi\Semantics\TypeExpr\TCon;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -1080,6 +1081,10 @@ function skeletonTypesMatch(TypeCheckState $state, Type $pattern, Type $actual, 
     }
 
     if ($pattern instanceof TStringLit && $actual instanceof TStringLit) {
+        return $pattern->value === $actual->value;
+    }
+
+    if ($pattern instanceof TCharLit && $actual instanceof TCharLit) {
         return $pattern->value === $actual->value;
     }
 

@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Gadt.mog:7:10: type error: no MkT
+
+  7 |   MkT :: TypeError ('Text "no MkT") => T
+    |          ^^^^^^^^^

@@ -1,0 +1,20 @@
+-- `TypeError` is a constraint without a dictionary, not a class: an instance may
+-- require one, the instance still matches every head it would match, and using
+-- it reports the message rather than "no instance" -- what GHC does for
+-- `instance TypeError msg => C T`.
+import Moggi.TypeLits
+
+class C a where
+  describe :: a -> String
+
+instance TypeError ('Text "C Int is forbidden" :$$: 'Text "use C Bool instead") => C Int where
+  describe _ = "int"
+
+instance C Bool where
+  describe _ = "bool"
+
+useInt :: C Int => Int -> String
+useInt = describe
+
+bad :: Int -> String
+bad = useInt
