@@ -3,6 +3,7 @@
 namespace Moggi\Optimize;
 
 use Moggi\IR\Block;
+use Moggi\IR\Callables\CallableTable;
 use Moggi\IR\FunctionDecl;
 use Moggi\IR\Module;
 use Moggi\IR\Stmt;
@@ -41,7 +42,6 @@ use function Moggi\Optimize\Partial\publishedCaptures;
 use function Moggi\Optimize\Partial\specializePartialReturnFunction;
 use function Moggi\Optimize\Support\moduleConstructors;
 use function Moggi\Optimize\Tco\eliminateTailRecursion;
-use function Moggi\Optimize\Tco\lowerSelfTailCalls;
 
 /**
  * Publishes the facts the passes below read for this function list: the callable table and the locals a
@@ -174,16 +174,11 @@ function optimize(Module $module, ?Facts $owner = null): Module
             static fn (array $fns): array => foldPartialApply($fns, $moduleName),
             false,
         );
-        // The second tail-recursion pass, run once the partial-application rewrites have spelled a
-        // lifted self call as one `partial` application: the early pass sees a recursive local as
-        // the curried chain `__letrecN` produces — `f x` applied one argument at a time — which
-        // names no entry to recall, while by this point the collapse has folded that chain into the
-        // partial the runtime actually builds.
         $functions = PassCheckpoints\runOnFunctions(
             'tail-recursion',
             $module,
             $functions,
-            lowerSelfTailCalls(...),
+            static fn (array $fns): array => \array_map(optimizeFunctionTailRecursion(...), $fns),
             false,
         );
 
@@ -242,6 +237,23 @@ function optimize(Module $module, ?Facts $owner = null): Module
             false,
         );
 
+        // A lifted recall overwrites capture slots that are only final once the
+        // last partial rewrite and legalization have run, so convert them here.
+        $functions = PassCheckpoints\runOnFunctions(
+            'tail-recursion-final',
+            $module,
+            $functions,
+            static function (array $fns) use ($moduleName): array {
+                $table = table($fns, $moduleName);
+
+                return \array_map(
+                    static fn (FunctionDecl $function): FunctionDecl => optimizeLiftedTailRecursion($function, $table),
+                    $fns,
+                );
+            },
+            false,
+        );
+
         $result = new Module($functions, $module->data, $instanceEvidence, entryFromFunctions($functions), $moduleName, $module->sourceFile);
     } finally {
         PassCheckpoints\leaveOptimize();
@@ -253,7 +265,7 @@ function optimize(Module $module, ?Facts $owner = null): Module
 
 function optimizeFunctionEarly(FunctionDecl $function, Model $effects, Facts $facts): FunctionDecl
 {
-    if ($function->shape->ioStraightLine) {
+    if (functionStraightLineSkipsTco($function)) {
         return $function;
     }
 
@@ -264,11 +276,74 @@ function optimizeFunctionEarly(FunctionDecl $function, Model $effects, Facts $fa
 
     $body = cseBlock($body, $effects);
     $body = dceBlock($body, $effects);
-    $body = new Block(foldMatchReturn(
-        eliminateTailRecursion($function->name, $function->runtimeSlots(), $body)->items,
-    ));
+    // A lifted callable's recall also overwrites its capture prefix, which only
+    // settles after the partial-application rewrites; the final pass owns it.
+    if (! $function->shape->kind->takesCaptures()) {
+        $body = new Block(foldMatchReturn(
+            eliminateTailRecursion($function->name, $function->params, $body)->items,
+        ));
+    }
 
     return $function->withBody($body);
+}
+
+/**
+ * Whether the straight-line IO flag rules out folding this function's tail call.
+ *
+ * A worker already runs its action body, so the flag that keeps a boxed action
+ * from being mistaken for straight-line code says nothing about whether its tail
+ * call is safe to turn into a loop.
+ */
+function functionStraightLineSkipsTco(FunctionDecl $function): bool
+{
+    return $function->shape->ioStraightLine && $function->shape->kind !== \Moggi\IR\FunctionKind::Worker;
+}
+
+/**
+ * Fold an entry's tail self call into a loop.
+ *
+ * The early pass sees a recursive local as the curried chain `__letrecN`
+ * produces — `f x` applied one argument at a time — which names no entry to
+ * recall. By this point the collapse has folded that chain into the partial the
+ * runtime actually builds, so a recursive binding becomes a loop instead of a
+ * stack-growing call per code point.
+ *
+ * A lifted callable is left to {@see optimizeLiftedTailRecursion()}: its recall
+ * must also overwrite a capture prefix that is still growing here.
+ */
+function optimizeFunctionTailRecursion(FunctionDecl $function): FunctionDecl
+{
+    if ((functionStraightLineSkipsTco($function)) || functionReturnsIo($function->type)
+        || $function->shape->kind->takesCaptures()) {
+        return $function;
+    }
+
+    return $function->withBody(
+        eliminateTailRecursion($function->name, $function->params, $function->body),
+    );
+}
+
+/**
+ * Fold a lifted callable's tail self call into a loop.
+ *
+ * The runtime slots are the capture prefix the callable table publishes for the
+ * finished functions, then the declared parameters. Reading the function's own
+ * free locals instead would miss a capture it reaches through a nested lifted
+ * callable, and the recall would under-fill the emitted signature.
+ */
+function optimizeLiftedTailRecursion(FunctionDecl $function, CallableTable $table): FunctionDecl
+{
+    if (! $function->shape->kind->takesCaptures()
+        || functionStraightLineSkipsTco($function)
+        || functionReturnsIo($function->type)) {
+        return $function;
+    }
+
+    $slots = [...publishedCaptures($table, $function->name), ...$function->params];
+
+    return $function->withBody(
+        eliminateTailRecursion($function->name, $slots, $function->body),
+    );
 }
 
 function optimizeFunctionAfterInline(FunctionDecl $function, Model $effects, Facts $facts): FunctionDecl

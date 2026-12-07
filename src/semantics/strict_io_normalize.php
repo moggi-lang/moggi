@@ -8,6 +8,7 @@ use function Moggi\Semantics\IntrinsicRegistry\ioPrimopRole;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
 use function Moggi\Semantics\IoBoundary\hasLeadingArrow;
 use function Moggi\Semantics\IoBoundary\ioBindParts;
+use function Moggi\Semantics\IoBoundary\ioThenParts;
 use function Moggi\Semantics\IoBoundary\isIoMethodWithRole;
 use function Moggi\Semantics\IoBoundary\isIoCheckedType;
 use function Moggi\Semantics\IoBoundary\stripConstraints;
@@ -109,6 +110,14 @@ function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
     $bind = ioBindParts($expr);
     if ($bind !== null) {
         return ioBindToSequence($bind['left'], $bind['right'], $counter);
+    }
+
+    $then = ioThenParts($expr);
+    if ($then !== null) {
+        return new Ast\IoSequence([
+            ...ioBodyAsStmts(normalizeIoBody($then['left'], $counter)),
+            ...ioBodyAsStmts(normalizeIoBody($then['right'], $counter)),
+        ], $expr->line, $expr->col, $expr->endCol);
     }
 
     if ($expr instanceof Ast\IntrinsicCall && ioPrimopRole($expr->name) === 'io-bind' && \count($expr->args) === 2) {

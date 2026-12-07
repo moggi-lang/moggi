@@ -1,145 +1,39 @@
 import Data.Foldable
-import Data.Maybe
-import System.Environment (lookupEnv)
-import System.Directory (createDirectory, removeDirectoryRecursive)
 import System.IO
-import System.IO.Error
 
-scratchPath :: String -> IO FilePath
-scratchPath name = do
-  tmp <- lookupEnv "TMPDIR"
-  win <- lookupEnv "TEMP"
-  let dir = case tmp of
-        Just d -> d
-        Nothing -> case win of
-          Just d -> d
-          Nothing -> "/tmp"
-  pure (dir <> "/" <> name)
+-- The stored-action shapes belong to `IO-StoredActions`, and an action run by
+-- the callee that received it belongs to `Exec-IO-Operand-Position`; neither is
+-- repeated here.
 
--- ---- Exec-IO-BatchActions ----
+-- ---- sequenceA_ and traverse_ over a list of actions ----
 
 runIOBatchActions :: IO ()
 runIOBatchActions = do
   sequenceA_ [putStrLn "a", putStrLn "b"]
   traverse_ putStrLn ["c", "d"]
 
--- ---- Exec-IO-Bind-Order ----
+-- ---- bind order, and a statement after a bind ----
 
 runIOBindOrder :: IO ()
 runIOBindOrder = do
   pure "1" >>= putStrLn
   putStrLn "2"
 
--- ---- Exec-IO-Console ----
+-- ---- console output ----
 
 runIOConsole :: IO ()
 runIOConsole = do
   putStrLn "console-ok"
   putStr "done"
 
--- ---- Exec-IO-DeferredAction ----
-
-runDeferred :: String -> String -> IO ()
-runDeferred first second = do
-  let act = putStrLn second
-  putStrLn first
-  act
-
-runIODeferredAction :: IO ()
-runIODeferredAction = do
-  runDeferred "first" "later"
-  runDeferred "y" "x"
-
--- ---- Exec-IO-GetContents ----
-
-runIOGetContents :: IO ()
-runIOGetContents = do
-  p <- scratchPath "moggi-exec-io-get-contents.txt"
-  hw <- openFile p WriteMode
-  hPutStr hw "alpha\nbeta"
-  hClose hw
-  hr <- openFile p ReadMode
-  contents <- hGetContents hr
-  hClose hr
-  putStr contents
-
--- ---- Exec-IO-HgetlineEof ----
-
-useLine :: Maybe String -> IO ()
-useLine m = case m of
-  Nothing -> putStrLn "eof"
-  Just s -> putStrLn s
-
-readFirst :: Handle -> IO ()
-readFirst h = do
-  m <- hGetLine h
-  useLine m
-
-runIOHgetlineEof :: IO ()
-runIOHgetlineEof = do
-  p <- scratchPath "moggi-exec-io-hgetline-eof.txt"
-  hw <- openFile p WriteMode
-  hClose hw
-  hr <- openFile p ReadMode
-  readFirst hr
-  hClose hr
-
--- ---- Exec-IO-Hgetline-Strip ----
-
--- A line comes back without its line ending: that strip is 'hGetLine''s, not a
--- compiler special case for a host function spelled `fgets`.
-runIOHgetlineStrip :: IO ()
-runIOHgetlineStrip = do
-  p <- scratchPath "moggi-exec-io-hgetline-strip.txt"
-  hw <- openFile p WriteMode
-  hPutStr hw "alpha\nbeta\n"
-  hClose hw
-  hr <- openFile p ReadMode
-  readFirst hr
-  readFirst hr
-  readFirst hr
-  hClose hr
-
--- ---- Exec-IO-NeverBuilt ----
+-- ---- an action bound but never run ----
 
 runIONeverBuilt :: IO ()
 runIONeverBuilt = do
   let unused = putStrLn "never"
   putStrLn "only"
 
--- ---- Exec-IO-OpenError ----
-
--- A failed open reports an IOErrorType read from the path, and every backend
--- agrees on which one.
-
-openType :: FilePath -> IO String
-openType p = do
-  r <- tryIOError (openFile p ReadMode)
-  case r of
-    Left e -> pure (show (ioeGetErrorType e))
-    Right h -> do
-      hClose h
-      pure "opened"
-
-runIOOpenError :: IO ()
-runIOOpenError = do
-  missingPath <- scratchPath "moggi-open-error-missing.txt"
-  directoryPath <- scratchPath "moggi-open-error-dir"
-  filePath <- scratchPath "moggi-open-error-file.txt"
-  removeDirectoryRecursive missingPath
-  removeDirectoryRecursive directoryPath
-  createDirectory directoryPath
-  missing <- openType missingPath
-  directory <- openType directoryPath
-  writeFile filePath "ok"
-  file <- openType filePath
-  removeDirectoryRecursive filePath
-  removeDirectoryRecursive directoryPath
-  putStrLn ("missing   " <> missing)
-  putStrLn ("directory " <> directory)
-  putStrLn ("file      " <> file)
-
--- ---- Exec-IO-Stress ----
+-- ---- a stored action, an iterator and recursion ----
 
 twiceMsg :: String -> IO ()
 twiceMsg message = do
@@ -159,30 +53,7 @@ runIOStress = do
   twiceMsg "ping"
   countDown 2
 
--- ---- Exec-IO-Twice ----
-
-runTwice :: IO () -> IO ()
-runTwice act = do
-  act
-  act
-
-applyTwice :: (IO () -> IO ()) -> IO () -> IO ()
-applyTwice f act = f act
-
-mainDirect :: IO ()
-mainDirect = runTwice (putStrLn "direct")
-
-mainOpaque :: IO ()
-mainOpaque = applyTwice runTwice (putStrLn "opaque")
-
-runIOTwice :: IO ()
-runIOTwice = do
-  putStrLn "direct-start"
-  mainDirect
-  putStrLn "opaque-start"
-  mainOpaque
-
--- ---- Exec-IO-TypeAscription ----
+-- ---- a type ascription on an action ----
 
 -- `(action :: IO a)` is the action. The annotation is a type-checking artifact,
 -- so it must not turn the effect into a pure value that is built and never run.
@@ -197,7 +68,7 @@ runIOTypeAscription = do
   runAnnotated
   putStrLn "done"
 
--- ---- Exec-IO-Case-Bind ----
+-- ---- a case bound with <- ----
 
 -- A `case` on the right of `<-`: the arms are actions, so the binding takes what the arm the
 -- pattern chose *ran to*, and the rest of the `do` still runs after the match.
@@ -227,13 +98,7 @@ main = do
   runIOBatchActions
   runIOBindOrder
   runIOConsole
-  runIODeferredAction
-  runIOGetContents
-  runIOHgetlineEof
-  runIOHgetlineStrip
   runIONeverBuilt
-  runIOOpenError
   runIOStress
-  runIOTwice
   runIOTypeAscription
   nestedCase

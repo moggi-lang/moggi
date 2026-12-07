@@ -5,15 +5,14 @@ module
         result t2
       ret t3
   function __w_sequenceLocal(_p0)
-      io_match _p0
-        arm []
-            t0 = call __tuple0()
-            ret t0
-        arm a : rest
-            io_run intrinsic listHead#(_p0)
-            t1 = call __w_sequenceLocal(intrinsic listTail#(_p0))
-            ret ()
-      ret ()
+      loop
+          io_match _p0
+            arm []
+                t0 = call __tuple0()
+                ret t0
+            arm a : rest
+                io_run intrinsic listHead#(_p0)
+                tail_recall(intrinsic listTail#(_p0))
   function main()
       t13 = io_assign_action
           t12 = call __w_main()

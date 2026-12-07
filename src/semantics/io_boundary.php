@@ -1037,6 +1037,34 @@ function ioBindParts(Ast\AstNode $expr): ?array
 }
 
 /**
+ * The two actions of an `IO` `m >> k`, which sequences them and discards the
+ * first result. Lowering this as a composed action box would defer the second
+ * action, so a tail call in `k` would sit inside a thunk instead of being the
+ * worker's tail call.
+ *
+ * @return ?array{left: Ast\AstNode, right: Ast\AstNode}
+ */
+function ioThenParts(Ast\AstNode $expr): ?array
+{
+    if (! $expr instanceof Ast\Apply) {
+        return null;
+    }
+
+    $right = $expr->argument;
+    $inner = $expr->function;
+    if (! $inner instanceof Ast\Apply) {
+        return null;
+    }
+
+    $method = $inner->function;
+    if (! isIoMethodNamed($method, '>>')) {
+        return null;
+    }
+
+    return ['left' => $inner->argument, 'right' => $right];
+}
+
+/**
  * The `IO` instance's method that fulfils a language role (`>>=`, `pure`).
  *
  * Two facts have to line up. The projection is ordinary instance evidence whose head is `IO` — not an
@@ -1047,10 +1075,12 @@ function ioBindParts(Ast\AstNode $expr): ?array
  */
 function isIoMethodWithRole(Ast\AstNode $expr, string $role): bool
 {
-    if (! $expr instanceof Ast\EvidenceMethod || $expr->role !== $role) {
-        return false;
-    }
+    return $expr instanceof Ast\EvidenceMethod && $expr->role === $role && isIoEvidenceMethod($expr);
+}
 
+/** An evidence method projected from an `IO` instance. */
+function isIoEvidenceMethod(Ast\EvidenceMethod $expr): bool
+{
     $head = $expr->evidenceInstance;
     if ($head instanceof Ast\TypeCon && isIoTypeConName($head->name)) {
         return true;
@@ -1059,6 +1089,12 @@ function isIoMethodWithRole(Ast\AstNode $expr, string $role): bool
     return $head instanceof Ast\TypeApp
         && $head->con instanceof Ast\TypeCon
         && isIoTypeConName($head->con->name);
+}
+
+/** An evidence method projected from an `IO` instance and named `$name`. */
+function isIoMethodNamed(Ast\AstNode $expr, string $name): bool
+{
+    return $expr instanceof Ast\EvidenceMethod && $expr->method === $name && isIoEvidenceMethod($expr);
 }
 
 /** @return array{function: Ast\AstNode, args: list<Ast\AstNode>} */
