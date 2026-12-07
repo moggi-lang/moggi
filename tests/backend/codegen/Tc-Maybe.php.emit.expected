@@ -63,7 +63,7 @@ function fromMaybeDemo() {
 function catMaybesDemo() {
     $__t14 = ["Just", 1];
     $__t15 = ["Just", 2];
-    return catMaybes([["Nothing"], $__t14, ["Nothing"], $__t15]);
+    return catMaybes(\Moggi\listCons(["Nothing"], \Moggi\listCons($__t14, \Moggi\listCons(["Nothing"], \Moggi\listCons($__t15, null)))));
 }
 
 function dropTwo($x) {
@@ -76,7 +76,7 @@ function dropTwo($x) {
 }
 
 function mapMaybeDemo() {
-    return mapMaybe(dropTwo(...), [1, 2, 3]);
+    return mapMaybe(dropTwo(...), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
 }
 
 function __lambda_0($x) {

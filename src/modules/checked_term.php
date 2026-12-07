@@ -999,6 +999,8 @@ final class CheckedForeignCall extends CheckedTerm
         public readonly ?string $nativeSig,
         /** Trailing argument is a Moggi list to pack into a host array, not an array value. */
         public readonly bool $packTrailingArg = false,
+        /** @var list<int> arguments declared as a Moggi list, which a host call receives as an array */
+        public readonly array $packListArgs = [],
     ) {
         parent::__construct($id, $origin);
     }

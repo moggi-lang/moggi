@@ -125,6 +125,7 @@ function checkForeignImportItem(TypeCheckState $state, Ast\ForeignImportDecl $it
         handleUnboxArgs: foreignHandleUnboxArgIndices($item->type),
         nativeSig: $nativeSig,
         packTrailingArg: foreignTrailingArgIsList($item->type),
+        packListArgs: foreignListArgIndices($item->type),
     );
 
     $axiom = new Ast\FunctionDecl(
@@ -349,6 +350,34 @@ function foreignTrailingArgIsList(Ast\TypeNode $type): bool
     }
 
     return $last instanceof Ast\TypeNode && foreignTypeConName($last) === 'List';
+}
+
+/**
+ * The arguments a host call receives as an array because the declaration names a Moggi list.
+ *
+ * A PHP function written for the host takes the array a list stands for, and a declaration may
+ * have more than one such argument (`array_combine` takes two), so every position is named here.
+ * A declaration that names a host array type instead (`ByteArray` on the JVM) is not packed: that
+ * array is handed over as it stands.
+ *
+ * @return list<int>
+ */
+function foreignListArgIndices(Ast\TypeNode $type): array
+{
+    $indices = [];
+    $cursor = $type;
+    $index = 0;
+
+    while ($cursor instanceof Ast\TypeArrow) {
+        if (foreignTypeConName($cursor->from) === 'List') {
+            $indices[] = $index;
+        }
+
+        ++$index;
+        $cursor = $cursor->to;
+    }
+
+    return $indices;
 }
 
 function foreignHandleUnboxArgIndices(Ast\TypeNode $type): array

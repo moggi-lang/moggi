@@ -33,11 +33,11 @@ function typeRepOf($__ev_Typeable) {
     $__t1 = MoggiTypeable\typeRep($__ev_Typeable);
     $__t2 = ["SomeTypeRep", $__t1];
     $__t3 = MoggiTypeable\kindFun(MoggiTypeable\trLiftedRep(), MoggiTypeable\trLiftedRep());
-    return MoggiTypeable\mkTyConApp($__t0, [$__t2], $__t3);
+    return MoggiTypeable\mkTyConApp($__t0, \Moggi\listCons($__t2, null), $__t3);
 }
 
 function nested() {
-    return __fn_3a3e(1, [2, 3]);
+    return __fn_3a3e(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function ok() {
@@ -47,7 +47,7 @@ function ok() {
         $xs = $__scrut_0[2];
         if (($x === 1) === true) {
             $__t11 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
-            $__t10 = ($__t11["=="])($xs, [2, 3]);
+            $__t10 = ($__t11["=="])($xs, \Moggi\listCons(2, \Moggi\listCons(3, null)));
             $__t9 = $__t10;
         }
         elseif (($x === 1) === false) {

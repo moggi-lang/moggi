@@ -859,6 +859,7 @@ function replaceTempsInOperand(IR\Operand $operand, array $tempEnv, array $stick
             $operand->handleUnboxArgs,
             $operand->nativeSig,
             $operand->packTrailingArg,
+            $operand->packListArgs,
         );
     }
 
@@ -1506,6 +1507,7 @@ function remapTempsInOperand(IR\Operand $operand, array $remap): IR\Operand
             $operand->handleUnboxArgs,
             $operand->nativeSig,
             $operand->packTrailingArg,
+            $operand->packListArgs,
         ),
         default => $operand,
     };

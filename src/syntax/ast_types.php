@@ -1723,6 +1723,13 @@ final class ForeignCall extends AstNode
          * packed, a foreign array type is not.
          */
         public bool $packTrailingArg = false,
+        /**
+         * Indexes of arguments a backend may not pass as a value: the declaration names a Moggi
+         * list there, and a host function written for PHP takes the host array instead.
+         *
+         * @var list<int>
+         */
+        public array $packListArgs = [],
         int $line = 0,
         int $col = 0,
         int $endCol = 0,

@@ -726,6 +726,8 @@ final class ForeignCall implements Operand
         public ?string $nativeSig = null,
         /** Trailing argument is a Moggi list to pack into a host array, not an array value. */
         public bool $packTrailingArg = false,
+        /** @var list<int> arguments declared as a Moggi list, which a host call receives as an array */
+        public array $packListArgs = [],
     ) {
     }
 }

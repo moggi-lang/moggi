@@ -13,9 +13,9 @@ function addEq() {
 }
 
 function cons() {
-    return [1, 2, 3];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function append() {
-    return [1, 2, 3, 4];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, null))));
 }

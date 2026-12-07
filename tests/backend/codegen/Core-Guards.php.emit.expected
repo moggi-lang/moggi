@@ -27,9 +27,9 @@ function twice($n) {
 
 function firstSign($_p0) {
     do {
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_0 = $_p0;
-            $x = $__scrut_0[0];
+            $x = \Moggi\listHead($__scrut_0);
             $__t4 = __ev_Ord_Int__m_8866f3f964();
             $__t3 = ($__t4["<"])($x, 0);
             if ($__t3) {
@@ -37,20 +37,20 @@ function firstSign($_p0) {
                 break;
             }
         }
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_1 = $_p0;
-            $x__0 = $__scrut_1[0];
+            $x__0 = \Moggi\listHead($__scrut_1);
             if (($x__0 === 0)) {
                 return "zero-first";
                 break;
             }
         }
-        if ($_p0 !== []) {
+        if (!\Moggi\listIsNil($_p0)) {
             $__scrut_2 = $_p0;
             return "other-list";
             break;
         }
-        if ($_p0 === []) {
+        if (\Moggi\listIsNil($_p0)) {
             return "empty";
             break;
         }

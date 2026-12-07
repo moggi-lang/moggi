@@ -18,7 +18,7 @@ function pair() {
 }
 
 function items() {
-    return [1, 2, 3];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function __fn_2b($x, $y) {

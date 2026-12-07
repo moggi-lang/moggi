@@ -57,7 +57,7 @@ function orderingCompareExpr(string $left, string $right): string
 
 function listCompareExpr(string $left, string $right): string
 {
-    return "match ({$left} <=> {$right}) { -1 => ['LT'], 0 => ['EQ'], 1 => ['GT'] }";
+    return '\\Moggi\\listCompare(' . $left . ', ' . $right . ')';
 }
 
 function maybeCompareExpr(string $left, string $right): string

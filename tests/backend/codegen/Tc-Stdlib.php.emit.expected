@@ -41,7 +41,7 @@ function altMaybeDemo() {
 
 function altListDemo() {
     $__t8 = __ev_Alternative_List__m_99c1b9391b();
-    $__t7 = ($__t8["<|>"])([1], [2, 3]);
+    $__t7 = ($__t8["<|>"])(\Moggi\listCons(1, null), \Moggi\listCons(2, \Moggi\listCons(3, null)));
     return $__t7;
 }
 

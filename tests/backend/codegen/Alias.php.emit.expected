@@ -28,7 +28,7 @@ function __ev_Typeable_User__m_b0000ec1c8(): array {
 
 function typeRepOf() {
     $__t0 = MoggiTypeable\mkTyCon("Main", "main", "User");
-    return MoggiTypeable\mkTyConApp($__t0, [], MoggiTypeable\trLiftedRep());
+    return MoggiTypeable\mkTyConApp($__t0, null, MoggiTypeable\trLiftedRep());
 }
 
 function getId($u) {
@@ -36,7 +36,7 @@ function getId($u) {
 }
 
 function emptyUsers() {
-    return [];
+    return null;
 }
 
 function doubleId($x) {

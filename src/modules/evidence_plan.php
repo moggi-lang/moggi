@@ -460,6 +460,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
                 $node->handleUnboxArgs,
                 $node->nativeSig,
                 $node->packTrailingArg,
+                $node->packListArgs,
             ));
 
             return;

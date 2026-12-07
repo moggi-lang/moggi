@@ -278,6 +278,139 @@ function ioRun(mixed $action): mixed
     return ($action[1])();
 }
 
+/**
+ * One cons cell of a PHP-backend list.
+ *
+ * A list is a chain of cells ending in `null`. An object makes consing and
+ * taking the tail O(1): the old array encoding, `[$x, ...$tail]`, copied the
+ * tail, and a tail-recursive builder then kept every intermediate copy alive,
+ * so building a 5000-element list cost O(n^2) memory. Objects also keep a host
+ * PHP array coming back from `foreign php` distinguishable from a cell; the
+ * list helpers below accept such an array as a list too.
+ */
+final class ListCell
+{
+    public function __construct(public mixed $head, public mixed $tail)
+    {
+    }
+}
+
+/** Nil is `null`; a host array from `foreign php` may be an empty list too. */
+function listIsNil(mixed $list): bool
+{
+    return $list === null || $list === [];
+}
+
+function listCons(mixed $head, mixed $tail): ListCell
+{
+    return new ListCell($head, $tail);
+}
+
+function listHead(mixed $list): mixed
+{
+    return $list instanceof ListCell ? $list->head : $list[0];
+}
+
+function listTail(mixed $list): mixed
+{
+    return $list instanceof ListCell ? $list->tail : \array_slice($list, 1);
+}
+
+/**
+ * Append two lists, `(++)`.
+ *
+ * The first list's spine is copied once, by consing from the last head
+ * backwards so every cons is O(1); the second list is shared as the result's
+ * tail, which is the same sharing `(++)` has on every other backend.
+ */
+function listAppend(mixed $xs, mixed $ys): mixed
+{
+    $heads = [];
+    while (! listIsNil($xs)) {
+        if ($xs instanceof ListCell) {
+            $heads[] = $xs->head;
+            $xs = $xs->tail;
+        } else {
+            foreach ($xs as $item) {
+                $heads[] = $item;
+            }
+            $xs = null;
+        }
+    }
+
+    $result = $ys;
+    for ($i = \count($heads) - 1; $i >= 0; --$i) {
+        $result = new ListCell($heads[$i], $result);
+    }
+
+    return $result;
+}
+
+/** Element equality, using the same `===` the array encoding compared with. */
+function listEquals(mixed $left, mixed $right): bool
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        if (listHead($left) !== listHead($right)) {
+            return false;
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+
+    return listIsNil($left) && listIsNil($right);
+}
+
+/** Lexicographic comparison, answering the `Ordering` tag. */
+function listCompare(mixed $left, mixed $right): array
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        $ordering = listHead($left) <=> listHead($right);
+        if ($ordering < 0) {
+            return ['LT'];
+        }
+        if ($ordering > 0) {
+            return ['GT'];
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+    if (listIsNil($left)) {
+        return listIsNil($right) ? ['EQ'] : ['LT'];
+    }
+
+    return ['GT'];
+}
+
+/** A Moggi list (cells or a host array) as a host array, for `foreign php`. */
+function listToArray(mixed $list): array
+{
+    $out = [];
+    while (! listIsNil($list)) {
+        if ($list instanceof ListCell) {
+            $out[] = $list->head;
+            $list = $list->tail;
+        } else {
+            foreach ($list as $item) {
+                $out[] = $item;
+            }
+            $list = null;
+        }
+    }
+
+    return $out;
+}
+
+/** Turn a host array into a list, in order; the reverse of {@see listToArray()}. */
+function listFromArray(array $items): mixed
+{
+    $result = null;
+    for ($i = \count($items) - 1; $i >= 0; --$i) {
+        $result = new ListCell($items[$i], $result);
+    }
+
+    return $result;
+}
+
 /** The id of the current Moggi thread; forked threads carry the id they were given. */
 function concurrentMyThreadId(): int
 {
@@ -301,7 +434,8 @@ const CONCURRENT_MVAR_SERIALIZED = "\0moggi:mvar\0";
  * other algebraic value working across PHP threads without pushing the
  * restriction onto every user of `MVar`.
  */
-function concurrentMVarEncode(mixed $value): mixed{
+function concurrentMVarEncode(mixed $value): mixed
+{
     if (\is_object($value) && \str_starts_with($value::class, 'parallel\\')) {
         return $value;
     }
@@ -351,6 +485,13 @@ function concurrentMVarTransferable(mixed $value): mixed
         return concurrentMVarTransferable(['__mweak', $value->pair, $value->strongKey, $value->value]);
     }
 
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarTransferable($value->head),
+            concurrentMVarTransferable($value->tail),
+        );
+    }
+
     if (! \is_array($value)) {
         return $value;
     }
@@ -397,6 +538,12 @@ function concurrentMVarRestore(mixed $value): mixed
 
         return platformMkWeak($key, $stored, null, $pair);
     }
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarRestore($value->head),
+            concurrentMVarRestore($value->tail),
+        );
+    }
     if (\is_array($value)) {
         foreach ($value as $key => $item) {
             $value[$key] = concurrentMVarRestore($item);
@@ -413,7 +560,36 @@ function concurrentMVarDecode(mixed $value): mixed
     }
 
     return concurrentMVarRestore(
-        \unserialize(\substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED))),
+        \unserialize(
+            \substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED)),
+            // A list is one cell per element, so a long list nests deeply.
+            ['max_depth' => 1_000_000],
+        ),
+    );
+}
+
+/**
+ * Refuse to run the thread runtime on a PHP that cannot host it.
+ *
+ * `MVar`, `forkIO` and `STM` are built on `parallel\Sync`, `parallel\Channel`
+ * and `parallel\Runtime`, which exist only in a ZTS PHP build with
+ * ext-parallel loaded. Without the extension the first `new \parallel\Sync`
+ * raises a bare "Class not found" fatal that names neither the extension nor
+ * the build it needs; this guard turns that into one actionable error.
+ */
+function concurrentRequireParallel(): void
+{
+    if (\extension_loaded('parallel') && \class_exists(\parallel\Sync::class)) {
+        return;
+    }
+
+    throw new \RuntimeException(
+        'the PHP backend needs a ZTS PHP build with ext-parallel for MVar, forkIO and STM; '
+        . 'this runtime is ' . (\PHP_ZTS ? 'ZTS' : 'NTS')
+        . ' and has ' . (\extension_loaded('parallel')
+            ? 'ext-parallel without parallel\\Sync'
+            : 'no ext-parallel')
+        . ' (the project dev shell provides PHP 8.6 ZTS with parallel 1.2.16)',
     );
 }
 
@@ -423,13 +599,14 @@ function concurrentMVarDecode(mixed $value): mixed
  * The value lives in a one-slot {@see \parallel\Channel} and the full/empty
  * flag in a {@see \parallel\Sync}; the flag is the lock, and `wait()` releases it
  * while a thread sleeps, so a blocked writer never keeps a reader out. There is
- * no single-threaded fallback: if ext-parallel is absent, constructing these
- * host objects fails.
+ * no single-threaded fallback: if ext-parallel is absent,
+ * {@see concurrentRequireParallel()} raises an actionable error.
  *
  * @return array{string, mixed, mixed, string}
  */
 function concurrentMakeMVar(mixed $value, bool $full): array
 {
+    concurrentRequireParallel();
     $id = 'mvar:' . \getmypid() . ':' . \bin2hex(\random_bytes(16));
     $state = new \parallel\Sync($full);
     $cell = new \parallel\Channel(1);
@@ -572,11 +749,37 @@ function concurrentIsEmptyMVar(array $mvar): bool
 }
 
 /**
+ * The runtime file of the program that is running, for a forked child's bootstrap.
+ *
+ * A forked thread receives the parent's closure through `parallel\Runtime::run`,
+ * and ext-parallel transfers that argument before any of this program's code
+ * runs in the child. A value of a class the child has not declared yet arrives
+ * as `parallel\Runtime\Type\Unavailable`, and a list is a `ListCell` now, so a
+ * captured list would reach the child as a placeholder. Declaring the runtime as
+ * the child's bootstrap puts its classes there first; the child's own
+ * `require` of the entry then finds the runtime already loaded.
+ *
+ * A phar or a native build answers the path inside the archive, which is not a
+ * file the host can bootstrap; those fall back to a plain runtime.
+ */
+function concurrentRuntimeBootstrapFile(): ?string
+{
+    foreach (\get_included_files() as $file) {
+        if (\basename($file) === '_runtime.php' && \is_file($file)) {
+            return $file;
+        }
+    }
+
+    return null;
+}
+
+/**
  * Start a host thread running the given IO action.
  *
  * The action value is a compiled `['__io', closure]`. ext-parallel copies a
- * closure into the new thread by value, and the child `require`s the entry file
- * first, so the functions and classes the closure calls exist there. The guard
+ * closure into the new thread by value. The child loads the runtime as its
+ * bootstrap and then `require`s the entry file, so the functions and classes the
+ * closure calls, and the classes of whatever it captured, exist there. The guard
  * is a thread-local global, set before the include: `putenv` is process-wide and
  * would make the parent skip its own `main`.
  *
@@ -588,6 +791,7 @@ function concurrentIsEmptyMVar(array $mvar): bool
  */
 function concurrentFork(array $action): int
 {
+    concurrentRequireParallel();
     $entry = $GLOBALS['__moggiEntryFile'] ?? null;
     if (! \is_string($entry) || ! \is_file($entry)) {
         throw new \RuntimeException('forkIO cannot locate the compiled entry file to load in the child thread');
@@ -614,7 +818,8 @@ function concurrentFork(array $action): int
 
     concurrentReapForks();
 
-    $runtime = new \parallel\Runtime();
+    $bootstrap = concurrentRuntimeBootstrapFile();
+    $runtime = $bootstrap === null ? new \parallel\Runtime() : new \parallel\Runtime($bootstrap);
     $GLOBALS['__moggiForkRuntimes'][$id] = $runtime;
     $runtime->run(static function (array $action, string $entry, int $id): void {
         $GLOBALS['__moggiForkChild'] = true;
@@ -806,6 +1011,7 @@ function stmUnlock(): void
 /** The process-wide STM commit mutex: a named channel holding one permit. */
 function stmChannel(): \parallel\Channel
 {
+    concurrentRequireParallel();
     static $channel = null;
     if ($channel !== null) {
         return $channel;
@@ -1065,6 +1271,15 @@ function stThawArray(ArrArray $a, bool $copy): array
     }];
 }
 
+/** The program's arguments after its name, as a list. */
+function platformArgv(): mixed
+{
+    global $argv;
+    $values = $argv ?? $GLOBALS['argv'] ?? [];
+
+    return listFromArray(\array_values(\array_slice($values, 1)));
+}
+
 /**
  * The program's argv with the program name first.
  *
@@ -1073,11 +1288,10 @@ function stThawArray(ArrArray $a, bool $copy): array
  * called; a value this program installed with `platformSetProgArgv()` is
  * answered exactly as given, so `withProgName` can choose a name of its own.
  */
-function platformProgArgv(): array
+function platformProgArgv(): mixed
 {
-    $saved = $GLOBALS['__moggiProgArgv'] ?? null;
-    if (\is_array($saved)) {
-        return $saved;
+    if (\array_key_exists('__moggiProgArgv', $GLOBALS)) {
+        return $GLOBALS['__moggiProgArgv'];
     }
 
     global $argv;
@@ -1086,11 +1300,11 @@ function platformProgArgv(): array
         $values[0] = \basename($values[0]);
     }
 
-    return $values;
+    return listFromArray($values);
 }
 
 /** Replace argv; the action answers Unit. */
-function platformSetProgArgv(array $argv): mixed
+function platformSetProgArgv(mixed $argv): mixed
 {
     $GLOBALS['__moggiProgArgv'] = $argv;
 
@@ -1098,11 +1312,11 @@ function platformSetProgArgv(array $argv): mixed
 }
 
 /** The host environment as `NAME=value` entries, one string per variable. */
-function platformEnvEntries(): array
+function platformEnvEntries(): mixed
 {
     $entries = \getenv();
     if (! \is_array($entries)) {
-        return [];
+        return null;
     }
 
     $out = [];
@@ -1110,7 +1324,7 @@ function platformEnvEntries(): array
         $out[] = $name . '=' . $value;
     }
 
-    return $out;
+    return listFromArray($out);
 }
 
 /**
@@ -1119,11 +1333,11 @@ function platformEnvEntries(): array
  * An entry is `NAME=value` for a set variable, and a bare `NAME` for one that
  * was unset, so a set-to-empty is told apart from an absence.
  *
- * @return list<string>
+ * @return mixed the entries as a list, or nil when there are none
  */
-function platformEnvOverrides(): array
+function platformEnvOverrides(): mixed
 {
-    return $GLOBALS['__moggiEnvOverrides'] ?? [];
+    return $GLOBALS['__moggiEnvOverrides'] ?? null;
 }
 
 /** Set a variable, the empty value included; the action answers Unit. */
@@ -1144,9 +1358,7 @@ function platformUnsetenv(string $name): mixed
 
 function platformPushEnvOverride(string $entry): void
 {
-    $list = $GLOBALS['__moggiEnvOverrides'] ?? [];
-    \array_unshift($list, $entry);
-    $GLOBALS['__moggiEnvOverrides'] = $list;
+    $GLOBALS['__moggiEnvOverrides'] = new ListCell($entry, $GLOBALS['__moggiEnvOverrides'] ?? null);
 }
 
 /** The path of the script the host started, resolved against the working directory. */

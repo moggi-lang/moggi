@@ -376,6 +376,7 @@ function foreignCallOperand(CheckedForeignCall $term, array $args): ForeignCall
         handleUnboxArgs: $term->handleUnboxArgs,
         nativeSig: $term->nativeSig,
         packTrailingArg: $term->packTrailingArg,
+        packListArgs: $term->packListArgs,
     );
 }
 

@@ -94,17 +94,19 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op, array $argExprs): ?s
         'natSing#' => $argExprs[0],
         'symbolSing#' => $argExprs[0],
         'charSing#' => $argExprs[0],
-        'listCons#' => '[' . $argExprs[0] . ', ...' . $argExprs[1] . ']',
-        'listHead#' => $argExprs[0] . '[0]',
-        'listTail#' => '\array_slice(' . $argExprs[0] . ', 1)',
-        'listAppend#' => '\array_merge(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
-        'listEq#' => '(' . $argExprs[0] . ' === ' . $argExprs[1] . ')',
-        'listNe#' => '(' . $argExprs[0] . ' !== ' . $argExprs[1] . ')',
+        // A list is a chain of ListCell objects ending in `null`, so consing and
+        // taking the tail are O(1). See the class's comment in runtime.php.
+        'listCons#' => '\\Moggi\\listCons(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
+        'listHead#' => '\\Moggi\\listHead(' . $argExprs[0] . ')',
+        'listTail#' => '\\Moggi\\listTail(' . $argExprs[0] . ')',
+        'listAppend#' => '\\Moggi\\listAppend(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
+        'listEq#' => '\\Moggi\\listEquals(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
+        'listNe#' => '(!\\Moggi\\listEquals(' . $argExprs[0] . ', ' . $argExprs[1] . '))',
         'listCompare#' => listCompareExpr($argExprs[0], $argExprs[1]),
         'maybeEq#' => '(' . $argExprs[0] . ' === ' . $argExprs[1] . ')',
         'maybeNe#' => '(' . $argExprs[0] . ' !== ' . $argExprs[1] . ')',
         'maybeCompare#' => maybeCompareExpr($argExprs[0], $argExprs[1]),
-        'platformArgv#' => '(function () { global $argv; $a = $argv ?? $GLOBALS[\'argv\'] ?? []; return \\array_values(\\array_slice($a, 1)); })()',
+        'platformArgv#' => '\\Moggi\\platformArgv()',
         default => null,
     };
 }
