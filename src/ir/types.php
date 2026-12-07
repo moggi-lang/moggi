@@ -74,7 +74,7 @@ enum IoWrap: string
 {
     case None = 'none';
     case Either = 'either';
-    case MaybeString = 'maybe_string';
+    case Maybe = 'maybe';
 }
 
 /**

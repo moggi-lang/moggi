@@ -92,9 +92,9 @@ function emitForeignIoWrap(string $call, ?string $destVar, string $pad, IR\IoWra
         return $pad . $assignPrefix . emitForeignValueBox($call, $foreign) . ";\n";
     }
 
-    if ($wrap === IR\IoWrap::MaybeString) {
+    if ($wrap === IR\IoWrap::Maybe) {
         if ($destVar === null) {
-            throw new \RuntimeException('foreign IO Maybe String call requires destination temp');
+            throw new \RuntimeException('foreign IO Maybe call requires destination temp');
         }
 
         $out = $pad . '$__moggiLine = ' . $call . ";\n";

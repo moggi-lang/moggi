@@ -458,23 +458,25 @@ function foreignIoWrap(Ast\TypeNode $type): IoWrap
         return IoWrap::Either;
     }
 
-    if (foreignReturnsMaybeString($type)) {
-        return IoWrap::MaybeString;
+    if (foreignReturnsMaybe($type)) {
+        return IoWrap::Maybe;
     }
 
     return IoWrap::None;
 }
 
-function foreignReturnsMaybeString(Ast\TypeNode $type): bool
+/**
+ * Whether the declaration says its host result becomes `Nothing` on `false`/`null`.
+ *
+ * The payload is any type: the conversion wraps whatever the host returned in `Just`, and nothing
+ * about the host's answer depends on what the payload is called. A host union — `string|false`,
+ * or a handle-or-`false` — is exactly what this is for.
+ */
+function foreignReturnsMaybe(Ast\TypeNode $type): bool
 {
     $inner = foreignIoInnerType($type);
-    if (foreignTypeConName($inner) !== boundaryMaybeTypeName()) {
-        return false;
-    }
 
-    $arg = $inner instanceof Ast\TypeApp ? ($inner->args[0] ?? null) : null;
-
-    return $arg instanceof Ast\AstNode && foreignTypeConName($arg) === boundaryStringTypeName();
+    return foreignTypeConName($inner) === boundaryMaybeTypeName();
 }
 
 function foreignPhpValueBox(Ast\TypeNode $type): bool
