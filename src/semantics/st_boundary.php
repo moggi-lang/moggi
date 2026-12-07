@@ -157,7 +157,9 @@ function isTransparentPrimopWrapper(Ast\DataDecl $item): bool
  * `Data.Array.Byte` names the machine's mutable array of bytes
  * `MutableByteArray`: a byte array *is* a mutable array seen through the index
  * type `Int` and the element type `Word8`, so the wrapper is over `STArray# s
- * Int Word8` and not over an id of its own. Registering the name here is what
+ * Int Word8` and not over an id of its own. `System.Random.Array` names the
+ * same machine array `MutableArray`, which is `random`'s name for it, so the
+ * wrapper is over a bare `STArray#` there. Registering a name here is what
  * makes the wrapper transparent, and {@see typeMentionsSt} confines it exactly
  * like the id it wraps.
  *
@@ -169,6 +171,7 @@ function transparentPrimopAliases(): array
 
     return $table ??= [
         'MutableByteArray' => canonicalTypeConName('STArray#'),
+        'MutableArray' => canonicalTypeConName('STArray#'),
     ];
 }
 
