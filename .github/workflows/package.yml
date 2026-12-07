@@ -376,7 +376,6 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
-        with:
           repository: ${{ vars.WEBSITE_REPOSITORY }}
           token: ${{ secrets.WEBSITE_TOKEN }}
           path: website
