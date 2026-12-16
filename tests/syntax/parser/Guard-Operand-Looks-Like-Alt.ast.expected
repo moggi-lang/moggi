@@ -1,0 +1,38 @@
+program
+  function frameAt :: Maybe Int -> Int -> Int
+    pat_var due
+    pat_var now
+    case
+      variable due
+      alt
+        pat_con Just
+          pat_var d
+        guards
+          guarded
+            guard
+              infix >
+                infix +
+                  variable d
+                  integer 1
+                variable now
+            variable d
+          guarded
+            guard
+              variable otherwise
+            variable now
+      alt
+        pat_con Nothing
+        variable now
+  function pick :: Int -> String
+    pat_var n
+    guards
+      guarded
+        guard
+          infix >
+            variable n
+            integer 0
+        string "positive"
+      guarded
+        guard
+          variable otherwise
+        string "rest"

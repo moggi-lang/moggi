@@ -1,0 +1,17 @@
+module Main where
+
+-- One signature may name several functions: every name gets the same type.
+greet, shout :: String -> String
+greet name = "hello " <> name
+shout name = "HELLO " <> name
+
+pair, twice :: Int -> Int
+pair x = x + 1
+twice x = x * 2
+
+main :: IO ()
+main = do
+  putStrLn (greet "moggi")
+  putStrLn (shout "moggi")
+  print (pair 1)
+  print (twice 3)

@@ -2,11 +2,10 @@
 
 namespace Tc\Stdlib;
 
-const __MOGGI_MAP = [[26 => 0, 27 => 0, 31 => 1, 35 => 2, 36 => 2, 37 => 2, 38 => 2, 43 => 3, 44 => 3, 49 => 4, 50 => 4], ['Tc\\Stdlib\\clampDemo' => 0, 'Tc\\Stdlib\\charDemo' => 1, 'Tc\\Stdlib\\altMaybeDemo' => 2, 'Tc\\Stdlib\\altListDemo' => 3, 'Tc\\Stdlib\\pairDemo' => 4], [], [], [[0, 0, 11, 13], [1, 0, 14, 12], [2, 0, 17, 16], [3, 0, 20, 15], [4, 0, 23, 12]], ['Tc.Stdlib.clampDemo', 'Tc.Stdlib.charDemo', 'Tc.Stdlib.altMaybeDemo', 'Tc.Stdlib.altListDemo', 'Tc.Stdlib.pairDemo'], ['tests/backend/codegen/Tc-Stdlib.mog']];
+const __MOGGI_MAP = [[25 => 0, 26 => 0, 30 => 1, 34 => 2, 35 => 2, 36 => 2, 37 => 2, 42 => 3, 43 => 3, 48 => 4, 49 => 4], ['Tc\\Stdlib\\clampDemo' => 0, 'Tc\\Stdlib\\charDemo' => 1, 'Tc\\Stdlib\\altMaybeDemo' => 2, 'Tc\\Stdlib\\altListDemo' => 3, 'Tc\\Stdlib\\pairDemo' => 4], [], [], [[0, 0, 11, 13], [1, 0, 14, 12], [2, 0, 17, 16], [3, 0, 20, 15], [4, 0, 23, 12]], ['Tc.Stdlib.clampDemo', 'Tc.Stdlib.charDemo', 'Tc.Stdlib.altMaybeDemo', 'Tc.Stdlib.altListDemo', 'Tc.Stdlib.pairDemo'], ['tests/backend/codegen/Tc-Stdlib.mog']];
 
 require_once __DIR__ . '/../../../libraries/base/src/Control/Applicative.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Char.php';
-require_once __DIR__ . '/../../../libraries/base/src/Data/Double.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Eq.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/List.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Maybe.php';
@@ -24,11 +23,11 @@ use function Data\Tuple\fst;
 
 function clampDemo() {
     $__t0 = [0, 10];
-    return clamp(__ev_Eq_Int__m_505d948dec(), __ev_Ord_Int__m_8866f3f964(), $__t0, 99);
+    return \Data\Ord\clamp(__ev_Eq_Int__m_505d948dec(), __ev_Ord_Int__m_8866f3f964(), $__t0, 99);
 }
 
 function charDemo() {
-    return isDigit(55);
+    return \Data\Char\isDigit(55);
 }
 
 function altMaybeDemo() {
@@ -47,5 +46,5 @@ function altListDemo() {
 
 function pairDemo() {
     $__t9 = [41, true];
-    return fst($__t9);
+    return \Data\Tuple\fst($__t9);
 }

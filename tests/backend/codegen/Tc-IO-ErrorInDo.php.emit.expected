@@ -19,7 +19,7 @@ function abort() {
 
 function __w_abort() {
     $__t0 = \System\IO\__w_putStrLn("before");
-    $__t1 = error("boom");
+    $__t1 = \Moggi\Err\error("boom");
     \Moggi\ioRun($__t1);
     return null;
 }

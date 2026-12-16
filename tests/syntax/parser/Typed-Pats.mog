@@ -1,0 +1,5 @@
+f (x :: Int) = x
+g = case y of
+  (0 :: Int) -> 1
+  Just (z :: Int) -> z
+h = \(n :: Int) -> n

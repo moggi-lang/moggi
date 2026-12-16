@@ -1,0 +1,10 @@
+-- The thread is bound inside the argument's `forall`, not supplied by the
+-- caller. `steal` is not a record selector, so it may not publish a cell at
+-- all, whatever the shape of its argument.
+module Bad.ST.ForallArg
+
+import Control.Monad.ST
+import Data.STRef
+
+steal :: (forall s. ST s (STRef s Int)) -> STRef s Int
+steal m = runST m

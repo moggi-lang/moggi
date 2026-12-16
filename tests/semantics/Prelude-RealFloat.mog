@@ -1,0 +1,7 @@
+module Main
+
+-- 'atan2' comes from 'RealFloat', which the Prelude exports, as @base@ does.
+main :: IO ()
+main = do
+  putStrLn (show (atan2 1.0 0.0 :: Double))
+  putStrLn (show (atan2 0.0 1.0 :: Double))

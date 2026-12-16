@@ -1,0 +1,16 @@
+program
+  function from
+    apply
+      variable enumFrom
+      integer 1
+  function fromThen
+    apply
+      apply
+        variable enumFromThen
+        integer 2
+      integer 4
+  function plain
+    list
+      integer 1
+      integer 2
+      integer 3

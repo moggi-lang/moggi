@@ -146,6 +146,18 @@ function dceStmt(IR\Stmt $stmt, Model $effects): IR\Stmt
             ),
             $stmt->exhaustive,
         ),
+        IR\IoAssignAction::class => (static function () use ($stmt, $effects): IR\IoAssignAction {
+            // The box's result operand is lowered inside the same block, so
+            // its locals and captured lambdas are live there too. DCE must
+            // see it or it drops the `let` that feeds a capture.
+            $items = dceItems([...$stmt->body->items, new IR\Ret($stmt->result)], $effects);
+            $tail = \array_pop($items);
+            if (! $tail instanceof IR\Ret) {
+                throw new \RuntimeException('global dce: io_assign_action lost result tail');
+            }
+
+            return new IR\IoAssignAction($stmt->dest, new IR\Block($items), $tail->value, $stmt->srcLoc);
+        })(),
         default => mapStmtNestedBlocks($stmt, static fn (IR\Block $block): IR\Block => dceBlock($block, $effects)),
     };
 }
@@ -527,16 +539,22 @@ function isFieldExtractCall(IR\Call $call, IR\Operand $scrutinee): bool
  */
 function propagateCopiesBlock(IR\Block $block, Facts $facts, array $temps = [], array $locals = [], ?int $matchDest = null): IR\Block
 {
-    $items = [];
+    return new IR\Block(propagateCopiesItems($block->items, $facts, $temps, $locals, $matchDest));
+}
+
+/** @param list<IR\Stmt> $items */
+function propagateCopiesItems(array $items, Facts $facts, array $temps = [], array $locals = [], ?int $matchDest = null): array
+{
+    $out = [];
     $useCounts = null;
     $captureIndex = null;
 
-    foreach ($block->items as $itemIndex => $item) {
+    foreach ($items as $itemIndex => $item) {
         $item = mapCopyStmt($item, $facts, $temps, $locals);
 
         if ($item instanceof IR\Assign && isPropagatableExpr($item->value)) {
             if ($matchDest !== null && $item->dest === $matchDest) {
-                $items[] = $item;
+                $out[] = $item;
                 if (isSimpleOperand($item->value)
                     && ! operandIsNonDuplicable($item->value, $facts)
                 ) {
@@ -547,9 +565,9 @@ function propagateCopiesBlock(IR\Block $block, Facts $facts, array $temps = [], 
             }
 
             if (operandIsNonDuplicable($item->value, $facts)) {
-                $useCounts ??= tempUseCountsInItems($block->items);
+                $useCounts ??= tempUseCountsInItems($items);
                 if (($useCounts[$item->dest] ?? 0) > 1) {
-                    $items[] = $item;
+                    $out[] = $item;
 
                     continue;
                 }
@@ -558,39 +576,39 @@ function propagateCopiesBlock(IR\Block $block, Facts $facts, array $temps = [], 
             if (isSimpleOperand($item->value)) {
                 $temps[$item->dest] = $item->value;
                 if ($item->value instanceof IR\Temp) {
-                    $items[] = $item;
+                    $out[] = $item;
                 }
 
                 continue;
             }
 
-            $useCounts ??= tempUseCountsInItems($block->items);
+            $useCounts ??= tempUseCountsInItems($items);
             if (($useCounts[$item->dest] ?? 0) <= 1) {
                 $temps[$item->dest] = $item->value;
                 if ($item->value instanceof IR\Temp) {
-                    $items[] = $item;
+                    $out[] = $item;
                 }
 
                 continue;
             }
 
-            $items[] = $item;
+            $out[] = $item;
 
             continue;
         }
 
         if ($item instanceof IR\LetStmt && isPropagatableExpr($item->value)) {
-            $captureIndex ??= lambdaCaptureIndex($block->items, $facts);
+            $captureIndex ??= lambdaCaptureIndex($items, $facts);
             if (($captureIndex[$item->name] ?? -1) > $itemIndex) {
-                $items[] = $item;
+                $out[] = $item;
 
                 continue;
             }
 
             if (operandIsNonDuplicable($item->value, $facts)) {
-                $localUses = countLocalUsesInItems($block->items, $item->name);
+                $localUses = countLocalUsesInItems($items, $item->name);
                 if ($localUses > 1) {
-                    $items[] = $item;
+                    $out[] = $item;
 
                     continue;
                 }
@@ -608,10 +626,10 @@ function propagateCopiesBlock(IR\Block $block, Facts $facts, array $temps = [], 
             unset($temps[$item->dest]);
         }
 
-        $items[] = $item;
+        $out[] = $item;
     }
 
-    return new IR\Block($items);
+    return $out;
 }
 
 /** @param array<int, IR\Operand> $temps @param array<string, IR\Operand> $locals */
@@ -679,12 +697,17 @@ function mapCopyStmt(IR\Stmt $stmt, Facts $facts, array &$temps, array &$locals)
             $stmt->exhaustive,
         ),
         IR\Loop::class => new IR\Loop(propagateCopiesBlock($stmt->body, $facts, $temps, $locals)),
-        IR\IoAssignAction::class => new IR\IoAssignAction(
-            $stmt->dest,
-            propagateCopiesBlock($stmt->body, $facts, $temps, $locals),
-            mapCopyOperand($stmt->result, $temps, $locals),
-            $stmt->srcLoc,
-        ),
+        IR\IoAssignAction::class => (static function () use ($stmt, $facts, $temps, $locals): IR\IoAssignAction {
+            // The result operand is read inside the same block, so body lets
+            // it uses (including through a lambda capture) must stay live.
+            $items = propagateCopiesItems([...$stmt->body->items, new IR\Ret($stmt->result)], $facts, $temps, $locals);
+            $tail = \array_pop($items);
+            if (! $tail instanceof IR\Ret) {
+                throw new \RuntimeException('copy propagation: io_assign_action lost result tail');
+            }
+
+            return new IR\IoAssignAction($stmt->dest, new IR\Block($items), $tail->value, $stmt->srcLoc);
+        })(),
         default => $stmt,
     };
 }

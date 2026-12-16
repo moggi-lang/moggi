@@ -49,6 +49,8 @@ function updateProjectClassesForModule(
             throw new Types\TypeError("unknown module `{$targetName}`");
         }
 
+        mergeQualifiedTypes($state, $units[$targetName], $units, $import, $targetName);
+
         if ($import->qualifiedOnly) {
             continue;
         }
@@ -61,6 +63,8 @@ function updateProjectClassesForModule(
             $state->declaredTypeNames[$item->name] = true;
         }
     }
+
+    \Moggi\Semantics\Registry\registerLocalTypeArities($state, $unit['program']);
 
     foreach ($unit['program']->items as $item) {
         if ($item instanceof Ast\DataDecl) {
@@ -112,12 +116,74 @@ function applyDeclaredRoles(Types\TypeCheckState $state, array $unit): void
     }
 }
 
+/**
+ * The prefix table an import declares, and the types that prefix names.
+ *
+ * A record field may write a type through its import prefix (`cAge :: Mb.Maybe
+ * Int`), because the declaration is checked where the prefix is in scope. This
+ * pass registers the data declarations before the module's own check runs, so
+ * it has to carry the same table: without it the field type resolves before any
+ * prefix exists and the declaration is refused as an unknown module.
+ */
+function mergeQualifiedTypes(
+    Types\TypeCheckState $state,
+    array $unit,
+    array $units,
+    Ast\ImportDecl $import,
+    string $targetName,
+): void {
+    $prefix = $import->asName ?? $targetName;
+    $state->qualifiedModules[$prefix] = $targetName;
+
+    if (! isset($unit['localTypes'])) {
+        return;
+    }
+
+    $exports = $unit['exports'] ?? collectExports(
+        $unit['program'],
+        $unit['localTypes'],
+        $units,
+        $unit['program']->module,
+    );
+
+    $visible = null;
+    if ($import->kind === 'named') {
+        $visible = [];
+        foreach ($import->items as $item) {
+            $visible[$item->asName ?? $item->name] = true;
+        }
+    }
+    $hiding = \array_fill_keys($import->hiding, true);
+
+    $selects = static fn (string $name): bool => ! isset($hiding[$name])
+        && ($visible === null || isset($visible[$name]));
+
+    foreach ($exports['data'] ?? [] as $name => $info) {
+        if (! $selects($name)) {
+            continue;
+        }
+
+        $state->qualifiedData[$prefix][$name] = $info;
+        if (! isset($state->kindEnv[Kinds\canonicalTypeConName($name)])) {
+            Kinds\registerTypeKind($state, $name, Kinds\kindFromDataInfo($info));
+            Kinds\installPromotedFromDataInfo($state, $name, $info);
+        }
+    }
+
+    foreach ($exports['typeSynonyms'] ?? [] as $name => $type) {
+        if ($selects($name)) {
+            $state->qualifiedTypeSynonyms[$prefix][$name] = $type;
+        }
+    }
+}
+
 function mergeExportedTypes(
     Types\TypeCheckState $state,
     array $unit,
     array $units = [],
     ?Ast\ImportDecl $import = null,
-): void {
+): void
+{
     $selectedData = null;
     $selectedSynonyms = null;
     if (isset($unit['localTypes'])) {

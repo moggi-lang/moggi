@@ -1,0 +1,4 @@
+tests/semantics/Bad-ST-RealWorld-Field.mog:8:23: type error: ST values are forbidden outside an ST-returning function
+
+  8 | data Shared = Shared (STRef RealWorld Int)
+    |                       ^^^^^

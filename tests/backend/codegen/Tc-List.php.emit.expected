@@ -62,7 +62,7 @@ function total() {
 }
 
 function doubled() {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), joined());
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), joined());
 }
 
 function leftFold() {
@@ -74,7 +74,7 @@ function built() {
 }
 
 function fromCons() {
-    $__t7 = tail(built());
+    $__t7 = \Data\List\tail(built());
     return \Moggi\listCons(1, $__t7);
 }
 
@@ -141,23 +141,23 @@ function xs() {
 }
 
 function taken() {
-    return take(3, xs());
+    return \Data\List\take(3, xs());
 }
 
 function dropped() {
-    return drop(2, xs());
+    return \Data\List\drop(2, xs());
 }
 
 function evens() {
-    return filter(fn($x) => __lambda_2($x), xs());
+    return \Data\List\filter(fn($x) => __lambda_2($x), xs());
 }
 
 function triples() {
-    return replicate(3, 7);
+    return \Data\List\replicate(3, 7);
 }
 
 function zipped() {
-    return zip(taken(), dropped());
+    return \Data\List\zip(taken(), dropped());
 }
 
 function found() {
@@ -167,27 +167,27 @@ function found() {
 }
 
 function whileTaken() {
-    return takeWhile(fn($x) => __lambda_3($x), xs());
+    return \Data\List\takeWhile(fn($x) => __lambda_3($x), xs());
 }
 
 function whileDropped() {
-    return dropWhile(fn($x) => __lambda_4($x), xs());
+    return \Data\List\dropWhile(fn($x) => __lambda_4($x), xs());
 }
 
 function compDoubled() {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, null)))));
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, null)))));
 }
 
 function compEvens() {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_6($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_6($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function pairs() {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_7($x), \Moggi\listCons(1, \Moggi\listCons(2, null)));
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_7($x), \Moggi\listCons(1, \Moggi\listCons(2, null)));
 }
 
 function emptyGuard() {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => null, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => null, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
 }
 
 function format($__ev_Show, $xs) {
@@ -249,7 +249,7 @@ function __lambda_8($x, $y) {
 }
 
 function __lambda_7($x) {
-    return concatMap(__ev_Foldable_List__m_99c1b9391b(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], \Moggi\listCons(10, \Moggi\listCons(20, null)));
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], \Moggi\listCons(10, \Moggi\listCons(20, null)));
 }
 
 function __lambda_9($x) {

@@ -926,6 +926,10 @@ function collectPatternLeaves(IR\Pattern $pattern, CtorTree|IR\Operand $value, a
         return true;
     }
 
+    if ($pattern instanceof IR\PatAs) {
+        return collectPatternLeaves($pattern->pattern, $value, $leaves);
+    }
+
     if ($pattern instanceof IR\PatLit) {
         if ($value instanceof IR\ConstInt && \is_int($pattern->value)) {
             return $value->value === $pattern->value;
@@ -1020,6 +1024,10 @@ function matchPattern(
         $bindings[$pattern->name] = $value;
 
         return true;
+    }
+
+    if ($pattern instanceof IR\PatAs) {
+        return matchPattern($pattern->pattern, $value, $bindings, $decisive);
     }
 
     if ($pattern instanceof IR\PatLit) {

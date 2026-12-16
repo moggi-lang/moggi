@@ -1,0 +1,28 @@
+-- An ST value may sit in a data field when the declaration binds its thread.
+-- The field carries `s`, and the selectors take a value that already carries
+-- it, so no thread escapes: `runST` still owns the only way to make one.
+module Main
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box
+  { bCell :: STRef s Int
+  , bTag  :: Int
+  }
+
+newBox :: Int -> ST s (Box s)
+newBox n = do
+  cell <- newSTRef n
+  pure (Box cell 7)
+
+readTag :: Box s -> Int
+readTag b = bTag b
+
+bump :: Box s -> ST s Int
+bump b = do
+  modifySTRef (bCell b) (+ 1)
+  readSTRef (bCell b)
+
+main :: IO ()
+main = print (runST (newBox 41 >>= bump))

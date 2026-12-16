@@ -1,0 +1,36 @@
+-- `Maybe (STRef s Int)`: the thread is still the data declaration's own, so
+-- the field is allowed, and the cell can only be read inside that thread.
+-- `Wrap s` passes the same thread through a second data type: its selector
+-- answers a `Box s`, and the cell is still read inside the thread.
+module Main
+
+import Control.Monad.ST
+import Data.STRef
+
+type Cell s = STRef s Int
+
+data Box s = Box { bCell :: Maybe (Cell s) }
+
+data Wrap s = Wrap { wBox :: Box s }
+
+newBox :: Int -> ST s (Box s)
+newBox n = do
+  cell <- newSTRef n
+  pure (Box (Just cell))
+
+readIt :: Box s -> ST s (Maybe Int)
+readIt b = case bCell b of
+  Nothing -> pure Nothing
+  Just cell -> do
+    v <- readSTRef cell
+    pure (Just v)
+
+peek :: Wrap s -> ST s (Maybe Int)
+peek w = readIt (wBox w)
+
+main :: IO ()
+main = do
+  print (runST (newBox 41 >>= readIt))
+  print (runST (do
+    b <- newBox 42
+    peek (Wrap b)))

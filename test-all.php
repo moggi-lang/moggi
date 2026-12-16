@@ -26,7 +26,7 @@
  *  10. case-insensitive its `Suite` test-suite in
  *                 `libraries/case-insensitive/tests`
  *  11. http-types its `Suite` test-suite in `libraries/http-types/tests`
- *  12. stm        its `Suite` test-suite in `libraries/stm/tests`
+ *  12. stm        its `Suite` test-suite in `libraries/stm/tests` (skipped when the package is absent)
  *
  * Anything besides `--backend` is forwarded to the two `test.php` stages as
  * is (`--jobs`, `--stop-on-failure`, selectors, …); the json stage only takes
@@ -333,18 +333,23 @@ foreach ($backends as $backend) {
     }
 }
 
-// Stage 12: the stm package's Suite, once per backend.
-foreach ($backends as $backend) {
-    $stm = [$php, MOGGI_PROJECT_ROOT . '/moggi.php', 'run',
-        'libraries/stm/tests/Suite.mog',
-        '--lib', 'libraries/stm/src',
-        '--lib', 'libraries/stm/tests',
-        '--lib', 'libraries/array/src',
-        '--backend',
-        $backend];
-    if (runStage("stm ({$backend})", $stm) !== 0) {
-        $failed[] = "stm ({$backend})";
+// Stage 12: the stm package's Suite, once per backend, when the package is checked out.
+$hasStm = \is_file(MOGGI_PROJECT_ROOT . '/libraries/stm/tests/Suite.mog');
+if ($hasStm) {
+    foreach ($backends as $backend) {
+        $stm = [$php, MOGGI_PROJECT_ROOT . '/moggi.php', 'run',
+            'libraries/stm/tests/Suite.mog',
+            '--lib', 'libraries/stm/src',
+            '--lib', 'libraries/stm/tests',
+            '--lib', 'libraries/array/src',
+            '--backend',
+            $backend];
+        if (runStage("stm ({$backend})", $stm) !== 0) {
+            $failed[] = "stm ({$backend})";
+        }
     }
+} else {
+    echo "=== stm: skipped (libraries/stm is not present)\n";
 }
 
 // Stage 13: the transformers package's Suite, once per backend.
@@ -365,5 +370,5 @@ if ($failed !== []) {
     exit(1);
 }
 
-echo "\nALL TESTS: passed (compiler, base, json, containers, time, filepath, bytestring, string, blaze-html, case-insensitive, http-types, stm, transformers on " . \implode(', ', $backends) . ")\n";
+echo "\nALL TESTS: passed (compiler, base, json, containers, time, filepath, bytestring, string, blaze-html, case-insensitive, http-types, " . ($hasStm ? 'stm, ' : '') . "transformers on " . \implode(', ', $backends) . ")\n";
 exit(0);

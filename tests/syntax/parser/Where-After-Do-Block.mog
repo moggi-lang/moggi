@@ -1,0 +1,12 @@
+module Parser.WhereAfterDoBlock where
+
+-- A `where` after a `do` body belongs to the enclosing declaration, not to the
+-- last statement of the block: it wraps the whole `do` expression, so its
+-- bindings are in scope in every statement.
+
+run :: Bool -> IO () -> IO ()
+run flag body = do
+  when flag $ putStrLn "on"
+  body
+  where
+    when b action = if b then action else pure ()

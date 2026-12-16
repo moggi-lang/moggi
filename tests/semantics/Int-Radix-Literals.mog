@@ -1,0 +1,10 @@
+module Main
+
+-- A radix-prefixed literal stands for the same number as its decimal spelling.
+main :: IO ()
+main = do
+  putStrLn (show (0x1F :: Int))       -- 31
+  putStrLn (show (0o17 :: Int))       -- 15
+  putStrLn (show (0b101 :: Int))      -- 5
+  putStrLn (show (0x10FFFF :: Int))   -- 1114111
+  putStrLn (show (0 :: Int))

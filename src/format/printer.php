@@ -1018,6 +1018,9 @@ function binding(string $name, array $params, Ast\AstNode $body, ?string $infix 
     if ($body instanceof Ast\GuardsExpr) {
         return printGuards($head, $body);
     }
+    if ($body->guardSource() !== null) {
+        return printGuards($head, $body->guardSource());
+    }
 
     if ($body instanceof Ast\CaseExpr) {
         return $body->ifParts !== null ? printIfBinding($head, $body) : printCase($head, $body);
@@ -1455,6 +1458,24 @@ function flattenChain(Ast\Infix $chain): array
 }
 
 /** Guards hang under the binding at two columns. */
+function printGuardCondition(Ast\Guarded $clause): string
+{
+    if ($clause->qualifiers === null) {
+        return printExpression($clause->guard);
+    }
+
+    $parts = [];
+    foreach ($clause->qualifiers as $qualifier) {
+        if ($qualifier instanceof Ast\GuardBind) {
+            $parts[] = printPattern($qualifier->pattern) . ' <- ' . printExpression($qualifier->expr);
+        } else {
+            $parts[] = printExpression($qualifier);
+        }
+    }
+
+    return \implode(', ', $parts);
+}
+
 function printGuards(Doc $head, Ast\GuardsExpr $guards): Doc
 {
     $parts = [$head];
@@ -1462,7 +1483,7 @@ function printGuards(Doc $head, Ast\GuardsExpr $guards): Doc
         if (! $clause instanceof Ast\Guarded) {
             throw new FormatError('the printer does not handle ' . \get_class($clause) . ' in a guard block yet');
         }
-        $condition = printExpression($clause->guard);
+        $condition = printGuardCondition($clause);
         if (! containsBlock($clause->body)) {
             $inline = '  | ' . $condition . ' = ' . printExpression($clause->body);
             if (displayWidth($inline) <= WIDTH) {
@@ -1630,6 +1651,35 @@ function caseExpressionDoc(Ast\CaseExpr $case): Doc
         $pattern = printPattern($alt->pattern);
         $trailing = Trivia::takeTrailing($alt->pattern->line);
         $suffix = $trailing === null ? '' : ' ' . $trailing['text'];
+
+        // A guarded alternative: the pattern heads the block and each clause
+        // sits one step in, the way a guarded binding's clauses do.
+        $guards = $alt->body instanceof Ast\GuardsExpr
+            ? $alt->body
+            : $alt->body->guardSource();
+        if ($guards !== null) {
+            $alts[] = Doc::line();
+            $alts[] = Doc::text($pattern . $suffix);
+            foreach ($guards->clauses as $clause) {
+                if (! $clause instanceof Ast\Guarded) {
+                    throw new FormatError('the printer does not handle ' . \get_class($clause) . ' in a guard block yet');
+                }
+                $guard = printGuardCondition($clause);
+                if (! containsBlock($clause->body)) {
+                    $inline = '| ' . $guard . ' -> ' . printExpression($clause->body);
+                    if (displayWidth($inline) + 4 <= WIDTH) {
+                        $alts[] = Doc::nest(2, Doc::concat([Doc::line(), Doc::text($inline)]));
+                        continue;
+                    }
+                }
+                $alts[] = Doc::nest(2, Doc::concat([
+                    Doc::line(),
+                    Doc::text('| ' . $guard . ' ->'),
+                    Doc::nest(2, Doc::concat([Doc::line(), altBodyDoc($clause->body)])),
+                ]));
+            }
+            continue;
+        }
 
         $block = containsBlock($alt->body);
         if (! $block) {
@@ -1938,6 +1988,11 @@ function printData(Ast\DataDecl $data): Doc
             $marker = $index === 0 ? '= ' : '| ';
             if (! \is_string($ctorDoc) || \trim($ctorDoc) === '') {
                 $ctorLines[] = Doc::text($marker . $constructor);
+            } elseif ($ctor->docIsTrailing) {
+                $ctorLines[] = Doc::text($marker . $constructor);
+                foreach (\explode("\n", \trim($ctorDoc)) as $line => $text) {
+                    $ctorLines[] = Doc::text(\rtrim(($line === 0 ? '-- ^ ' : '-- ') . $text));
+                }
             } else {
                 foreach (\explode("\n", \trim($ctorDoc)) as $line => $text) {
                     $ctorLines[] = Doc::text(\rtrim(($line === 0 ? $marker . '-- | ' : '  -- ') . $text));
@@ -2586,6 +2641,13 @@ function printPattern(Ast\AstNode $pattern): string
         $pattern = $pattern->pattern;
     }
 
+    if ($pattern->patternType !== null) {
+        $inner = clone $pattern;
+        $inner->patternType = null;
+
+        return '(' . printPattern($inner) . ' :: ' . printType($pattern->patternType) . ')';
+    }
+
     if ($pattern instanceof Ast\PatVar) {
         return $pattern->name;
     }
@@ -2636,6 +2698,9 @@ function printPattern(Ast\AstNode $pattern): string
 
         return $pattern->name . ' { ' . \implode(', ', $fields) . ' }';
     }
+    if ($pattern instanceof Ast\PatAs) {
+        return $pattern->name . '@' . patternArgument($pattern->pattern);
+    }
     if ($pattern instanceof Ast\PatView) {
         return '(' . printExpression($pattern->expression) . ' -> ' . printPattern($pattern->pattern) . ')';
     }
@@ -2682,6 +2747,10 @@ function patternArgument(Ast\AstNode $pattern): string
 /** Whether a pattern is one atom, so it can stand as an argument unchanged. */
 function isAtomicPattern(Ast\AstNode $pattern): bool
 {
+    if ($pattern->patternType !== null) {
+        return true;
+    }
+
     return $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatWild || $pattern instanceof Ast\PatLit
         || $pattern instanceof Ast\PatChar || $pattern instanceof Ast\PatNil || $pattern instanceof Ast\PatTuple
         || $pattern instanceof Ast\PatRecord || ($pattern instanceof Ast\PatCon && $pattern->args === []);
@@ -3200,12 +3269,15 @@ function inlineDoc(Ast\AstNode $expression, bool $comments = true): Doc
     if ($expression instanceof Ast\Apply && $expression->enumForm !== null) {
         $form = $expression->enumForm;
         $parts = [Doc::text('['), inlineChildDoc($form['from'], $comments)];
-        if ($form['kind'] === 'then-to') {
+        if ($form['kind'] === 'then-to' || $form['kind'] === 'then') {
             $parts[] = Doc::text(', ');
             $parts[] = inlineChildDoc($form['then'], $comments);
         }
-        $parts[] = Doc::text(' .. ');
-        $parts[] = inlineChildDoc($form['to'], $comments);
+        $parts[] = Doc::text(' ..');
+        if ($form['kind'] === 'to' || $form['kind'] === 'then-to') {
+            $parts[] = Doc::text(' ');
+            $parts[] = inlineChildDoc($form['to'], $comments);
+        }
         $parts[] = Doc::text(']');
 
         return Doc::concat($parts);

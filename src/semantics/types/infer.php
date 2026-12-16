@@ -1464,8 +1464,14 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
 
     $surfaceNames = $meta['surfaceFieldNames'] ?? $meta['fields'];
     foreach ($surfaceNames as $i => $fieldName) {
-        $fieldExpr = recordValueFieldExpr($expr, $fieldName);
+        // Infer the field expression in place. A check may replace the node it is
+        // handed (`Set.empty` becomes the qualified reference it spells), and a copy
+        // of the node drops that rewrite: the tree would still carry a bare field
+        // access that lowering cannot type.
+        $index = recordValueFieldIndex($expr, $fieldName);
+        $fieldExpr = &$expr->fields[$index]->expr;
         unify($state, inferExpr($state, $fieldExpr, $env, $fieldTypes[$i]), $fieldTypes[$i], $fieldExpr);
+        unset($fieldExpr);
     }
 
     if ($instantiated['constraints'] !== []) {
@@ -1490,9 +1496,14 @@ function instantiateConstructorTypes(TypeCheckState $state, string $ctorName): a
 
 function recordValueFieldExpr(Ast\RecordCon $expr, string $fieldName): Ast\AstNode
 {
-    foreach ($expr->fields as $field) {
+    return $expr->fields[recordValueFieldIndex($expr, $fieldName)]->expr;
+}
+
+function recordValueFieldIndex(Ast\RecordCon $expr, string $fieldName): int
+{
+    foreach ($expr->fields as $index => $field) {
         if ($field->name === $fieldName) {
-            return $field->expr;
+            return $index;
         }
     }
 

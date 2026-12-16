@@ -6,7 +6,7 @@ module
       ret t3
   function __w_abort()
       t0 = call System.IO::__w_putStrLn("before")
-      t1 = io_call error("boom")
+      t1 = io_call Moggi.Err::error("boom")
       io_run t1
       ret ()
   function main()

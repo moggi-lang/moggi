@@ -59,7 +59,7 @@ function __w_main() {
     }];
     $__t9 = __w_sequenceLocal(\Moggi\listCons($__t6, \Moggi\listCons($__t8, null)));
     $__t10 = \System\IO\__w_putStrLn("traverse_");
-    $__t11 = traverse_(__ev_Foldable_List__m_99c1b9391b(), __ev_Functor_IO__m_1b0908cbce(), __ev_Applicative_IO__m_1b0908cbce(), putStrLn(...), \Moggi\listCons("c", \Moggi\listCons("d", null)));
+    $__t11 = \Data\Foldable\traverse_(__ev_Foldable_List__m_99c1b9391b(), __ev_Functor_IO__m_1b0908cbce(), __ev_Applicative_IO__m_1b0908cbce(), \System\IO\putStrLn(...), \Moggi\listCons("c", \Moggi\listCons("d", null)));
     \Moggi\ioRun($__t11);
     return null;
 }

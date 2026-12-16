@@ -90,6 +90,10 @@ function parseTopLevelDecl(ParserState $state): ?Ast\AstNode
         return parseTypedFunction($state);
     }
 
+    if (looksLikeSharedSignature($state)) {
+        return parseTypedFunction($state);
+    }
+
     if (looksLikeParenOperatorMethodDecl($state)) {
         return parseParenOperatorFunctionDecl($state);
     }
@@ -352,12 +356,54 @@ function parseInferredBacktickFunction(ParserState $state): Ast\FunctionDecl
 /**
  * @return Ast\FunctionDecl
  */
+/**
+ * Whether the next tokens are the left side of a signature that names several
+ * functions: `a, b, c :: T`.
+ *
+ * One such signature gives every name the same type. The names have no body of
+ * their own, so the last one is the item the parser returns and the others are
+ * queued on {@see ParserState::$pendingDecls}.
+ */
+function looksLikeSharedSignature(ParserState $state): bool
+{
+    $i = 0;
+    while (true) {
+        if (! isAt($state, TokenKind::VarId, $i)) {
+            return false;
+        }
+        if (isAt($state, TokenKind::Op, $i + 1, '::')) {
+            return $i > 0;
+        }
+        if (! isAt($state, TokenKind::Comma, $i + 1)) {
+            return false;
+        }
+
+        $i += 2;
+    }
+}
+
 function parseTypedFunction(ParserState $state): Ast\FunctionDecl
 {
-    $name = expect($state, TokenKind::VarId)->lexeme;
+    $names = [];
+    $nameTokens = [];
+    $nameTokens[] = expect($state, TokenKind::VarId);
+    $names[] = $nameTokens[0]->lexeme;
+    while (isAt($state, TokenKind::Comma)) {
+        advance($state);
+        $nameTokens[] = expect($state, TokenKind::VarId);
+        $names[] = $nameTokens[\count($nameTokens) - 1]->lexeme;
+    }
     expectOp($state, '::');
     $type = parseType($state);
     $sigTrailing = consumeTrailingDoc($state);
+
+    $name = \array_pop($names);
+    foreach ($names as $i => $sharedName) {
+        $token = $nameTokens[$i];
+        $shared = new Ast\FunctionDecl($sharedName, $type, [], new Ast\SignatureOnly(), true);
+        $shared->setLocation($token->line, $token->col, $token->col + \max(0, \strlen($sharedName) - 1));
+        $state->pendingDecls[] = $shared;
+    }
 
     $decl = finishTypedFunction($state, $name, $type);
     if ($sigTrailing !== null) {
@@ -468,14 +514,64 @@ function parseFunctionBody(ParserState $state): Ast\AstNode
  *
  * @return Ast\GuardsExpr
  */
-function parseGuardBody(ParserState $state, string $separator = '=', bool $caseAlt = false): Ast\GuardsExpr
+function parseGuardQualifier(ParserState $state): Ast\AstNode
+{
+    $saved = $state->pos;
+
+    try {
+        $pattern = parsePattern($state);
+        if (isAt($state, TokenKind::Op, 0, '<-')) {
+            $arrow = advance($state);
+            $expr = parseInfix($state, 0);
+
+            return new Ast\GuardBind(
+                $pattern,
+                $expr,
+                $pattern->line,
+                $pattern->col,
+                $expr->endCol !== 0 ? $expr->endCol : $arrow->col + 2,
+            );
+        }
+    } catch (ParseError) {
+        // Not a pattern binding: parse it as a Boolean guard expression.
+    }
+
+    $state->pos = $saved;
+
+    return parseInfix($state, 0);
+}
+
+function parseGuardBody(ParserState $state, string $separator = '=', bool $caseAlt = false): Ast\AstNode
 {
     $clauses = [];
 
     while (isAt($state, TokenKind::Pipe)) {
         advance($state);
         $state->parsingGuardExpr = true;
-        $guard = parseInfix($state, 0);
+        $qualifiers = [];
+        $hasPattern = false;
+
+        while (true) {
+            $qualifier = parseGuardQualifier($state);
+            if ($qualifier instanceof Ast\GuardBind) {
+                $hasPattern = true;
+            }
+            $qualifiers[] = $qualifier;
+            if (! isAt($state, TokenKind::Comma)) {
+                break;
+            }
+            advance($state);
+        }
+
+        $guard = null;
+        if (! $hasPattern) {
+            foreach ($qualifiers as $qualifier) {
+                $guard = $guard === null
+                    ? $qualifier
+                    : spannedRange(new Ast\Infix('&&', $guard, $qualifier), $guard, $qualifier);
+            }
+        }
+
         $state->parsingGuardExpr = false;
         expectOp($state, $separator);
         $state->stopBeforeGuardClause = true;
@@ -483,11 +579,40 @@ function parseGuardBody(ParserState $state, string $separator = '=', bool $caseA
         $body = $caseAlt ? parseCaseAltBody($state) : parseExprWithWhere($state);
         $state->stopBeforeGuardClause = false;
         $state->guardRhsLine = null;
-        $clauses[] = new Ast\Guarded($guard, $body);
+        $clause = new Ast\Guarded($guard ?? $qualifiers[0], $body);
+        if ($hasPattern) {
+            $clause->qualifiers = $qualifiers;
+        }
+        $clauses[] = $clause;
     }
 
     if ($clauses === []) {
         throw parseError($state, 'expected guarded clause');
+    }
+
+    // `f x | g1 = e1 | g2 = e2 where …`: the `where` block belongs to the whole
+    // equation, so it is in scope in every guard and every body, not only in
+    // the last body that read it.
+    $last = \count($clauses) - 1;
+    $lastBody = $clauses[$last]->body;
+    if ($lastBody instanceof Ast\Where) {
+        $rebuilt = new Ast\Guarded(
+            $clauses[$last]->guard,
+            $lastBody->expr,
+            $clauses[$last]->line,
+            $clauses[$last]->col,
+            $clauses[$last]->endCol,
+        );
+        $rebuilt->qualifiers = $clauses[$last]->qualifiers;
+        $clauses[$last] = $rebuilt;
+
+        return new Ast\Where(
+            new Ast\GuardsExpr($clauses),
+            $lastBody->bindings,
+            $lastBody->line,
+            $lastBody->col,
+            $lastBody->endCol,
+        );
     }
 
     return new Ast\GuardsExpr($clauses);
@@ -509,6 +634,58 @@ function looksLikeSameLineFunctionDecl(ParserState $state): bool
     } finally {
         $state->pos = $saved;
     }
+}
+
+/**
+ * An operator method written infix in an instance body: @a <> b = …@.
+ *
+ * Either side may be any pattern, not just a variable — @StyleDefault <> other@
+ * and @StyleCombined a <> s@ are both equations for @( <>) @. The narrow
+ * `varid op varid` shape that names a top-level operator function is a
+ * different rule and is checked after this one.
+ */
+function looksLikeInfixMethodDecl(ParserState $state): bool
+{
+    $saved = $state->pos;
+
+    try {
+        parsePattern($state);
+
+        return isAt($state, TokenKind::Op)
+            && ! isAt($state, TokenKind::Op, 0, '=')
+            && ! isAt($state, TokenKind::Op, 0, '::');
+    } catch (ParseError) {
+        return false;
+    } finally {
+        $state->pos = $saved;
+    }
+}
+
+/**
+ * @return Ast\FunctionDecl
+ */
+function parseInfixMethodDecl(ParserState $state): Ast\FunctionDecl
+{
+    $start = peek($state);
+    $left = parsePattern($state);
+    $name = expect($state, TokenKind::Op)->lexeme;
+    $right = parsePattern($state);
+    $body = parseFunctionBody($state);
+
+    // The position matters: the instance body keeps its own column from it, and
+    // a decl without one ends the body after the first equation.
+    $decl = new Ast\FunctionDecl(
+        $name,
+        null,
+        [$left, $right],
+        $body,
+        line: $start->line,
+        col: $start->col,
+        endCol: $right->endCol !== 0 ? $right->endCol : $start->col,
+    );
+    $decl->infixDefinition = true;
+
+    return $decl;
 }
 
 function looksLikeInfixFunctionDecl(ParserState $state): bool
@@ -2288,6 +2465,12 @@ function instanceBodyColumn(ParserState $state): int
 
 function isFollowingInstanceBoundary(ParserState $state): bool
 {
+    // An operator method written infix is a method, not the start of a new
+    // top-level item, even though its left side can look like one.
+    if (peek($state)->col > instanceBodyColumn($state) && looksLikeInfixMethodDecl($state)) {
+        return false;
+    }
+
     if (isAt($state, TokenKind::KwType)) {
         return peek($state)->col <= instanceBodyColumn($state);
     }
@@ -2409,7 +2592,15 @@ function parseInstanceBody(ParserState $state, int $bodyCol = 0): array
         }
 
         $leadingDoc = consumeLeadingDoc($state);
-        $method = parseInstanceMethod($state);
+        // A line that starts at the method's own column is the next method, not
+        // another argument of this one: `f x = x` then `g y = y` is two methods.
+        $savedApplyStopCol = $state->applyStopCol;
+        $state->applyStopCol = peek($state)->col;
+        try {
+            $method = parseInstanceMethod($state);
+        } finally {
+            $state->applyStopCol = $savedApplyStopCol;
+        }
         if ($leadingDoc !== null) {
             $method->doc = mergeDoc($leadingDoc, $method->doc);
         }
@@ -2430,9 +2621,8 @@ function parseDocumentedConstructor(ParserState $state): Ast\ConstructorDecl
 {
     $leadingDoc = consumeLeadingDoc($state);
     $ctor = parseConstructorAlt($state);
-    if ($leadingDoc !== null) {
-        $ctor->doc = mergeDoc($leadingDoc, $ctor->doc);
-    }
+    $trailingDoc = consumeTrailingDoc($state);
+    attachDoc($ctor, $leadingDoc, $trailingDoc);
 
     return $ctor;
 }
@@ -2477,6 +2667,10 @@ function isFollowingTopLevelDecl(ParserState $state): bool
         return true;
     }
 
+    if (looksLikeSharedSignature($state)) {
+        return true;
+    }
+
     if (isAt($state, TokenKind::VarId) && looksLikeFunctionDecl($state)) {
         return true;
     }
@@ -2503,6 +2697,10 @@ function isFollowingTopLevelDecl(ParserState $state): bool
  */
 function parseInstanceMethod(ParserState $state): Ast\FunctionDecl
 {
+    if (looksLikeInfixMethodDecl($state)) {
+        return parseInfixMethodDecl($state);
+    }
+
     if (looksLikeInfixFunctionDecl($state)) {
         return parseInferredInfixFunction($state);
     }
@@ -2746,14 +2944,33 @@ function parseRecordFieldDecls(ParserState $state): array
             break;
         }
 
-        $label = expect($state, TokenKind::VarId);
+        // A field may carry the comma that follows the previous one, so the
+        // fields line up one per line:
+        //   { a :: Int
+        //   , b :: Bool }
+        if (isAt($state, TokenKind::Comma)) {
+            advance($state);
+        }
+
+        if (isAt($state, TokenKind::RBrace)) {
+            break;
+        }
+
+        // `a, b, c :: T` declares three fields that share one type.
+        $labels = [expect($state, TokenKind::VarId)];
+        while (isAt($state, TokenKind::Comma) && isAt($state, TokenKind::VarId, 1)) {
+            advance($state);
+            $labels[] = expect($state, TokenKind::VarId);
+        }
         expectOp($state, '::');
         $type = parseTypeNoConstraint($state);
-        $field = new Ast\CtorField($label->lexeme, $type, $label->line, $label->col, $label->col + \strlen($label->lexeme));
-        if ($leadingDoc !== null) {
-            $field->doc = mergeDoc($leadingDoc, $field->doc);
+        foreach ($labels as $label) {
+            $field = new Ast\CtorField($label->lexeme, $type, $label->line, $label->col, $label->col + \strlen($label->lexeme));
+            if ($leadingDoc !== null) {
+                $field->doc = mergeDoc($leadingDoc, $field->doc);
+            }
+            $fields[] = $field;
         }
-        $fields[] = $field;
 
         if (isAt($state, TokenKind::Comma)) {
             advance($state);

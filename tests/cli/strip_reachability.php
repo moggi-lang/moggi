@@ -103,6 +103,10 @@ $units = [
         'untouched' => 'Moggi/Util.il',
     ],
 ];
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() === null) {
+    echo "skipping dotnet reachability checks: the dotnet SDK is not installed\n";
+    unset($units['dotnet']);
+}
 
 try {
     foreach ($units as $backend => $files) {

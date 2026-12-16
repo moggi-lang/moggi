@@ -766,6 +766,10 @@ function collectPatternBoundNames(Ast\AstNode $pattern, array &$bound): void
                 collectPatternBoundNames($field->pattern, $bound);
             }
         })(),
+        Ast\PatAs::class => (function () use ($pattern, &$bound): void {
+            $bound[$pattern->name] = true;
+            collectPatternBoundNames($pattern->pattern, $bound);
+        })(),
         Ast\PatView::class => collectPatternBoundNames($pattern->pattern, $bound),
         default => null,
     };

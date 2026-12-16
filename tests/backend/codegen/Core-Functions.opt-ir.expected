@@ -1,9 +1,8 @@
 module
   function add(x, y)
       ret intrinsic intAdd#(x, y)
-  function inc(_p1)
-      t0 = call add(1, _p1)
-      ret t0
+  function inc()
+      ret partial add(1)
   function useInc(x)
       t1 = call add(1, x)
       ret t1
@@ -28,17 +27,14 @@ module
       ret t8
   function +(x, y)
       ret intrinsic intAdd#(x, y)
-  function plus10(_p1)
-      t0 = call +(10, _p1)
-      ret t0
+  function plus10()
+      ret partial +(10)
   function triple(a, b, c)
       ret intrinsic intAdd#(intrinsic intAdd#(a, b), c)
-  function step1(_p1, _p2)
-      t0 = call triple(1, _p1, _p2)
-      ret t0
-  function step2(_p1)
-      t0 = call triple(1, 2, _p1)
-      ret t0
+  function step1()
+      ret partial triple(1)
+  function step2()
+      ret partial triple(1, 2)
   function step3()
       ret 6
   function justHi()
@@ -46,9 +42,8 @@ module
       ret t10
   function always(x, _p1)
       ret x
-  function polyPartial(_p1)
-      t0 = call always(42, _p1)
-      ret t0
+  function polyPartial()
+      ret partial always(42)
   function incLambda(x)
       ret partial λ0(x)
   function typedParam()

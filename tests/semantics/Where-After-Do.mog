@@ -1,0 +1,12 @@
+module Main
+
+import Control.Monad (when)
+
+-- A `where` after a `do` body is in scope in every statement of the block:
+-- the parser used to swallow it as part of the last statement.
+main :: IO ()
+main = run True >> run False
+  where
+    run flag = do
+      when True $ putStrLn (if flag then "on" else "off")
+      when False $ putStrLn "never"

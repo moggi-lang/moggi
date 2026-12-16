@@ -237,6 +237,10 @@ function registerData(TypeCheckState $state, Ast\DataDecl $decl): void
         throw typeFail($state, "kind error in data type `{$decl->name}`: " . $e->getMessage(), $decl);
     }
     Kinds\registerTypeKind($state, $decl->name, $dataKind);
+    // The name may already hold the arity-only kind registered before any body
+    // was checked, so that a use above the declaration kind-checks. The
+    // inferred kind, which also names the parameter kinds, replaces it.
+    $state->kindEnvByArity[Kinds\canonicalTypeConName($decl->name)][Kinds\kindArity($dataKind)] = $dataKind;
     $paramKinds = \array_combine(
         $params,
         Kinds\peelParamKinds($dataKind, \count($params)),

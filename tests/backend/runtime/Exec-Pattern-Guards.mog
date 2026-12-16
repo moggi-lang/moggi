@@ -1,0 +1,35 @@
+import Prelude
+import System.IO
+
+classify :: Int -> Int
+classify x
+  | Just y <- lookup x, y > 2 = y * 10
+  | otherwise = 0
+  where
+    lookup n = if n == 1 then Just 5 else Nothing
+
+caseClassify :: Maybe Int -> Int
+caseClassify m = case m of
+  Just x | x > 3 -> x
+  Just x | Just y <- Just (x + 1), y > 3 -> y
+  Just _ -> 99
+  Nothing -> 0
+
+local :: Int -> Int
+local n =
+  let f x
+        | Just y <- lookup x, y > 2 = y * 10
+        | otherwise = 0
+      lookup x = if x == 1 then Just 5 else Nothing
+  in f n
+
+main :: IO ()
+main = do
+  print (classify 1)
+  print (classify 2)
+  print (classify 3)
+  print (caseClassify (Just 3))
+  print (caseClassify (Just 2))
+  print (caseClassify Nothing)
+  print (local 1)
+  print (local 3)

@@ -1,0 +1,7 @@
+findWithDefault hit: b
+findWithDefault miss: z
+member hit: True
+member miss: False
+lookup hit: Just "a"
+after delete/insert keys: [2]
+after delete/insert findWithDefault: B

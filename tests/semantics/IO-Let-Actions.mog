@@ -1,0 +1,38 @@
+module Main
+
+import System.IO
+import Data.String (isPrefixOf, pack, unpack)
+
+-- Actions are ordinary values: a `let` may bind one, write it with `>>=` or
+-- `>>`, and the group may mix values and actions either way round.
+
+runTwice :: IO () -> IO ()
+runTwice act = act >> act
+
+-- | Split before the first occurrence of the separator. The search loop closes
+-- over the separator, so a body that builds a partial of it must not be inlined
+-- into a scope that binds no such capture.
+breakOn :: String -> String -> (String, String)
+breakOn pat = go ""
+  where
+    go acc rest
+      | pat `isPrefixOf` rest = (acc, rest)
+      | otherwise = case unpack rest of
+          []     -> (acc, "")
+          (c:cs) -> go (acc <> pack [c]) (pack cs)
+
+main :: IO ()
+main = do
+  -- Bound with `>>=` and read twice: the bind is not the tail of the body, so
+  -- running it has to continue into the lambda rather than answer its box.
+  let act = putStrLn "a" >>= \_ -> putStrLn "b"
+  act
+  act
+  let both = putStrLn "c" >> putStrLn "d"
+  both
+  -- One group, used both ways: the action reads the value beside it.
+  let target = "grouped"
+      enter  = putStrLn target
+  enter
+  runTwice (putStrLn "twice")
+  putStrLn (fst (breakOn "a" "xay"))

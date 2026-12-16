@@ -697,7 +697,13 @@ function bodyReferencesCapturedLambdas(IR\FunctionDecl $function, array $index, 
                 $names[] = $stmt->callee;
             }
         },
-        static function (IR\Operand $operand): void {
+        static function (IR\Operand $operand) use (&$names, $isCaptured): void {
+            // A partial names its function as a string, not as a `FnRef` child, so a
+            // body whose only mention of a captured lambda is `partial f(…)` used to
+            // look free of captures and was inlined into a scope that binds none.
+            if ($operand instanceof IR\Partial && $isCaptured($operand->fn)) {
+                $names[] = $operand->fn;
+            }
         },
     );
 
@@ -1259,6 +1265,9 @@ function matchArmPatternBoundNames(IR\Pattern $pattern): array
     }
     if ($pattern instanceof IR\PatCons) {
         return [...matchArmPatternBoundNames($pattern->head), ...matchArmPatternBoundNames($pattern->tail)];
+    }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...matchArmPatternBoundNames($pattern->pattern)];
     }
 
     return [];

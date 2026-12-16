@@ -24,6 +24,15 @@ use function Moggi\Dist\loadRuntimeConfig;
 use function Moggi\Dist\missingPhpExtensions;
 use function Moggi\Dist\requiredPhpExtensions;
 
+$requirements = distributionPackageRequirements();
+if (! isset($requirements['crypto-secp256k1'])) {
+    \fwrite(
+        \STDERR,
+        "extension-set tests need the bundled crypto-secp256k1 package descriptor, which libraries/ does not contain\n",
+    );
+    exit(2);
+}
+
 $checks = 0;
 $assert = static function (bool $condition, string $message) use (&$checks): void {
     ++$checks;
@@ -43,7 +52,7 @@ $assert(
     'an extension installed apart is not built into the runtime: ' . \implode(', ', $declared),
 );
 $assert(
-    \in_array('secp256k1', distributionPackageRequirements()['crypto-secp256k1']['php.extensions'] ?? [], true),
+    \in_array('secp256k1', $requirements['crypto-secp256k1']['php.extensions'] ?? [], true),
     'the package that needs it still declares it, so a compile keeps checking for it',
 );
 

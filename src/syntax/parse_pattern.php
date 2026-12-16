@@ -136,6 +136,13 @@ function parsePatternAtom(ParserState $state): Ast\AstNode
     if (isAt($state, TokenKind::VarId)) {
         $token = advance($state);
 
+        if (isAt($state, TokenKind::Op, 0, '@')) {
+            advance($state);
+            $inner = parsePatternAtom($state);
+
+            return spannedRange(new Ast\PatAs($token->lexeme, $inner), $token, $inner);
+        }
+
         return spanned(new Ast\PatVar($token->lexeme), $token);
     }
 
@@ -237,14 +244,23 @@ function parsePatternParen(ParserState $state): Ast\AstNode
             advance($state);
             $elements[] = parsePattern($state);
         }
-        $close = expect($state, TokenKind::RParen);
+        $pattern = spannedRange(new Ast\PatTuple($elements), $open, $elements[\count($elements) - 1]);
+    } else {
+        $pattern = $first;
+    }
 
-        return spannedRange(new Ast\PatTuple($elements), $open, $close);
+    if (isAt($state, TokenKind::Op, 0, '::')) {
+        advance($state);
+        $type = parseType($state);
+        $close = expect($state, TokenKind::RParen);
+        $pattern->patternType = $type;
+
+        return spannedRange($pattern, $open, $close);
     }
 
     expect($state, TokenKind::RParen);
 
-    return $first;
+    return $pattern;
 }
 
 /**
@@ -437,6 +453,13 @@ function substitutePatternSynonymFormals(Ast\AstNode $pattern, array $arguments)
             $pattern->col,
             $pattern->endCol,
         ),
+        Ast\PatAs::class => new Ast\PatAs(
+            $pattern->name,
+            substitutePatternSynonymFormals($pattern->pattern, $arguments),
+            $pattern->line,
+            $pattern->col,
+            $pattern->endCol,
+        ),
         Ast\PatView::class => new Ast\PatView(
             $pattern->expression,
             substitutePatternSynonymFormals($pattern->pattern, $arguments),
@@ -486,6 +509,10 @@ function patternSynonymBinderNames(Ast\AstNode $pattern): array
             static fn (Ast\PatField $field): array => patternSynonymBinderNames($field->pattern),
             $pattern->fields,
         ) ?: []),
+        Ast\PatAs::class => [
+            $pattern->name,
+            ...patternSynonymBinderNames($pattern->pattern),
+        ],
         Ast\PatView::class => patternSynonymBinderNames($pattern->pattern),
         default => [],
     };

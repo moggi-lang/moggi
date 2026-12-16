@@ -1,0 +1,16 @@
+import System.IO
+
+-- PHP owns `$this` and the superglobals; Java owns `this` too. A binder with
+-- one of those names must be escaped on the way out, or the emitted file does
+-- not compile (PEM: `Cannot use $this as parameter`).
+step :: Int -> Int
+step this = this + 1
+
+pairSum :: (Int, Int) -> Int
+pairSum (this, globals) = this + globals
+
+main :: IO ()
+main = do
+  let this = 4
+  putStrLn (show (step this))
+  putStrLn (show (pairSum (2, 3)))

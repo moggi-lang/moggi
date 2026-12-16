@@ -133,24 +133,36 @@ try {
 
     $jvmFiles = $closureFor($rootA, 'jvm');
     $jvmContext = $contextFor('jvm', ['Main'], [$rootA], $jvmFiles);
-    $jvmExtension = Backend\backendById('jvm')->extension();
-    $jvmRun = $compile($jvmFiles, $project, $jvmContext);
-    $assert(
-        $emitsExtension($jvmRun['emit'], $jvmExtension),
-        "the jvm run emitted no {$jvmExtension} artifact",
-    );
-    $assert($jvmRun['emit'] !== $cold['emit'], 'the jvm run served the php run\'s products');
+    $jvmRun = null;
+    if (\Moggi\Backend\Inspect\findJavapBinary() !== null) {
+        $jvmExtension = Backend\backendById('jvm')->extension();
+        $jvmRun = $compile($jvmFiles, $project, $jvmContext);
+        $assert(
+            $emitsExtension($jvmRun['emit'], $jvmExtension),
+            "the jvm run emitted no {$jvmExtension} artifact",
+        );
+        $assert($jvmRun['emit'] !== $cold['emit'], 'the jvm run served the php run\'s products');
+    } else {
+        echo "skipping jvm compilation checks: javap (a JDK) is not installed\n";
+    }
 
     $dotnetFiles = $closureFor($rootA, 'dotnet');
     $dotnetContext = $contextFor('dotnet', ['Main'], [$rootA], $dotnetFiles);
-    $dotnetExtension = Backend\backendById('dotnet')->extension();
-    $dotnetRun = $compile($dotnetFiles, $project, $dotnetContext);
-    $assert(
-        $emitsExtension($dotnetRun['emit'], $dotnetExtension),
-        "the dotnet run emitted no {$dotnetExtension} artifact",
-    );
-    $assert($dotnetRun['emit'] !== $cold['emit'], 'the dotnet run served the php run\'s products');
-    $assert($dotnetRun['emit'] !== $jvmRun['emit'], 'the dotnet run served the jvm run\'s products');
+    $dotnetRun = null;
+    if (\Moggi\Backend\DotNet\resolveDotnetExecutable() !== null) {
+        $dotnetExtension = Backend\backendById('dotnet')->extension();
+        $dotnetRun = $compile($dotnetFiles, $project, $dotnetContext);
+        $assert(
+            $emitsExtension($dotnetRun['emit'], $dotnetExtension),
+            "the dotnet run emitted no {$dotnetExtension} artifact",
+        );
+        $assert($dotnetRun['emit'] !== $cold['emit'], 'the dotnet run served the php run\'s products');
+        if ($jvmRun !== null) {
+            $assert($dotnetRun['emit'] !== $jvmRun['emit'], 'the dotnet run served the jvm run\'s products');
+        }
+    } else {
+        echo "skipping dotnet compilation checks: the dotnet SDK is not installed\n";
+    }
 
     $alt = $compile($filesA, $project, $contextFor('php', ['Alt'], [$rootA], $filesA));
     $assert(

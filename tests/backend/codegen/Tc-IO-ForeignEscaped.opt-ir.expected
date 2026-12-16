@@ -8,11 +8,14 @@ module
       t0 = call System.Directory::__w_doesFileExist(p)
       ret t0
   function main()
-      t6 = io_assign_action
-          t5 = call __w_main()
-        result t5
-      ret t6
+      t8 = io_assign_action
+          t7 = call __w_main()
+        result t7
+      ret t8
   function __w_main()
-      t3 = call __w_isFileP("\/tmp\/moggi-tc-io-foreign.txt")
-      t4 = call __tuple0()
-      ret t4
+      t4 = io_assign_action
+          t3 = call __w_isFileP("\/tmp\/moggi-tc-io-foreign.txt")
+        result t3
+      t5 = io_run t4
+      t6 = call __tuple0()
+      ret t6

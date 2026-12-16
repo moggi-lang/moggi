@@ -7,6 +7,7 @@ use Moggi\Syntax\Ast;
 
 use Moggi\IR\Callables\CallableTable;
 use function Moggi\IR\Callables\table;
+use function Moggi\IR\Visit\mapGuards;
 use function Moggi\IR\Visit\mapOperandChildren;
 use function Moggi\IR\Visit\stmtDirectOperands;
 use function Moggi\IR\Visit\stmtNestedBlocks;
@@ -39,7 +40,6 @@ use function Moggi\Optimize\Support\tempUseCountsInItems;
 function legalizeCallables(array $functions): array
 {
     $table = table($functions);
-
     for ($round = 0, $limit = 2 * \count($functions) + 4; $round < $limit; ++$round) {
         $rewritten = \array_map(
             static fn (IR\FunctionDecl $function): IR\FunctionDecl => $function->withBody(
@@ -53,7 +53,6 @@ function legalizeCallables(array $functions): array
         if ($next->meta() == $table->meta() && $next->byEntry == $table->byEntry) {
             return $rewritten;
         }
-
         $table = $next;
     }
 
@@ -147,20 +146,32 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
         return new IR\IoAssignAction(
             $stmt->dest,
             new IR\Block(bindLambdaCapturesItems($stmt->body->items, $table)),
-            $stmt->result,
+            bindLambdaCapturesOperand($stmt->result, $table),
             $stmt->srcLoc,
+        );
+    }
+
+    if ($stmt instanceof IR\MatchStmt) {
+        return new IR\MatchStmt(
+            bindLambdaCapturesOperand($stmt->scrutinee, $table),
+            legalizeMatchArms($stmt->arms, $table),
+            $stmt->dest,
+            $stmt->exhaustive,
+        );
+    }
+
+    if ($stmt instanceof IR\MatchReturn) {
+        return new IR\MatchReturn(
+            bindLambdaCapturesOperand($stmt->scrutinee, $table),
+            legalizeMatchArms($stmt->arms, $table),
+            $stmt->exhaustive,
         );
     }
 
     if ($stmt instanceof IR\IoMatch) {
         return new IR\IoMatch(
-            $stmt->scrutinee,
-            \array_map(
-                static fn (IR\MatchArm $arm): IR\MatchArm => $arm->withBody(
-                    new IR\Block(bindLambdaCapturesItems($arm->body->items, $table)),
-                ),
-                $stmt->arms,
-            ),
+            bindLambdaCapturesOperand($stmt->scrutinee, $table),
+            legalizeMatchArms($stmt->arms, $table),
             $stmt->exhaustive,
         );
     }
@@ -179,6 +190,36 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
     return mapStmtNestedBlocks(
         $rewritten,
         static fn (IR\Block $block): IR\Block => new IR\Block(bindLambdaCapturesItems($block->items, $table)),
+    );
+}
+
+/**
+ * A match's arms: their bodies, and — the part this pass used to miss — their guard preparation.
+ *
+ * A guarded arm lowers each guard's own work into the guard's block (`case x of Just n | p n -> …`
+ * puts the call `p n` there), and that block is not one of the nested blocks the generic operand
+ * rewriter walks. A captured lambda handed to a call in a guard stayed a bare reference, so the
+ * layout check refused the module after legalization (`λ… is referenced bare`). Rewriting the
+ * preparation here binds the same capture a body reference gets.
+ *
+ * @param list<IR\MatchArm> $arms
+ * @return list<IR\MatchArm>
+ */
+function legalizeMatchArms(array $arms, CallableTable $table): array
+{
+    $operand = static fn (IR\Operand $op): IR\Operand => bindLambdaCapturesOperand($op, $table);
+
+    return \array_map(
+        static fn (IR\MatchArm $arm): IR\MatchArm => new IR\MatchArm(
+            $arm->pattern,
+            new IR\Block(bindLambdaCapturesItems($arm->body->items, $table)),
+            mapGuards(
+                $arm->guards,
+                $operand,
+                static fn (IR\Stmt $inner): IR\Stmt => bindLambdaCapturesStmt($inner, $table),
+            ),
+        ),
+        $arms,
     );
 }
 
@@ -895,6 +936,14 @@ function normalizeApplyStmt(IR\Stmt $stmt, CallableTable $table, array $paramAri
  */
 function specializePartialReturnFunction(IR\FunctionDecl $function, array $captures = [], ?CallableTable $table = null): IR\FunctionDecl
 {
+    // Importers bind a top-level source declaration to the runtime arity
+    // published from its source parameters. Absorbing a returned partial into
+    // new parameters would change that arity behind their back, so only
+    // compiler-generated callables may be specialized this way.
+    if ($function->shape->kind === IR\FunctionKind::Source) {
+        return $function;
+    }
+
     $items = $function->body->items;
     if (\count($items) !== 1 || ! ($items[0] instanceof IR\Ret)) {
         return $function;

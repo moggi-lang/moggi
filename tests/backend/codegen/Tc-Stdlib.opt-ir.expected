@@ -1,10 +1,10 @@
 module
   function clampDemo()
       t0 = call __tuple2(0, 10)
-      t1 = call clamp(@__ev_Eq_Int__m_505d948dec, @__ev_Ord_Int__m_8866f3f964, t0, 99)
+      t1 = call Data.Ord::clamp(@__ev_Eq_Int__m_505d948dec, @__ev_Ord_Int__m_8866f3f964, t0, 99)
       ret t1
   function charDemo()
-      t2 = call isDigit('\u{37}')
+      t2 = call Data.Char::isDigit('\u{37}')
       ret t2
   function altMaybeDemo()
       t3 = call Data.Maybe::Just(1)
@@ -18,5 +18,5 @@ module
       ret t7
   function pairDemo()
       t9 = call __tuple2(41, @True)
-      t10 = call fst(t9)
+      t10 = call Data.Tuple::fst(t9)
       ret t10

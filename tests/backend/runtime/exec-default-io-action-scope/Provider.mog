@@ -1,0 +1,12 @@
+module Provider (Wrap(..), C(..)) where
+
+import Helper (greet)
+
+data Wrap = Wrap Int
+
+-- The default body runs as an IO action in the instance's module. Main does not
+-- import Helper, and shadows `greet`; the emitted call must still name Helper.greet.
+class C a where
+  run :: a -> IO ()
+  run _ = do
+    greet "default"
