@@ -64,6 +64,12 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
 {
     $expr = materializeSite($expr, $ctx);
 
+    // An action is a value: a normalised `IO` expression in a value position is
+    // the action value the box stands for, and the box runs it when run.
+    if ($expr instanceof Ast\IoStatementExpression) {
+        return lowerIoActionToBox($expr, $ctx);
+    }
+
     return match ($expr::class) {
         Ast\IntegerLit::class,
         Ast\DoubleLit::class,
@@ -86,14 +92,21 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
                     );
             }
 
+            $origin = crossModuleOrigin($expr, $ctx);
+            if ($origin !== null) {
+                return new FnRef($origin);
+            }
+
             $binding = $ctx->env[$expr->name] ?? null;
             if ($binding !== null) {
                 return $binding;
             }
 
-            $origin = crossModuleOrigin($expr, $ctx);
-            if ($origin !== null) {
-                return new FnRef($origin);
+            // An operator a `where`/`let` group of the enclosing function bound
+            // answers with the entry, not with its spelling.
+            $local = $ctx->entries[$expr->name] ?? null;
+            if ($local !== null) {
+                return $local;
             }
 
             return new FnRef($expr->name);
@@ -276,11 +289,6 @@ function lowerVariable(Ast\Variable $expr, LowerCtx $ctx): Operand
         return lowerIntrinsicValue($intrinsic, [], $expr, $ctx);
     }
 
-    $deferred = ioDeferredActionValue($expr, $ctx);
-    if ($deferred !== null) {
-        return $deferred;
-    }
-
     return variableOperand($expr, $ctx);
 }
 
@@ -312,18 +320,43 @@ function variableOperand(Ast\Variable $expr, LowerCtx $ctx): Operand
             );
     }
 
+    // A declaration of another module is the reference the checker recorded, even
+    // when this module declares or imports the same spelling: the class default
+    // body or class-scope helper that was re-checked here has its own declaration
+    // scope. A binder-owned use was already handled above and has no such origin.
     $origin = crossModuleOrigin($expr, $ctx);
     if ($origin !== null) {
         return new FnRef($origin);
     }
 
-    return $ctx->env[$expr->name]
-        ?? throw new \RuntimeException(\sprintf(
-            'undefined variable `%s` in IR lowering (`%s::%s`)',
-            $expr->name,
-            $ctx->moduleName,
-            $ctx->functionName,
-        ));
+    // A name the enclosing declaration bound comes first: the environment holds
+    // the operand this declaration already decided for it.
+    $binding = $ctx->env[$expr->name] ?? null;
+    if ($binding !== null) {
+        return $binding;
+    }
+
+    // A `where`/`let` declaration of the enclosing function is not in this scope's environment
+    // (a lifted lambda holds only its captures), so the entry that function lowered it to answers
+    // for it; the spelling would name no emitted function.
+    $local = $ctx->entries[$expr->name] ?? null;
+    if ($local !== null) {
+        return $local;
+    }
+
+    // A declaration of this module keeps the name the declaration seeding gives
+    // it, and a nested scope reads the same one.
+    if ($expr->resolvedOrigin !== null) {
+        return new FnRef($expr->name);
+    }
+
+    throw new \RuntimeException(\sprintf(
+        'undefined variable `%s` in IR lowering (`%s::%s`, line %d)',
+        $expr->name,
+        $ctx->moduleName,
+        $ctx->functionName,
+        $expr->line,
+    ));
 }
 
 /**
@@ -648,8 +681,11 @@ function lowerInfix(Ast\Infix $expr, LowerCtx $ctx): Operand
     }
 
     throw new \RuntimeException(\sprintf(
-        'operator `%s` reached IR lowering with no instance',
+        'operator `%s` reached IR lowering with no instance (`%s::%s`, line %d)',
         $expr->operator,
+        $ctx->moduleName,
+        $ctx->functionName,
+        $expr->line,
     ));
 }
 
@@ -1117,7 +1153,7 @@ function applyCalleeName(Ast\AstNode $expr, LowerCtx $ctx): ?string
                 return $origin;
             }
 
-            $binding = $ctx->env[$expr->name] ?? null;
+            $binding = $ctx->env[$expr->name] ?? $ctx->entries[$expr->name] ?? null;
             if ($binding instanceof FnRef) {
                 return $binding->name;
             }
@@ -1137,7 +1173,9 @@ function crossModuleOrigin(Ast\Variable|Ast\OperatorRef $expr, LowerCtx $ctx): ?
     $origin = $expr->resolvedOrigin;
     $term = siteTerm($expr, $ctx);
     $bound = $term instanceof CheckedVariable && $term->binder !== null;
-    if (! $expr->declarationScoped || $origin === null || $bound || $ctx->moduleName === '') {
+    // A binder's own slot answers for it, whatever spelling resolved to it, so
+    // only a use the checker left unbound names a declaration.
+    if ($origin === null || $bound || $ctx->moduleName === '') {
         return null;
     }
 
@@ -1331,12 +1369,26 @@ function lowerNamedLambda(
 
 function lowerNamedNullary(string $name, Ast\AstNode $body, LowerCtx $ctx, FunctionKind $kind): FnRef
 {
+    // A nullary binding whose value is an action holds the action, as it does in
+    // Haskell: the thunk answers the action value and the caller runs it. The
+    // entry facts say so, so a use runs what the thunk returns instead of
+    // taking the call for the action.
+    // An `Io*` node is an action by its shape, even when the normalizer built it
+    // after the checker typed the expression it wraps.
+    $returnsIo = $body instanceof Ast\IoStatementExpression || astExprReturnsIo($body);
+    if ($returnsIo) {
+        $ctx->actionReturningEntries[$name] = true;
+        unset($ctx->workers[$name]);
+    }
+
     return lowerNamedLambda(
         $name,
         [],
         freeVarsExpr($body, [], evidenceParameterFromTerms($ctx), $ctx->terms),
         $body,
-        static fn (LowerCtx $fnCtx): Operand => lowerExpr($body, $fnCtx),
+        static fn (LowerCtx $fnCtx): Operand => $returnsIo
+            ? lowerActionValueToBox($body, $fnCtx)
+            : lowerExpr($body, $fnCtx),
         $ctx,
         $kind,
     );
@@ -1440,7 +1492,12 @@ function lowerBindingGroups(CheckedLetGroup $term, LowerCtx $ctx): void
                 throw new \RuntimeException("checked structure #{$bindingId} does not name a binding");
             }
             [$rhs] = peelBindingAnnotation($binding->value);
-            bindPatternWithViews($binding->pattern, lowerExpr($rhs, $ctx), $ctx);
+            $value = lowerExpr($rhs, $ctx);
+            bindPatternWithViews($binding->pattern, $value, $ctx);
+            $site = plannedPattern($binding->pattern, $ctx);
+            if ($value instanceof FnRef && $site->shape === PatternShape::Var && $site->name !== null) {
+                $ctx->entries[$site->name] = $value;
+            }
         }
     }
 }
@@ -1482,6 +1539,13 @@ function lowerRecursiveBindings(array $bindingIds, LowerCtx $ctx): void
             $ctx->functionArity[$fnName] = 0;
         }
         $ctx->env[$name] = new FnRef($fnName);
+        $ctx->entries[$name] = $ctx->env[$name];
+        // A member whose value is an action answers one, and its uses have to know
+        // that before they are lowered, not after the body is.
+        if ($rhs instanceof Ast\IoStatementExpression || astExprReturnsIo($rhs)) {
+            $ctx->actionReturningEntries[$fnName] = true;
+            unset($ctx->workers[$fnName]);
+        }
         $identity = $site->binder;
         if ($identity !== null) {
             $ctx->binders[$identity] = new FnRef($fnName);
@@ -1608,13 +1672,13 @@ function lowerGuards(Ast\GuardsExpr $expr, LowerCtx $ctx): Operand
     foreach ($term->clauses as $clause) {
         $guardSite = materializeTermId($clause['guard'], $ctx);
         $clauseBody = materializeTermId($clause['body'], $ctx);
-        $guard = lowerExpr($guardSite, $ctx);
         $armCtx = newArmCtx($ctx, $clauseBody);
+        $guard = lowerArmGuard($guardSite, $armCtx, []);
         $value = lowerExpr($clauseBody, $armCtx);
         $arms[] = new MatchArm(
             new PatWild(),
             new Block([...$armCtx->items, new Assign($dest, $value)]),
-            [new Guard(new Block([]), $guard)],
+            [$guard],
         );
     }
 

@@ -1,0 +1,12 @@
+-- A `where` after a lambda body closes the enclosing declaration's right-hand
+-- side, not a block of the lambda: `step` is in scope for its use earlier in
+-- the same right-hand side.
+module Main where
+
+apply :: Int -> (Int -> Int) -> Int
+apply n f = f n
+
+main :: IO ()
+main = print (apply step (\x -> x + 1))
+  where
+    step = 41

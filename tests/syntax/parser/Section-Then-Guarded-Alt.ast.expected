@@ -1,0 +1,49 @@
+program
+  function classify :: Int -> String
+    pat_var x
+    guards
+      guarded
+        guard
+          infix >
+            variable x
+            integer 0
+        string "pos"
+      guarded
+        guard
+          variable otherwise
+        string "neg"
+  function bang
+    lambda
+      pat_var __section
+      infix <>
+        variable __section
+        string "!"
+  function shout
+    lambda
+      pat_var __section
+      infix <>
+        string ""
+        variable __section
+  function readInput :: String -> String
+    pat_var buf
+    case
+      variable buf
+      alt
+        pat_lit "q"
+        string "quit"
+      alt
+        pat_con Nothing
+        guards
+          guarded
+            guard
+              infix ==
+                variable buf
+                string "x"
+            string "escape"
+          guarded
+            guard
+              variable otherwise
+            string "other"
+      alt
+        pat_wild _
+        string "rest"

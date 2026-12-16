@@ -3,7 +3,7 @@ module
       t0 = call __tuple2(a, b)
       ret t0
   function swap(p)
-      t1 = call snd(p)
-      t2 = call fst(p)
+      t1 = call Data.Tuple::snd(p)
+      t2 = call Data.Tuple::fst(p)
       t3 = call __tuple2(t1, t2)
       ret t3

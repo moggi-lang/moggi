@@ -1,0 +1,18 @@
+-- A data declaration's field type may name a type through an import prefix:
+-- `cCount :: Mb.Maybe Int`. The declaration is registered before the module is
+-- checked, so that pass needs the same prefix table the check has.
+module Main where
+
+import Data.Maybe qualified as Mb
+
+data Config = Config
+  { cCount :: Mb.Maybe Int
+  }
+
+total :: Config -> Int
+total c = case cCount c of
+  Mb.Just n -> n
+  Mb.Nothing -> 0
+
+main :: IO ()
+main = print (total (Config (Mb.Just 5)))

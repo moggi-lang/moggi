@@ -98,11 +98,29 @@ function matchesAnyPathFilter(TestCase $case, array $pathFilters): bool
  */
 function caseSkipReason(TestCase $case, string $backend): ?array
 {
-    if ($case->runsOn($backend)) {
-        return null;
+    if (! $case->runsOn($backend)) {
+        return ['applicable' => false, 'reason' => 'case is about ' . \implode(', ', $case->caseBackends())];
     }
 
-    return ['applicable' => false, 'reason' => 'case is about ' . \implode(', ', $case->caseBackends())];
+    if ($backend === 'php'
+        && \preg_match('/^base\/Control\/Concurrent(?:-|$)/', $case->name) === 1
+        && ! (\extension_loaded('parallel') && \class_exists('parallel\\Sync'))) {
+        return [
+            'applicable' => false,
+            'reason' => 'PHP concurrency needs a ZTS build with ext-parallel; this runtime is NTS without ext-parallel',
+        ];
+    }
+
+    if ($case->name === 'repl/backends'
+        && (\Moggi\Backend\Inspect\findJavapBinary() === null
+            || \Moggi\Backend\DotNet\resolveDotnetExecutable() === null)) {
+        return [
+            'applicable' => false,
+            'reason' => 'switching the REPL to the jvm and dotnet backends needs javap (a JDK) and the dotnet SDK',
+        ];
+    }
+
+    return null;
 }
 
 /**

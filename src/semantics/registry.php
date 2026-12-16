@@ -47,7 +47,26 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
 {
     $interface = $importContext->interface;
 
+    // A name this module declares itself shadows whatever an import spelled the
+    // same way, exactly as a local type declaration does below. Without this an
+    // import of `Data.List` (through `Prelude`) replaced `Data.Map`'s own
+    // `lookup` with the list one, so `findWithDefault` and `member` lowered to
+    // `Data.List.lookup` and crashed on a `Map` at run time. An instance method
+    // is not a top-level declaration: it keeps resolving to the class method.
+    $declaredValueNames = [];
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\FunctionDecl && ! $item->instanceMethod) {
+            $declaredValueNames[$item->name] = true;
+        } elseif ($item instanceof Ast\ForeignImportDecl) {
+            $declaredValueNames[$item->name] = true;
+        }
+    }
+
     foreach ($interface->env() as $name => $scheme) {
+        if (isset($declaredValueNames[$name])) {
+            continue;
+        }
+
         $state->env[$name] = $scheme;
     }
 
@@ -115,7 +134,17 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
 
     $state->ambiguousImports = $interface->ambiguousNames();
     $state->classModuleScopes = $importContext->classScopes;
-    $state->externalFns = $interface->externalFns();
+
+    // The import's call target is for names this module does not declare itself.
+    // Otherwise a module that defines `lookup` and also imports it (a `Prelude`
+    // re-export of `Data.List`) lowered its own calls to the imported function,
+    // which is how `Data.Map.findWithDefault` came to call `Data.List.lookup` on
+    // a `Map`.
+    $externalFns = $interface->externalFns();
+    foreach (\array_keys($declaredValueNames) as $name) {
+        unset($externalFns[$name]);
+    }
+    $state->externalFns = $externalFns;
 
     $world = $importContext->instanceWorld;
     $state->instanceWorld = $world;
@@ -132,8 +161,33 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
     syncAssociatedFamiliesFromClasses($state);
 }
 
+/**
+ * Enter every data type a program declares in the kind table, at its arity.
+ *
+ * A declaration may name a type declared further down the file:
+ *
+ *   data View m = OnEvent (Handlers m) (View m)
+ *   data Handlers m = Handlers { … }
+ *
+ * The use is kind-checked while `View` is registered, before `Handlers` is, so
+ * the whole file's names have to be in the table first. The declaration's own
+ * body replaces the arity-only entry with the inferred kind
+ * ({@see Types\registerData}).
+ */
+function registerLocalTypeArities(TypeCheckState $state, Ast\Program $program): void
+{
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\DataDecl
+            && ! isset($state->kindEnv[Kinds\canonicalTypeConName($item->name)])) {
+            Kinds\registerTypeKind($state, $item->name, Kinds\dataKind(\count($item->params)));
+        }
+    }
+}
+
 function registerTypeDeclarations(TypeCheckState $state, Ast\Program $program): void
 {
+    registerLocalTypeArities($state, $program);
+
     foreach ($program->items as $item) {
         if ($item instanceof Ast\DataDecl) {
             shadowImportedType($state, $item->name);

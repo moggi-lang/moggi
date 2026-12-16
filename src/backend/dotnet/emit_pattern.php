@@ -17,6 +17,12 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pat, string $scrut, string $f
 
         return;
     }
+    if ($pat instanceof IR\PatAs) {
+        $env->locals[$pat->name] = $scrut;
+        emitPatternTest($env, $pat->pattern, $scrut, $fail);
+
+        return;
+    }
     if ($pat instanceof IR\PatNil) {
         $env->m->load($scrut);
         $env->m->emit('brtrue ' . $fail);

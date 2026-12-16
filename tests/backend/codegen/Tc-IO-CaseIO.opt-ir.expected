@@ -38,21 +38,24 @@ module
             t8 = call System.IO::__w_putStrLn("yes")
             ret ()
         arm False
-            t9 = io_call error("no")
+            t9 = io_call Moggi.Err::error("no")
             io_run t9
             ret ()
       ret ()
   function main()
-      t20 = io_assign_action
-          t19 = call __w_main()
-        result t19
-      ret t20
+      t21 = io_assign_action
+          t20 = call __w_main()
+        result t20
+      ret t21
   function __w_main()
       t12 = call System.IO::__w_putStrLn("linear")
       t13 = call __w_emitWhen(@True)
       t14 = call System.IO::__w_putStrLn("deferred")
-      t15 = call System.IO::__w_putStrLn("before")
-      t16 = call __w_pick(@True)
-      t17 = call System.IO::__w_putStrLn("error-branch")
-      t18 = call __w_pickOrError(@True)
+      t16 = io_assign_action
+          t15 = call __w_pick(@True)
+        result ()
+      t17 = call System.IO::__w_putStrLn("before")
+      io_run t16
+      t18 = call System.IO::__w_putStrLn("error-branch")
+      t19 = call __w_pickOrError(@True)
       ret ()

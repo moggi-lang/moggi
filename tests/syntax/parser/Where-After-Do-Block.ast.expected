@@ -1,0 +1,31 @@
+program
+  function run :: Bool -> IO () -> IO ()
+    pat_var flag
+    pat_var body
+    where
+      do
+        do_stmt
+          infix $
+            apply
+              variable when
+              variable flag
+            apply
+              variable putStrLn
+              string "on"
+        do_stmt
+          variable body
+      binding
+        pat_var when
+        lambda
+          pat_var b
+          pat_var action
+          case
+            variable b
+            alt
+              pat_con True
+              variable action
+            alt
+              pat_con False
+              apply
+                variable pure
+                tuple

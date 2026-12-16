@@ -98,6 +98,11 @@ function parseModuleExportList(ParserState $state): array
         while (isAt($state, TokenKind::DocSection)) {
             $currentSection = advance($state)->lexeme;
         }
+        // A `-- |` line above an export item documents that item; it is not
+        // itself an item, so it never needs a comma around it.
+        while (isDocTokenKind(peek($state)->kind)) {
+            advance($state);
+        }
         if (isAt($state, TokenKind::RParen)) {
             break;
         }

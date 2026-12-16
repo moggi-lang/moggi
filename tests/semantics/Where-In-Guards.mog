@@ -1,0 +1,17 @@
+module Main
+
+-- The `where` binding `cap` is read by the first guard and by both bodies.
+label :: Int -> String
+label n
+  | n > cap = "over"
+  | n > 0 = "small " <> show limit
+  | otherwise = "none"
+  where
+    cap = 10
+    limit = cap * 2
+
+main :: IO ()
+main = do
+  putStrLn (label 20)
+  putStrLn (label 3)
+  putStrLn (label 0)

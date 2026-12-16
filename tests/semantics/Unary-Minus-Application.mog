@@ -1,0 +1,14 @@
+-- Negation takes an operand at its own precedence, so application binds into
+-- it: `-abs x` negates `abs x`, not the function `abs` itself.
+module Main where
+
+f :: Int -> Int
+f x = -abs x
+
+g :: Int -> Int
+g x = - x * 2
+
+main :: IO ()
+main = do
+  print (f 5)
+  print (g 3)

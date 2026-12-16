@@ -1897,6 +1897,7 @@ function zonkInferredTypesInPattern(TypeCheckState $state, ?Ast\AstNode $pattern
                 zonkInferredTypesInPattern($state, $field->pattern);
             }
         })(),
+        Ast\PatAs::class => zonkInferredTypesInPattern($state, $pattern->pattern),
         Ast\PatView::class => zonkInferredTypesInPattern($state, $pattern->pattern),
         default => null,
     };

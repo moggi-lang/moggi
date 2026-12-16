@@ -38,16 +38,35 @@ function __apply(callable|array $fn, mixed ...$args): mixed
         $applied = \count($fn) - 3;
         $incoming = \count($args);
 
-        if ($applied + $incoming >= $arity) {
-            $need = $arity - $applied;
-            $name = $fn[2];
+        if ($applied + $incoming < $arity) {
+            if ($incoming === 1) {
+                $fn[] = $args[0];
 
-            if ($need === 0) {
-                return $name(...\array_slice($fn, 3, $arity));
+                return $fn;
             }
-            if ($applied === 0) {
-                return $name(...\array_slice($args, 0, $arity));
+            foreach ($args as $arg) {
+                $fn[] = $arg;
             }
+
+            return $fn;
+        }
+
+        $need = $arity - $applied;
+        $name = $fn[2];
+
+        if ($need <= 0) {
+            $result = $name(...\array_slice($fn, 3, $arity));
+
+            return __applyRemaining($result, $incoming === 0 ? [] : $args);
+        }
+
+        if ($applied === 0) {
+            $result = $name(...\array_slice($args, 0, $arity));
+
+            return __applyRemaining($result, $incoming === $arity ? [] : \array_slice($args, $arity));
+        }
+
+        if ($incoming === $need) {
             if ($need === 1) {
                 $last = $args[0];
 
@@ -85,16 +104,13 @@ function __apply(callable|array $fn, mixed ...$args): mixed
             return $name(...$result);
         }
 
-        if ($incoming === 1) {
-            $fn[] = $args[0];
+        // More arguments than this stage takes: saturate the cell, then apply
+        // the rest to its result, which can itself be a partial cell or a
+        // function (composition applied by foldr, for example).
+        $all = [...\array_slice($fn, 3), ...\array_slice($args, 0, $need)];
+        $result = $name(...$all);
 
-            return $fn;
-        }
-        foreach ($args as $arg) {
-            $fn[] = $arg;
-        }
-
-        return $fn;
+        return __applyRemaining($result, \array_slice($args, $need));
     }
 
     $callable = $fn;
@@ -104,11 +120,44 @@ function __apply(callable|array $fn, mixed ...$args): mixed
 
     $ref = new \ReflectionFunction($callable);
     $arity = $ref->getNumberOfParameters();
-    if (\count($args) < $arity) {
+    $incoming = \count($args);
+    if ($ref->isVariadic() && $incoming >= 1) {
+        return $callable(...$args);
+    }
+    if ($incoming < $arity) {
         return ['__partial', $arity, $callable, ...$args];
     }
+    if ($incoming === $arity) {
+        return $callable(...$args);
+    }
 
-    return $callable(...$args);
+    $result = $callable(...\array_slice($args, 0, $arity));
+
+    return __applyRemaining($result, \array_slice($args, $arity));
+}
+
+/**
+ * Apply arguments left over after one curried stage saturated.
+ *
+ * A stage that returns a partial cell or a callable hands the stage on, so
+ * composition applied by `foldr` works. A stage that returns a plain value
+ * keeps the existing permissive contract: extra arguments are ignored.
+ *
+ * @param list<mixed> $args
+ */
+function __applyRemaining(mixed $result, array $args): mixed
+{
+    if ($args === []) {
+        return $result;
+    }
+    if (\is_array($result) && ($result[0] ?? null) === '__partial') {
+        return __apply($result, ...$args);
+    }
+    if (\is_callable($result)) {
+        return __apply($result, ...$args);
+    }
+
+    return $result;
 }
 
 /**
@@ -426,6 +475,19 @@ function concurrentMyThreadId(): int
 const CONCURRENT_MVAR_SERIALIZED = "\0moggi:mvar\0";
 
 /**
+ * Whether a value is an instance of one of the optional `parallel` classes.
+ *
+ * The extension is not part of this PHP build, so naming `parallel\Sync` or
+ * `parallel\Channel` in an `instanceof` would leave an unresolved class name in
+ * the compiler's class-reference scan. Matching the class string keeps the
+ * runtime independent of the extension's presence in the source tree.
+ */
+function concurrentIsParallelClass(mixed $value, string $class): bool
+{
+    return \is_object($value) && $value::class === 'parallel\\' . $class;
+}
+
+/**
  * Turn an MVar value into something an `ext-parallel` channel accepts.
  *
  * Channels carry scalars and `parallel` objects only, so arrays (and ordinary
@@ -497,8 +559,8 @@ function concurrentMVarTransferable(mixed $value): mixed
     }
 
     if (($value[0] ?? null) === '__mvar'
-        && ($value[1] ?? null) instanceof \parallel\Sync
-        && ($value[2] ?? null) instanceof \parallel\Channel) {
+        && concurrentIsParallelClass($value[1] ?? null, 'Sync')
+        && concurrentIsParallelClass($value[2] ?? null, 'Channel')) {
         $name = 'moggi:mvar:' . \getmypid() . ':' . \bin2hex(\random_bytes(16));
         $relay = \parallel\Channel::make($name, 2);
         $relay->send($value[1]);
@@ -525,7 +587,8 @@ function concurrentMVarRestore(mixed $value): mixed
         $state = $relay->recv();
         $cell = $relay->recv();
         $relay->close();
-        if (! $state instanceof \parallel\Sync || ! $cell instanceof \parallel\Channel) {
+        if (! concurrentIsParallelClass($state, 'Sync')
+            || ! concurrentIsParallelClass($cell, 'Channel')) {
             throw new \RuntimeException('MVar relay did not carry a valid MVar handle');
         }
 

@@ -1321,13 +1321,17 @@ function registerTypeKind(TypeCheckState $state, string $name, Kind $kind, ?stri
 {
     $canonical = canonicalTypeConName($name);
     $state->kindEnv[$canonical] = $kind;
-    $state->kindEnvByArity[$canonical][kindArity($kind)] ??= $kind;
+    // A later registration for the same name and arity replaces an earlier one:
+    // the arity-only kind a program's names are entered with before its bodies
+    // are checked ({@see Registry\registerLocalTypeArities}) gives way to the
+    // kind its declaration infers.
+    $state->kindEnvByArity[$canonical][kindArity($kind)] = $kind;
 
     $declaredIn = $module
         ?? ($state->data[$name]['declaringModule'] ?? null)
         ?? ($state->currentModule ?? $state->module ?? null);
     if (\is_string($declaredIn) && $declaredIn !== '') {
-        $state->kindEnvByModule[$declaredIn][$canonical] ??= $kind;
+        $state->kindEnvByModule[$declaredIn][$canonical] = $kind;
     }
 }
 

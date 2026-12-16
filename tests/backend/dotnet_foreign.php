@@ -13,6 +13,11 @@ $assert = static function (bool $condition, string $message): void {
     }
 };
 
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() === null) {
+    \fwrite(\STDERR, "dotnet foreign tests need the dotnet SDK\n");
+    exit(2);
+}
+
 \Moggi\Modules\setStdlibLibPath($root . '/libraries/base/src');
 
 $work = createTempDir('moggi-dotnet-foreign');

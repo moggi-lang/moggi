@@ -98,6 +98,12 @@ function arrowArity(?Ast\TypeNode $type): int
 
 function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
+    // A node this pass already produced is the answer: normalizing it again
+    // would wrap an action in an action and give one effect two boxes.
+    if ($expr instanceof Ast\IoStatementExpression) {
+        return $expr;
+    }
+
     if ($expr instanceof Ast\TypeAsc) {
         $inner = normalizeIoBody($expr->expr, $counter);
         if ($inner->line === 0 && $expr->line > 0) {
@@ -178,39 +184,34 @@ function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
         );
     }
 
-    return new Ast\IoAction(normalizePureExpr($expr, $counter), $expr->line, $expr->col, $expr->endCol);
+    return new Ast\IoAction(normalizePureExprBody($expr, $counter), $expr->line, $expr->col, $expr->endCol);
 }
 
 /**
  * Sequence a `let`/`where` group in front of the IO body it scopes.
  *
  * A `where` on an IO body used to normalize its bindings and then drop them,
- * leaving every reference in the body unresolved in IR. A pure binding becomes
- * an `IoLet` and an IO-typed one an `IoLetAction`, which is what a `let` in the
- * same position already produced.
+ * leaving every reference in the body unresolved in IR. The bindings go in front
+ * of the body as one `IoLet` group, whether their values are pure or actions: a
+ * `let`-bound action is a value, as it is in Haskell.
  *
  * @param list<Ast\Binding> $bindings
  */
 function normalizeIoBindings(array $bindings, Ast\AstNode $bodyExpr, Ast\AstNode $location, int &$counter): Ast\AstNode
 {
     $stmts = [];
-    $pureBindings = [];
+    $groupBindings = [];
     foreach ($bindings as $binding) {
-        if (exprHasIoType($binding->value)) {
-            $stmts[] = new Ast\IoLetAction(
-                $binding->pattern,
-                normalizeIoBody($binding->value, $counter),
-            );
-
-            continue;
-        }
-
-        $binding->value = normalizePureExpr($binding->value, $counter);
-        $pureBindings[] = $binding;
+        // One group stays one group: its members are mutually recursive, so a
+        // value may name an action and an action may name a value.
+        $binding->value = exprHasIoType($binding->value)
+            ? normalizeIoBody($binding->value, $counter)
+            : normalizePureExpr($binding->value, $counter);
+        $groupBindings[] = $binding;
     }
 
-    if ($pureBindings !== []) {
-        $stmts[] = new Ast\IoLet($pureBindings);
+    if ($groupBindings !== []) {
+        $stmts[] = new Ast\IoLet($groupBindings);
     }
 
     $body = normalizeIoBody($bodyExpr, $counter);
@@ -269,9 +270,25 @@ function ioBodyAsStmts(Ast\AstNode $body): array
 
 function normalizePureExpr(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
+    // An `IO` expression is a value, so an action held inside a pure expression
+    // — a `let`-bound action, an argument, a lambda body — is normalised as the
+    // action it is. Lowering boxes it where its value is wanted.
+    if (exprHasIoType($expr) && ! $expr instanceof Ast\IoStatementExpression) {
+        return normalizeIoBody($expr, $counter);
+    }
+
+    return normalizePureExprBody($expr, $counter);
+}
+
+/** The expression's own shape, with its subterms normalised where they sit. */
+function normalizePureExprBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
+{
     return match ($expr::class) {
         Ast\Apply::class => (function () use ($expr, &$counter): Ast\AstNode {
-            $expr->function = normalizePureExpr($expr->function, $counter);
+            // The callee is applied, not evaluated as an action value: an overloaded
+            // function's node can carry its instantiated result type (`IO a`) even
+            // though it is only waiting for its evidence arguments.
+            $expr->function = normalizePureExprBody($expr->function, $counter);
             $expr->argument = normalizePureExpr($expr->argument, $counter);
 
             return $expr;

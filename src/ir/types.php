@@ -41,8 +41,6 @@ enum IoStatementForm: string
     case Case = 'case';
     /** A nested `do`: a computation boxed or run in place. */
     case Sequence = 'sequence';
-    /** A variable bound by a `let` to an action: the store holds the action it defers. */
-    case Deferred = 'deferred';
     /** Everything else: a call, a foreign op, a primop — the action ABI classifies it. */
     case Action = 'action';
 }
@@ -61,8 +59,6 @@ enum IoStatementKind: string
 {
     /** `let …`: opens a binding group. */
     case Let = 'let';
-    /** `let x = <action>`: binds an action for a later use, without running it. */
-    case LetAction = 'let-action';
     /** `p <- <statement>`: runs the statement and binds its result to a pattern. */
     case Bind = 'bind';
     /** A bare statement: evaluate it, or run it for its effect. */
@@ -494,6 +490,23 @@ final class PatVar implements Pattern
     public function __construct(
         public string $name,
         public ?int $binderId = null,
+    ) {
+    }
+}
+
+/**
+ * `name@pattern`: test `pattern` and bind the whole matched value as `name`.
+ *
+ * The node is a pattern like any other: the arms test the inner shape and the
+ * bindings give `name` the scrutinee itself, so nothing below has to know that
+ * the source wrote the binder inline.
+ */
+final class PatAs implements Pattern
+{
+    public function __construct(
+        public string $name,
+        public ?int $binderId,
+        public Pattern $pattern,
     ) {
     }
 }
@@ -1020,7 +1033,6 @@ final class LowerCtx
      * @param array<string, list<string>> $data
      * @param array<string, true> $newtypes constructor names declared via `newtype`
      * @param list<string> $externalFnNames
-     * @param array<int, Ast\AstNode> $ioActionStore pending IO actions, keyed by binder identity
      * @param array<string, int> $functionArity
      * @param array<string, true> $actionReturningEntries
      */
@@ -1031,7 +1043,6 @@ final class LowerCtx
         public array $data = [],
         public array $newtypes = [],
         public array $externalFnNames = [],
-        public array $ioActionStore = [],
         public bool $hasIoRun = false,
         public bool $hasIoAssignAction = false,
         public array $functionArity = [],
@@ -1050,6 +1061,18 @@ final class LowerCtx
          * @var array<int, Operand>
          */
         public array $binders = [],
+        /**
+         * The entries this function's own `let`/`where` declarations lowered to, by source name.
+         *
+         * A use the checker resolves to a declaration rather than to a binder (a sibling of a
+         * nested scope, a `where`-bound function read inside a lifted lambda) has no binder to
+         * answer for it, and `$env` holds only what the current scope bound. This map is what the
+         * enclosing function built for those declarations, so such a use names their entry instead
+         * of its spelling.
+         *
+         * @var array<string, Operand>
+         */
+        public array $entries = [],
         /** @var array<string, true> `<Module>::<name>` of bindings whose body is the host boolean `true` */
         public array $trueBindings = [],
         public bool $inActionBox = false,

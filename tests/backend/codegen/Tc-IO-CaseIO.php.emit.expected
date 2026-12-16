@@ -2,7 +2,7 @@
 
 namespace Tc\IO\CaseIO;
 
-const __MOGGI_MAP = [[14 => 0, 23 => 4, 27 => 5, 34 => 1, 43 => 6, 47 => 7, 54 => 2, 63 => 8, 67 => 9, 68 => 9, 75 => 3, 83 => 10, 84 => 11, 85 => 12, 86 => 13, 87 => 14, 88 => 15, 89 => 16], ['Tc\\IO\\CaseIO\\emitWhen' => 0, 'Tc\\IO\\CaseIO\\__w_emitWhen' => 0, 'Tc\\IO\\CaseIO\\pick' => 1, 'Tc\\IO\\CaseIO\\__w_pick' => 1, 'Tc\\IO\\CaseIO\\pickOrError' => 2, 'Tc\\IO\\CaseIO\\__w_pickOrError' => 2, 'Tc\\IO\\CaseIO\\main' => 3, 'Tc\\IO\\CaseIO\\__w_main' => 3], ['Tc\\IO\\CaseIO\\emitWhen', 'Tc\\IO\\CaseIO\\pick', 'Tc\\IO\\CaseIO\\pickOrError', 'Tc\\IO\\CaseIO\\main'], ['Tc\\IO\\CaseIO\\__w_emitWhen', 'Tc\\IO\\CaseIO\\__w_pick', 'Tc\\IO\\CaseIO\\__w_pickOrError', 'Tc\\IO\\CaseIO\\__w_main'], [[0, 0, 6, 14], [1, 0, 11, 10], [2, 0, 16, 17], [3, 0, 21, 8], [0, 0, 7, 11], [0, 0, 8, 12], [1, 0, 12, 11], [1, 0, 13, 12], [2, 0, 17, 11], [2, 0, 18, 12], [3, 0, 22, 3], [3, 0, 23, 3], [3, 0, 24, 3], [3, 0, 26, 3], [3, 0, 25, 13], [3, 0, 28, 3], [3, 0, 29, 3]], ['Tc.IO.CaseIO.emitWhen', 'Tc.IO.CaseIO.pick', 'Tc.IO.CaseIO.pickOrError', 'Tc.IO.CaseIO.main'], ['tests/backend/codegen/Tc-IO-CaseIO.mog']];
+const __MOGGI_MAP = [[14 => 0, 23 => 4, 27 => 5, 34 => 1, 43 => 6, 47 => 7, 54 => 2, 63 => 8, 67 => 9, 68 => 9, 75 => 3, 83 => 10, 84 => 11, 85 => 12, 86 => 13, 87 => 13, 90 => 14, 91 => 15, 92 => 16, 93 => 17], ['Tc\\IO\\CaseIO\\emitWhen' => 0, 'Tc\\IO\\CaseIO\\__w_emitWhen' => 0, 'Tc\\IO\\CaseIO\\pick' => 1, 'Tc\\IO\\CaseIO\\__w_pick' => 1, 'Tc\\IO\\CaseIO\\pickOrError' => 2, 'Tc\\IO\\CaseIO\\__w_pickOrError' => 2, 'Tc\\IO\\CaseIO\\main' => 3, 'Tc\\IO\\CaseIO\\__w_main' => 3], ['Tc\\IO\\CaseIO\\emitWhen', 'Tc\\IO\\CaseIO\\pick', 'Tc\\IO\\CaseIO\\pickOrError', 'Tc\\IO\\CaseIO\\main'], ['Tc\\IO\\CaseIO\\__w_emitWhen', 'Tc\\IO\\CaseIO\\__w_pick', 'Tc\\IO\\CaseIO\\__w_pickOrError', 'Tc\\IO\\CaseIO\\__w_main'], [[0, 0, 6, 14], [1, 0, 11, 10], [2, 0, 16, 17], [3, 0, 21, 8], [0, 0, 7, 11], [0, 0, 8, 12], [1, 0, 12, 11], [1, 0, 13, 12], [2, 0, 17, 11], [2, 0, 18, 12], [3, 0, 22, 3], [3, 0, 23, 3], [3, 0, 24, 3], [3, 0, 25, 13], [3, 0, 26, 3], [3, 0, 27, 3], [3, 0, 28, 3], [3, 0, 29, 3]], ['Tc.IO.CaseIO.emitWhen', 'Tc.IO.CaseIO.pick', 'Tc.IO.CaseIO.pickOrError', 'Tc.IO.CaseIO.main'], ['tests/backend/codegen/Tc-IO-CaseIO.mog']];
 
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Err.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
@@ -64,7 +64,7 @@ function __w_pickOrError($b) {
         return null;
     }
     elseif ($b === false) {
-        $__t9 = error("no");
+        $__t9 = \Moggi\Err\error("no");
         \Moggi\ioRun($__t9);
         return null;
     }
@@ -72,20 +72,24 @@ function __w_pickOrError($b) {
 }
 
 function main() {
-    $__t20 = ['__io', static function(): mixed {
-        $__t19 = __w_main();
-        return $__t19;
+    $__t21 = ['__io', static function(): mixed {
+        $__t20 = __w_main();
+        return $__t20;
     }];
-    return $__t20;
+    return $__t21;
 }
 
 function __w_main() {
     $__t12 = \System\IO\__w_putStrLn("linear");
     $__t13 = __w_emitWhen(true);
     $__t14 = \System\IO\__w_putStrLn("deferred");
-    $__t15 = \System\IO\__w_putStrLn("before");
-    $__t16 = __w_pick(true);
-    $__t17 = \System\IO\__w_putStrLn("error-branch");
-    $__t18 = __w_pickOrError(true);
+    $__t16 = ['__io', static function(): mixed {
+        $__t15 = __w_pick(true);
+        return null;
+    }];
+    $__t17 = \System\IO\__w_putStrLn("before");
+    \Moggi\ioRun($__t16);
+    $__t18 = \System\IO\__w_putStrLn("error-branch");
+    $__t19 = __w_pickOrError(true);
     return null;
 }

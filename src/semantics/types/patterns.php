@@ -106,6 +106,7 @@ function overloadedLiteralPatternNode(TypeCheckState $state, Ast\AstNode $patter
         }
 
         $binder = new Ast\PatVar('__litpat', $pattern->line, $pattern->col, $pattern->endCol);
+        $binder->patternType = $pattern->patternType;
         $binder->binderId = ++$state->nextBinderId;
         $name = '__litpat' . $binder->binderId;
         $binder->name = $name;
@@ -274,6 +275,15 @@ function declarePatternBinders(TypeCheckState $state, Ast\AstNode $pattern, arra
                 $walk($pattern->head);
                 $walk($pattern->tail);
             })(),
+            Ast\PatAs::class => (static function () use ($pattern, $state, &$env, &$declared, $walk): void {
+                $pattern->binderId ??= ++$state->nextBinderId;
+                $state->registerBinder($pattern->name, $pattern->binderId);
+                $entry = scheme(freshType($state), []);
+                $entry->binderId = $pattern->binderId;
+                $env[binderKey($pattern->binderId)] = $entry;
+                $declared[$pattern->name] = $pattern->binderId;
+                $walk($pattern->pattern);
+            })(),
             Ast\PatView::class => (static function () use ($pattern, $walk): void {
                 $walk($pattern->pattern);
             })(),
@@ -287,6 +297,12 @@ function declarePatternBinders(TypeCheckState $state, Ast\AstNode $pattern, arra
 
 function bindPattern(TypeCheckState $state, Ast\AstNode $pattern, Type $expected, array $env, bool $generalize = false, array $constraints = []): array
 {
+    if ($pattern->patternType !== null) {
+        $annotated = astType($state, $pattern->patternType);
+        unify($state, $expected, $annotated, $pattern);
+        $expected = prune($state, $annotated);
+    }
+
     return match ($pattern::class) {
         Ast\PatWild::class => [$expected, $env],
         Ast\PatVar::class => (static function () use ($state, $pattern, $expected, $env, $generalize, $constraints): array {
@@ -320,9 +336,31 @@ function bindPattern(TypeCheckState $state, Ast\AstNode $pattern, Type $expected
         Ast\PatTuple::class => bindTuplePattern($state, $pattern, $expected, $env, $generalize, $constraints),
         Ast\PatNil::class => bindNilPattern($state, $expected, $env),
         Ast\PatCons::class => bindConsPattern($state, $pattern, $expected, $env, $generalize, $constraints),
+        Ast\PatAs::class => bindAsPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         Ast\PatView::class => bindViewPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         default => throw typeFail($state, 'unsupported pattern ' . $pattern::class),
     };
+}
+
+/**
+ * Bind an as-pattern: the name takes the whole value the sub-pattern matches.
+ *
+ * The name is bound at the type the sub-pattern is matched against, so
+ * `c@(x : xs)` has `c :: [a]` and both bindings carry one type; the
+ * sub-pattern then binds its own names exactly as it would alone.
+ */
+function bindAsPattern(TypeCheckState $state, Ast\PatAs $pattern, Type $expected, array $env, bool $generalize, array $constraints): array
+{
+    $pattern->binderId ??= ++$state->nextBinderId;
+    $state->registerBinder($pattern->name, $pattern->binderId);
+    [$type, $env] = bindVar($state, $pattern->binderId, $pattern->name, $expected, $env, $generalize, $constraints);
+    if (isset($env[binderKey($pattern->binderId)])) {
+        $env[binderKey($pattern->binderId)]->binderId = $pattern->binderId;
+    }
+    $pattern->inferredInternalType = prune($state, $type);
+    $pattern->inferredType = internalTypeToAst(prune($state, $type), $state->subst);
+
+    return bindPattern($state, $pattern->pattern, $expected, $env, $generalize, $constraints);
 }
 
 /**

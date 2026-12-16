@@ -137,7 +137,7 @@ function recordFieldSelectorDecls(TypeCheckState $state, Ast\DataDecl $decl, arr
         $body = new Ast\CaseExpr(new Ast\Variable('__record'), $alts);
         $body->exhaustiveCheck = $info['total'];
 
-        $decls[] = new Ast\FunctionDecl(
+        $selector = new Ast\FunctionDecl(
             $fieldName,
             null,
             [new Ast\PatVar('__record')],
@@ -146,6 +146,8 @@ function recordFieldSelectorDecls(TypeCheckState $state, Ast\DataDecl $decl, arr
             col: $decl->col ?? 0,
             endCol: $decl->endCol ?? 0,
         );
+        $selector->generatedSelector = true;
+        $decls[] = $selector;
     }
 
     return $decls;

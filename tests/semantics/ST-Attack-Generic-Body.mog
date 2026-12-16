@@ -1,0 +1,11 @@
+-- The signature's `s` comes from the argument, but the body returns a cell of
+-- a *new* run's thread. The signature must not make that cell the caller's.
+module Bad.ST.GenericBody
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+sneak :: Box s -> STRef s Int
+sneak _ = runST (newSTRef 0)

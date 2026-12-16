@@ -287,16 +287,18 @@ function lexNumericEscape(
     $col += 2;
 
     if ($kind === 'x') {
+        // Greedy, like GHC: `\x` takes one or more hex digits, so `\x0300`
+        // is U+0300 and `\x41` is `A`.
         $digits = '';
-        for ($k = 0; $k < 2; ++$k) {
-            if ($i >= $len || ! \ctype_xdigit($source[$i])) {
-                throw lexError('invalid \\x escape: expected exactly 2 hex digits', $source, $filename, $line, $startCol, $col);
-            }
+        while ($i < $len && \ctype_xdigit($source[$i])) {
             $digits .= $source[$i];
             ++$i;
             ++$col;
         }
-        $cp = (int) \hexdec($digits);
+        if ($digits === '') {
+            throw lexError('invalid \\x escape: expected at least one hex digit', $source, $filename, $line, $startCol, $col);
+        }
+        $cp = \strlen($digits) > 6 ? 0x110000 : (int) \hexdec($digits);
     } else {
         if ($i >= $len || $source[$i] !== '{') {
             throw lexError('invalid \\u escape: expected { after \\u', $source, $filename, $line, $startCol, $col);
@@ -340,6 +342,54 @@ function lexNumericEscape(
     }
 
     return $cp;
+}
+
+/**
+ * The named escapes of the Haskell report: the single-letter ones (`\a`, `\b`,
+ * `\f`, `\v`, plus `\n` `\r` `\t` `\\` `\'` `\"`) and the ASCII mnemonics
+ * (`\NUL`, `\SOH` … `\US`, `\SP`, `\DEL`).
+ *
+ * Returns the scalar and the number of source characters the escape spans
+ * (backslash included), or null when `$source[$i]` starts no known escape.
+ * Mnemonics are matched longest first, so `\SOH` wins over `\SO`.
+ *
+ * @return array{int, int}|null
+ */
+function lexNamedEscape(string $source, int $i): ?array
+{
+    static $names = null;
+    if ($names === null) {
+        $names = [
+            'NUL' => 0, 'SOH' => 1, 'STX' => 2, 'ETX' => 3, 'EOT' => 4,
+            'ENQ' => 5, 'ACK' => 6, 'BEL' => 7, 'BS' => 8, 'HT' => 9,
+            'LF' => 10, 'VT' => 11, 'FF' => 12, 'CR' => 13, 'SO' => 14,
+            'SI' => 15, 'DLE' => 16, 'DC1' => 17, 'DC2' => 18, 'DC3' => 19,
+            'DC4' => 20, 'NAK' => 21, 'SYN' => 22, 'ETB' => 23, 'CAN' => 24,
+            'EM' => 25, 'SUB' => 26, 'ESC' => 27, 'FS' => 28, 'GS' => 29,
+            'RS' => 30, 'US' => 31, 'SP' => 32, 'DEL' => 127,
+        ];
+        \uksort($names, static fn (string $a, string $b): int => \strlen($b) <=> \strlen($a));
+    }
+
+    static $single = [
+        'a' => 7, 'b' => 8, 'f' => 12, 'n' => 10, 'r' => 13, 't' => 9, 'v' => 11,
+        '\\' => 92, '\'' => 39, '"' => 34,
+    ];
+
+    $next = $source[$i + 1] ?? '';
+    if ($next === '') {
+        return null;
+    }
+    if (isset($single[$next])) {
+        return [$single[$next], 2];
+    }
+    foreach ($names as $name => $cp) {
+        if (\substr_compare($source, $name, $i + 1, \strlen($name)) === 0) {
+            return [$cp, \strlen($name) + 1];
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -660,6 +710,42 @@ function lex(string $source, string $filename = ''): array
         $startCol = $col;
 
         if (isDigit($c)) {
+            // `0x1F`, `0o17`, `0b101` — a radix prefix reads the digits that
+            // follow in that base. The token then carries the decimal spelling,
+            // so every later stage sees one spelling of an integer literal.
+            if ($c === '0' && $i + 1 < $len) {
+                $base = match (\strtolower($source[$i + 1])) {
+                    'x' => 16,
+                    'o' => 8,
+                    'b' => 2,
+                    default => 0,
+                };
+                if ($base !== 0) {
+                    $isRadixDigit = static fn (string $ch): bool => match ($base) {
+                        16 => \ctype_xdigit($ch),
+                        8 => $ch >= '0' && $ch <= '7',
+                        default => $ch === '0' || $ch === '1',
+                    };
+                    $end = $i + 2;
+                    $digits = '';
+                    while ($end < $len && $isRadixDigit($source[$end])) {
+                        $digits .= $source[$end];
+                        ++$end;
+                    }
+                    if ($digits !== '') {
+                        $value = 0;
+                        foreach (\str_split($digits) as $digit) {
+                            $value = $value * $base + (int) \hexdec($digit);
+                        }
+                        $col += $end - $i;
+                        $i = $end;
+                        $tokens[] = new Token(TokenKind::Integer, (string) $value, $startLine, $startCol);
+
+                        continue;
+                    }
+                }
+            }
+
             $start = $i;
             while ($i < $len && isDigit($source[$i])) {
                 ++$i;
@@ -711,14 +797,17 @@ function lex(string $source, string $filename = ''): array
                         continue;
                     }
 
-                    $value .= match ($next) {
-                        'n' => "\n",
-                        't' => "\t",
-                        'r' => "\r",
-                        '\\' => '\\',
-                        '"' => '"',
-                        default => $next,
-                    };
+                    $named = lexNamedEscape($source, $i);
+                    if ($named !== null) {
+                        [$cp, $width] = $named;
+                        $value .= \mb_chr($cp, 'UTF-8');
+                        $i += $width;
+                        $col += $width;
+
+                        continue;
+                    }
+
+                    $value .= $next;
                     $i += 2;
                     $col += 2;
 
@@ -793,14 +882,8 @@ function lex(string $source, string $filename = ''): array
                         continue;
                     }
 
-                    $cp = match ($next) {
-                        'n' => 0x0A,
-                        't' => 0x09,
-                        'r' => 0x0D,
-                        '\\' => 0x5C,
-                        '\'' => 0x27,
-                        default => null,
-                    };
+                    $named = lexNamedEscape($source, $i);
+                    $cp = $named === null ? null : $named[0];
 
                     if ($cp === null) {
                         throw lexError(
@@ -814,8 +897,9 @@ function lex(string $source, string $filename = ''): array
                     }
 
                     $scalars[] = $cp;
-                    $i += 2;
-                    $col += 2;
+                    $width = $named === null ? 2 : $named[1];
+                    $i += $width;
+                    $col += $width;
 
                     continue;
                 }

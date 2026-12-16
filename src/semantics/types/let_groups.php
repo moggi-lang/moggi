@@ -188,6 +188,50 @@ function tarjanScc(array $deps): array
 }
 
 /**
+ * Free variable names in a `do` block, relative to `$bound`.
+ *
+ * The block is walked as written, before it is desugared: a bind's pattern
+ * scopes over the statements after it and a `let` statement's names scope over
+ * those statements and over its own right-hand sides. A name used by a later
+ * statement is still a dependency of the enclosing binding, which is what the
+ * group analysis needs to see a recursive local function.
+ *
+ * @param list<Ast\AstNode> $stmts
+ * @param array<string, true> $bound
+ * @return array<string, true>
+ */
+function letExprFreeVarsInDoStmts(array $stmts, array $bound): array
+{
+    if ($stmts === []) {
+        return [];
+    }
+
+    $first = $stmts[0];
+    $rest = \array_slice($stmts, 1);
+
+    return match ($first::class) {
+        Ast\DoBind::class => letExprFreeVarsSet($first->expr, $bound)
+            + letExprFreeVarsInDoStmts($rest, $bound + patternBoundNames($first->pattern)),
+        Ast\DoLet::class => (static function () use ($first, $rest, $bound): array {
+            $local = $bound;
+            foreach ($first->bindings as $bind) {
+                $local += patternBoundNames($bind->pattern);
+            }
+
+            $free = [];
+            foreach ($first->bindings as $bind) {
+                $free += letExprFreeVarsSet($bind->expr, $local);
+            }
+
+            return $free + letExprFreeVarsInDoStmts($rest, $local);
+        })(),
+        Ast\DoExprStmt::class => letExprFreeVarsSet($first->expr, $bound)
+            + letExprFreeVarsInDoStmts($rest, $bound),
+        default => letExprFreeVarsSet($first, $bound),
+    };
+}
+
+/**
  * Free variable names in an expression, relative to `$bound`.
  *
  * @param array<string, true> $bound
@@ -251,10 +295,92 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\ForeignCall::class => letExprFreeVarsInList($expr->args, $bound),
         Ast\DoExpr::class => $expr->desugared !== null
             ? letExprFreeVarsSet($expr->desugared, $bound)
-            : [],
+            : letExprFreeVarsInDoStmts($expr->stmts, $bound),
         Ast\EvidenceMethod::class => isset($bound[$expr->evidence]) ? [] : [$expr->evidence => true],
+        // The strict-IO shapes: an action held by a binding is walked like the
+        // expression it holds, so a group of IO bindings keeps its order.
+        Ast\IoAction::class,
+        Ast\IoPure::class,
+        Ast\IoExpr::class => letExprFreeVarsSet($expr->expr, $bound),
+        Ast\IoBind::class => letExprFreeVarsSet(
+            $expr->expr,
+            $bound + patternBoundNames($expr->pattern),
+        ),
+        Ast\IoCase::class => letExprFreeVarsSet($expr->scrutinee, $bound)
+            + letExprFreeVarsInCaseArms($expr->alts, $bound),
+        Ast\IoSequence::class => letExprFreeVarsInIoStmts($expr->stmts, $bound),
+        Ast\IoLet::class => (static function () use ($expr, $bound): array {
+            $local = $bound;
+            foreach ($expr->bindings as $bind) {
+                $local += patternBoundNames($bind->pattern);
+            }
+
+            $free = [];
+            foreach ($expr->bindings as $bind) {
+                $free += letExprFreeVarsSet($bind->value, $local);
+            }
+
+            return $free;
+        })(),
         default => [],
     };
+}
+
+/**
+ * Free variable names in a strict-IO statement list, relative to `$bound`.
+ *
+ * Same scoping as {@see letExprFreeVarsInDoStmts()}: a bind's pattern and a
+ * `let` statement's names scope over the statements after them, and a `let`'s
+ * names scope over its own right-hand sides too.
+ *
+ * @param list<Ast\AstNode> $stmts
+ * @param array<string, true> $bound
+ * @return array<string, true>
+ */
+function letExprFreeVarsInIoStmts(array $stmts, array $bound): array
+{
+    if ($stmts === []) {
+        return [];
+    }
+
+    $first = $stmts[0];
+    $rest = \array_slice($stmts, 1);
+
+    return match ($first::class) {
+        Ast\IoBind::class => letExprFreeVarsSet($first->expr, $bound)
+            + letExprFreeVarsInIoStmts($rest, $bound + patternBoundNames($first->pattern)),
+        Ast\IoLet::class => (static function () use ($first, $rest, $bound): array {
+            $local = $bound;
+            foreach ($first->bindings as $bind) {
+                $local += patternBoundNames($bind->pattern);
+            }
+
+            $free = [];
+            foreach ($first->bindings as $bind) {
+                $free += letExprFreeVarsSet($bind->value, $local);
+            }
+
+            return $free + letExprFreeVarsInIoStmts($rest, $local);
+        })(),
+        Ast\IoExpr::class => letExprFreeVarsSet($first->expr, $bound)
+            + letExprFreeVarsInIoStmts($rest, $bound),
+        default => letExprFreeVarsSet($first, $bound) + letExprFreeVarsInIoStmts($rest, $bound),
+    };
+}
+
+/**
+ * @param list<Ast\Alt> $alts
+ * @param array<string, true> $bound
+ * @return array<string, true>
+ */
+function letExprFreeVarsInCaseArms(array $alts, array $bound): array
+{
+    $free = [];
+    foreach ($alts as $alt) {
+        $free += letExprFreeVarsSet($alt->body, $bound + patternBoundNames($alt->pattern));
+    }
+
+    return $free;
 }
 
 /**

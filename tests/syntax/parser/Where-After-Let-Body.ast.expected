@@ -1,0 +1,18 @@
+program
+  function double :: Int -> Int
+    pat_var x
+    where
+      let
+        binding
+          pat_var y
+          apply
+            variable plus
+            variable x
+        variable y
+      binding
+        pat_var plus
+        lambda
+          pat_var k
+          infix +
+            variable k
+            integer 1

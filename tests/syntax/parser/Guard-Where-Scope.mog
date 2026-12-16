@@ -1,0 +1,12 @@
+module Parser.GuardWhereScope where
+
+-- A `where` block on a guarded equation belongs to the whole equation: it is
+-- in scope in every guard and every body, not only in the last body. It must
+-- therefore wrap the guard list, not the last clause's expression.
+
+classify :: Int -> String
+classify x
+  | big = "big"
+  | otherwise = "small"
+  where
+    big = x > 10

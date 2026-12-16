@@ -71,7 +71,7 @@ function classify($n) {
         }
         if (true) {
             $m__0 = $n;
-            if (otherwise()) {
+            if (\Moggi\Internal\Base\otherwise()) {
                 return "not-positive-double";
                 break;
             }

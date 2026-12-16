@@ -178,6 +178,9 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
         $children = [];
         $fields = [];
         switch (true) {
+            case $pattern instanceof Ast\PatAs:
+                $children = [$publishPattern($pattern->pattern)];
+                break;
             case $pattern instanceof Ast\PatView:
                 $children = [$publishPattern($pattern->pattern)];
                 break;
@@ -207,8 +210,9 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
             $id,
             CheckedFunction::termOrigin($pattern),
             patternShape($pattern),
-            $pattern instanceof Ast\PatVar ? $pattern->binderId : null,
-            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatCon || $pattern instanceof Ast\PatRecord
+            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs ? $pattern->binderId : null,
+            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs
+                || $pattern instanceof Ast\PatCon || $pattern instanceof Ast\PatRecord
                 ? $pattern->name
                 : null,
             $pattern instanceof Ast\PatLit || $pattern instanceof Ast\PatChar ? $pattern->value : null,

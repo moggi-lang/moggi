@@ -30,8 +30,32 @@ function formatDoubleLiteral(float $value): string
         : $text . '.0';
 }
 
+/**
+ * A PHP double-quoted string whose bytes are the literal's bytes.
+ *
+ * JSON escapes are not PHP escapes: `\u001b` stays six characters inside
+ * double quotes, and a bare `$` interpolates. Control characters take PHP's
+ * `\u{…}` form (which is one character), everything else is written as itself,
+ * so UTF-8 text passes through unchanged.
+ */
 function exportStringLiteral(string $value): string
 {
-    return \json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $out = '"';
+    $length = \strlen($value);
+    for ($i = 0; $i < $length; ++$i) {
+        $byte = $value[$i];
+        $out .= match (true) {
+            $byte === '"' => '\\"',
+            $byte === '\\' => '\\\\',
+            $byte === '$' => '\\$',
+            $byte === "\n" => '\\n',
+            $byte === "\r" => '\\r',
+            $byte === "\t" => '\\t',
+            \ord($byte) < 0x20 || \ord($byte) === 0x7f => '\\u{' . \dechex(\ord($byte)) . '}',
+            default => $byte,
+        };
+    }
+
+    return $out . '"';
 }
 

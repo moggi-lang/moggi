@@ -12,5 +12,5 @@ use function Data\List\__ev_Applicative_List__m_99c1b9391b;
 use function Data\List\__ev_Functor_List__m_99c1b9391b;
 
 function useDemo() {
-    return applPure(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), 7);
+    return \Constrained\Provider\applPure(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), 7);
 }

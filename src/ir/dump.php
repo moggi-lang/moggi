@@ -162,6 +162,7 @@ function dumpPatternInline(IR\Pattern $pattern): string
         IR\PatTuple::class => '(' . \implode(', ', \array_map(dumpPatternInline(...), $pattern->elements)) . ')',
         IR\PatNil::class => '[]',
         IR\PatCons::class => dumpPatternInline($pattern->head) . ' : ' . dumpPatternInline($pattern->tail),
+        IR\PatAs::class => $pattern->name . '@' . dumpPatternInline($pattern->pattern),
         default => throw new \InvalidArgumentException('unknown pattern: ' . $pattern::class),
     };
 }

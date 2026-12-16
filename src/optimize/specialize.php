@@ -1750,10 +1750,6 @@ function qualifySourceModuleCallees(
         if (isBoolCtor($name)) {
             return $name;
         }
-        $sourceKind = $sourceFnNames[$name] ?? null;
-        if (isset($destLocalNames[$name]) && ! ($sourceKind instanceof IR\FunctionKind && $sourceKind->takesCaptures())) {
-            return $name;
-        }
         if (isset($sourceFnNames[$name])) {
             return resolvedSymbol($sourceModule, $name);
         }

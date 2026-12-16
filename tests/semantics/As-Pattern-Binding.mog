@@ -1,0 +1,43 @@
+-- `name@pat` is one pattern: it matches `pat` and also binds `name` to the
+-- whole matched value, at the same type as the pattern. The name is a binder
+-- like a parameter, so the body, a guard, a lambda and a nested pattern all
+-- see it.
+module Main where
+
+data Tree = Leaf Int | Node Tree Tree
+
+size :: Tree -> Int
+size (Leaf _) = 1
+size (Node l r) = 1 + size l + size r
+
+-- `t` is the whole node, so `size t` sees the value the constructor pattern
+-- matched, not a second copy of it.
+tagged :: Tree -> Int
+tagged t@(Node l r) = size t + tagged l + tagged r
+tagged (Leaf n) = n
+
+size2 :: [Int] -> Int
+size2 [] = 0
+size2 (_ : xs) = 1 + size2 xs
+
+-- The as-name in a guard, and in the same clause's body.
+positive :: [Int] -> Int
+positive all@(x : _) | size2 all > 1 = x
+positive all@(x : _) = x + size2 all
+positive [] = 0
+
+-- A nested as-pattern binds the inner value too.
+pick :: (Int, Int) -> Int
+pick outer@(x, y) = x + y + inner
+  where
+    inner = case outer of
+      p@(_, b) -> b
+
+main :: IO ()
+main = do
+  print (tagged (Node (Leaf 1) (Node (Leaf 2) (Leaf 3))))
+  print (positive [4, 5, 6])
+  print (positive [4])
+  print (positive [])
+  print (pick (10, 20))
+  print ((\l@(h : _) -> h) [9, 8])

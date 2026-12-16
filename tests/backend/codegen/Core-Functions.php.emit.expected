@@ -19,8 +19,8 @@ function add($x, $y) {
     return (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y));
 }
 
-function inc($_p1) {
-    return add(1, $_p1);
+function inc() {
+    return ['__partial', 2, '\\Main\\add', 1];
 }
 
 function useInc($x) {
@@ -59,20 +59,20 @@ function __fn_2b($x, $y) {
     return (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y));
 }
 
-function plus10($_p1) {
-    return __fn_2b(10, $_p1);
+function plus10() {
+    return ['__partial', 2, '\\Main\\__fn_2b', 10];
 }
 
 function triple($a, $b, $c) {
     return moggi_i64_add((\is_int($__m64 = $a + $b) ? $__m64 : moggi_u64_add($a, $b)), $c);
 }
 
-function step1($_p1, $_p2) {
-    return triple(1, $_p1, $_p2);
+function step1() {
+    return ['__partial', 3, '\\Main\\triple', 1];
 }
 
-function step2($_p1) {
-    return triple(1, 2, $_p1);
+function step2() {
+    return ['__partial', 3, '\\Main\\triple', 1, 2];
 }
 
 function step3() {
@@ -87,8 +87,8 @@ function always($x, $_p1) {
     return $x;
 }
 
-function polyPartial($_p1) {
-    return always(42, $_p1);
+function polyPartial() {
+    return ['__partial', 2, '\\Main\\always', 42];
 }
 
 function incLambda($x) {

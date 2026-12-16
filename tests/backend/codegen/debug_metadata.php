@@ -27,7 +27,19 @@ if (! \is_file($fixture)) {
     exit(1);
 }
 
-foreach (['jvm', 'dotnet'] as $backend) {
+$backends = [];
+if (\Moggi\Backend\Inspect\findJavapBinary() !== null) {
+    $backends[] = 'jvm';
+}
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() !== null) {
+    $backends[] = 'dotnet';
+}
+if ($backends === []) {
+    \fwrite(\STDERR, "debug metadata needs javap (a JDK) and the dotnet SDK; neither is installed\n");
+    exit(2);
+}
+
+foreach ($backends as $backend) {
     try {
         \Moggi\Modules\ProjectCache::clearCheckedModules();
         \Moggi\Modules\ProjectCache::clearPreparedProjects();

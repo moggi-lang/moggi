@@ -1,0 +1,16 @@
+module Parser.RecordFieldsLeadingComma where
+
+-- A record may put the comma that separates its fields at the start of the
+-- next field's line, so the fields line up one per line.
+data Options = Options
+  { optWidth  :: Int
+  , optHeight :: Int     -- ^ how many rows to draw
+  , optLabel  :: String
+  } deriving (Show, Eq)
+
+defaultOptions :: Options
+defaultOptions = Options
+  { optWidth = 80
+  , optHeight = 24
+  , optLabel = "main"
+  }

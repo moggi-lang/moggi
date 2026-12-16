@@ -1,0 +1,13 @@
+module Main where
+
+-- A function bound in `where` may call itself from the continuation of a `do`
+-- block. The block and the binding that holds it are one recursive group.
+countdown :: Int -> IO ()
+countdown n = go n
+  where
+    go m = do
+      x <- pure (m - 1)
+      if x >= 0 then go x else putStrLn "done"
+
+main :: IO ()
+main = countdown 3
