@@ -42,7 +42,7 @@ function ilString(string $s): string
         } elseif ($cp === 0x09) {
             $out .= '\\t';
         } elseif ($cp < 0x20) {
-            $out .= '\\u' . \sprintf('%04x', $cp);
+            $out .= '\\' . \sprintf('%03o', $cp);
         } else {
             $out .= \substr($s, $i, $n);
         }

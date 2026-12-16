@@ -477,26 +477,7 @@ MAIN_END:
 .method public hidebysig static object __ioThunk5() cil managed
 {
   .maxstack 64
-  .locals init (object V0, object V1, object V2)
-  .line 29, 29 : 17, 17 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.System.IO.Base::'__ev_Applicative_IO__m_1b0908cbce'()
-  stloc.0
-  .line 29, 29 : 17, 17 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  ldloc.0
-  ldstr "pure"
-  ldc.i4.1
-  newarr object
-  dup
-  ldc.i4.0
   ldstr "ok"
-  stelem.ref
-  call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.1
-  .line 29, 29 : 17, 17 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  ldloc.1
-  call object Moggi.Rt.RT::IoRun(object)
-  stloc.2
-  ldloc.2
   ret
 }
 

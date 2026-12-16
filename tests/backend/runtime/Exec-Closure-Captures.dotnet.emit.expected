@@ -295,12 +295,10 @@ match_end_V0:
   call object Moggi.Rt.RT::BoxInt(int64)
   call object Moggi.Main::'h3'(object, object, object)
   stloc.s 8
-  .line 20, 20 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
-  call object Moggi.Data.Maybe::'__ev_Show_Maybe_1__m_0b948d2b06'(object)
+  ldloc.s 4
   stloc.s 9
   .line 20, 20 : 3, 3 'tests/backend/runtime/Exec-Closure-Captures.mog'
-  ldloc.s 9
+  ldloc.s 4
   ldstr "show"
   ldc.i4.1
   newarr object

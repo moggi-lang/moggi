@@ -298,30 +298,27 @@ public class moggi.Main {
        164: aload         15
        166: invokestatic  #74                 // Method h3:(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
        169: astore        16
-       171: invokestatic  #118                // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
-       174: astore        17
-       176: aload         17
-       178: invokestatic  #123                // Method moggi/Data/Maybe.__ev_Show_Maybe_1__m_0b948d2b06:(Ljava/lang/Object;)Ljava/lang/Object;
-       181: astore        18
-       183: aload         18
-       185: ldc           #125                // String show
-       187: iconst_1
-       188: anewarray     #4                  // class java/lang/Object
-       191: dup
-       192: iconst_0
-       193: aload         16
-       195: aastore
-       196: invokestatic  #25                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       199: astore        19
-       201: aload         19
-       203: astore        20
-       205: aload         20
-       207: invokestatic  #130                // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       210: astore        21
-       212: aconst_null
-       213: areturn
-       214: aconst_null
-       215: areturn
+       171: aload         9
+       173: astore        17
+       175: aload         9
+       177: ldc           #125                // String show
+       179: iconst_1
+       180: anewarray     #4                  // class java/lang/Object
+       183: dup
+       184: iconst_0
+       185: aload         16
+       187: aastore
+       188: invokestatic  #25                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       191: astore        18
+       193: aload         18
+       195: astore        19
+       197: aload         19
+       199: invokestatic  #130                // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       202: astore        20
+       204: aconst_null
+       205: areturn
+       206: aconst_null
+       207: areturn
 
   public static java.lang.Object _m_cebb31(java.lang.Object, java.lang.Object, java.lang.Object);
     Code:
