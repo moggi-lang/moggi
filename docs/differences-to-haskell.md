@@ -30,9 +30,10 @@ This one rule removes a whole class of API pairs:
 - **No thunk is needed or possible.** `seq`, `$!` and bang patterns have no work
   to do. `error` and `undefined` fail where they are evaluated. Because nothing
   is deferred, `evaluate x` is `pure x`, and `mapException` is the identity.
-- **No infinite or self-referential value can exist.** `ones = 1 : ones` cannot
-  be built. `iterate`, `repeat` and `cycle` are absent from lists and
-  `NonEmpty` because they would diverge while claiming to produce a value.
+- **Infinite or self-referential values cannot be built by recursion.**
+  `ones = 1 : ones` diverges instead of producing a lazy list. `iterate`,
+  `repeat` and `cycle` are absent from lists and `NonEmpty` because they would
+  diverge while claiming to produce a value.
 - **Partial application is still a value.** It holds evaluated arguments, not a
   suspended computation. Recursion must consume data that already exists.
 - **Fixed points need a value that already exists.** `fix` is the strict fixed
@@ -42,27 +43,29 @@ This one rule removes a whole class of API pairs:
 - **There is one strict API, not a lazy and a strict copy.** `foldl` is already
   strict, so `foldl'` is only an alias with the same implementation. `Data.Map`
   evaluates keys and values when it builds a map; there is no lazy map to choose
-  between, and the `Data.Map.Strict` compatibility name selects no different
-  evaluation order. `insertWith` and `unionWith` evaluate the combined value at
-  the call. `modifyMVar` has no strict variant: the new value is evaluated
-  before it enters the `MVar`, so a put cannot move work to the reading thread.
+  between. The `Data.Map.Strict` compatibility module has the same strict
+  semantics, not a different evaluation order. `insertWith` and `unionWith`
+  evaluate the combined value at the call. `modifyMVar` has no strict variant:
+  the new value is evaluated before it enters the `MVar`, so a put cannot move
+  work to the reading thread.
 
 Examples:
 
 ```moggi
--- This cannot build an infinite list; recursion must terminate.
-ones = 1 : ones
+import Control.Concurrent.MVar (MVar, modifyMVar)
+import Data.Map qualified as M
 
--- One fold. foldl' is only another name for foldl.
+-- One strict fold. foldl' is only another name for foldl.
 total :: [Int] -> Int
 total = foldl (\acc x -> acc + x) 0
 
 -- A map is strict in its values as they are inserted.
-import Data.Map qualified as M
-m = M.insert "a" (expensive 1) M.empty
+m :: M.Map String Int
+m = M.insert "a" (1 + 2) M.empty
 
--- There is one modifyMVar; n + 1 is evaluated before the value is stored.
-modifyMVar box (\n -> pure (n + 1))
+-- One modifyMVar; n + 1 is evaluated before it enters the MVar.
+bump :: MVar Int -> IO Int
+bump box = modifyMVar box (\n -> pure (n + 1, n))
 ```
 
 ## Strings are native text, not lists
@@ -92,9 +95,8 @@ import System.FilePath (takeExtension)
 -- String and [Char] are different types. This does not compile:
 --   bad = Data.List.head "abc"
 
--- String operations stay in Data.String.
-size = S.length "café"                 -- 4 Unicode scalars, not 5 UTF-8 bytes
-prefix = S.take 2 "Moggi"              -- "Mo"
+-- String operations count Unicode scalars, not bytes.
+size = S.length "café"                 -- 4 scalars, not 5 UTF-8 bytes
 
 -- List traversal is explicit: unpack, process, pack.
 letters :: String -> [Char]
@@ -129,6 +131,9 @@ data Pet = Pet { name :: String, kind :: String }
 alice = Person { name = "Alice", age = 30 }
 
 -- Two records share a field name; the type of the receiver chooses it.
+petName :: Pet -> String
+petName p = p.name
+
 older = alice { age = alice.age + 1 }
 label = show alice.age                 -- show (alice.age)
 
@@ -147,7 +152,8 @@ code runs it, and `main` must be an `IO` action. `ST` is local mutation that
 transformer stacks do.
 
 - There is no general lifting of `IO` into another monad. `MonadIO` has only its
-  `IO` instance, and no transformers package ships with the compiler.
+  `IO` instance in `base`, and the bundled standard library has no transformer
+  stack.
 - `ST` cannot run `IO`. `stToIO` is the one-way bridge from `ST RealWorld` to
   `IO`. `runST` refuses a result that mentions the thread variable, so a mutable
   cell cannot escape its run.
@@ -159,6 +165,7 @@ transformer stacks do.
 Examples:
 
 ```moggi
+import Control.Monad.ST (runST)
 import Data.STRef
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -186,15 +193,14 @@ scheduler: `getNumCapabilities` is `1`, `forkOn` ignores its argument, and
 alive after `main`. A blocking host call blocks only the thread that made it.
 `IORef` is not atomic; use an `MVar` for state shared between threads.
 
-Exceptions are delivered synchronously. There is no general asynchronous signal
-to a running thread:
+Exceptions are synchronous. The only cross-thread delivery is a wake-up for a
+thread parked in an STM transaction:
 
 - `throwTo` and `killThread` throw immediately when they target the calling
   thread. A target waiting inside an STM transaction wakes and receives the
   exception. Any other target keeps running, because compiled code has no safe
   point where a host thread can be interrupted.
-- Masking is a no-op; `getMaskingState` is always `Unmasked`. Without
-  asynchronous delivery there is nothing to mask.
+- Masking is a no-op; `getMaskingState` is always `Unmasked`.
 - `threadWaitRead`, `threadWaitWrite` and their STM forms report an unsupported
   operation. The runtime has no descriptor-readiness integration.
 - Host failures arrive as `HostException` from `Moggi.IO.Exception`;
@@ -205,16 +211,21 @@ to a running thread:
 Examples:
 
 ```moggi
--- A forked thread is a daemon: main can finish without waiting for it.
-_ <- forkIO (putStrLn "from the child")
+import Control.Concurrent (forkIO, threadDelay, throwTo)
+import Control.Exception (AsyncException(ThreadKilled), mask)
+import System.IO (putStrLn)
 
--- throwTo reaches a thread parked in STM, but a busy host thread keeps running.
+main :: IO ()
 main = do
-  tid <- forkIO (forever (pure ()))
+  -- A forked thread is a daemon: main does not wait for it.
+  _ <- forkIO (putStrLn "from the child")
+
+  -- throwTo does not interrupt a host thread that is not parked in STM.
+  tid <- forkIO (threadDelay 300000000)
   throwTo tid ThreadKilled
 
--- Masking changes nothing: the unmask function is id.
-masked = mask (\restore -> restore action)
+  -- mask returns the action unchanged: its unmask function is id.
+  mask (\restore -> restore (putStrLn "still unmasked"))
 ```
 
 ## The host is reached through backend-specific declarations
@@ -229,13 +240,11 @@ pointers, no `Storable`, no manual marshalling.
 - The compiler checks a declaration against the host where it can: a missing
   member, wrong kind or wrong signature is a compile error. It cannot check
   behavior, so a host failure at run time still arrives as `HostException`.
-- A valid signature is narrow: primitives, strings, host types and a handle,
-  with `IO` only outermost in the result. Result-only conversion handles
-  `Maybe`, `Either`, lists and handles. Containers in argument position are
-  refused; ordinary types and type variables are not legal in a host signature.
-- `Platform.PHP` and `PHPValue` are available only on PHP. A
-  [backend limitation](backend-limitations.md) applies to PHP concurrency and
-  to the PHP-only value boundary.
+- The legal signatures are narrow: primitives, strings, host types and a handle,
+  with `IO` only outermost in the result. User-defined Moggi types and type
+  variables are not legal. Result position converts `Maybe`, `Either`, lists and
+  `Handle`; the [FFI guide](ffi.md) gives the exact per-backend rules.
+- Host-specific rules are in [backend limitations](backend-limitations.md).
 
 Examples:
 
@@ -245,14 +254,6 @@ foreign jvm function absOf "java.lang.Math:abs" :: Int -> Int
 
 -- A host failure convention becomes a Moggi result type.
 foreign php function rawGetenv "getenv" :: String -> IO (Maybe String)
-
--- A portable facade names one implementation per backend.
-{-# BACKEND
-  php    = System.IO.PHP
-  jvm    = System.IO.JVM
-  dotnet = System.IO.DotNet
-#-}
-module System.IO (openFile) where
 ```
 
 ## Numbers default to `Int` and have fixed widths
@@ -261,10 +262,10 @@ module System.IO (openFile) where
 `Integer` is arbitrary precision, as in `base`. The only floating-point type is
 `Double`; there is no `Float`.
 
-Numeric defaulting is `default (Int, Double)`, not `(Integer, Double)`. An
-unannotated literal therefore becomes `Int`, and an operation on it wraps where
-Haskell would promote to `Integer`. Add a type annotation when the range
-matters.
+The default order is `Int`, then `Double` (Haskell uses `Integer`, then
+`Double`). An unannotated integer literal therefore becomes `Int`, so a
+computation that Haskell's defaulting would run at `Integer` runs at 64-bit
+`Int` here and wraps on overflow. Add an annotation when the range matters.
 
 Examples:
 
@@ -296,23 +297,28 @@ Check the [language reference](language.md), [data types](types/data-types.md)
 and [type classes](types/classes.md) before you look for a pragma.
 
 List literals are context-directed with no extension to enable. When the
-expected type has an `IsList` instance, `[1, 2]` is built with `fromList`;
-without such an expectation it is an ordinary `[a]`. The class lives in
-`Moggi.IsList`.
+expected type has an `IsList` instance in scope, `[1, 2]` is built with
+`fromList`; without such an expectation it is an ordinary `[a]`. The class and
+its base instances live in `Moggi.IsList`; import it for context-directed
+literals at other types.
 
 Examples:
 
 ```moggi
+import Data.Version (Version)
+import Moggi.IsList (IsList(..))
+
 -- No pragma: GADTs parse in every module.
 data Expr a where
   Lit :: Int -> Expr Int
 
 -- No pragma: shared field names and projection are always on.
-older = alice { age = alice.age + 1 }
+data Person = Person { name :: String, age :: Int }
+older p = p { age = p.age + 1 }
 
 -- No pragma: the expected type directs a list literal through IsList.
-import Data.Version (Version)
-version = [1, 2, 3] :: Version
+version :: Version
+version = [1, 2, 3]
 ```
 
 ## Where to look next
