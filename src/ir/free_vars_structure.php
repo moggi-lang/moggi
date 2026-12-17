@@ -183,6 +183,31 @@ function freeVarsStructure(
     $walk = static fn (int $child, array $names): array
         => freeVarsStructure($child, $names, $evidenceParameter, $terms);
 
+    if ($structure->kind === Ast\IoSequence::class) {
+        $scope = $bound;
+        $free = [];
+        foreach (structureChildIds($structure, 'stmts') as $stmtId) {
+            $free = [...$free, ...freeVarsStructure($stmtId, $scope, $evidenceParameter, $terms)];
+            $scope = [...$scope, ...structureIoStatementBoundNames($stmtId, $terms)];
+        }
+
+        return \array_values(\array_unique($free));
+    }
+
+    if ($structure->kind === Ast\IoBind::class) {
+        $free = [];
+        $patternId = structureChildId($structure, 'pattern');
+        if ($patternId !== null) {
+            $free = freeVarsStructure($patternId, $bound, $evidenceParameter, $terms);
+        }
+        $exprId = structureChildId($structure, 'expr');
+        if ($exprId !== null) {
+            $free = [...$free, ...freeVarsStructure($exprId, $bound, $evidenceParameter, $terms)];
+        }
+
+        return \array_values(\array_unique($free));
+    }
+
     $term = $terms->termForStructure($id);
     if ($term instanceof CheckedCase) {
         $free = freeVarsStructure($term->scrutinee, $bound, $evidenceParameter, $terms);
@@ -403,6 +428,44 @@ function freeVarsStructure(
             $terms,
         ),
     };
+}
+
+/**
+ * The names a sequential IO statement brings into scope for the statements after it.
+ *
+ * @return array<string, true>
+ */
+function structureIoStatementBoundNames(int $stmtId, CheckedTerms $terms): array
+{
+    $structure = $terms->structure($stmtId);
+    if ($structure === null) {
+        return [];
+    }
+
+    if ($structure->kind === Ast\IoBind::class) {
+        $patternId = structureChildId($structure, 'pattern');
+
+        return $patternId === null ? [] : structurePatternBoundSet($patternId, $terms);
+    }
+
+    if ($structure->kind === Ast\IoLet::class) {
+        $term = $terms->termForStructure($stmtId);
+        if (! $term instanceof CheckedLetGroup) {
+            return [];
+        }
+        $bound = [];
+        foreach ($term->members() as $bindingId) {
+            $binding = $terms->structure($bindingId);
+            $patternId = $binding === null ? null : structureChildId($binding, 'pattern');
+            if ($patternId !== null) {
+                $bound = [...$bound, ...structurePatternBoundSet($patternId, $terms)];
+            }
+        }
+
+        return $bound;
+    }
+
+    return [];
 }
 
 /**

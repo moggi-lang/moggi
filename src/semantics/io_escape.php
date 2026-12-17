@@ -6,6 +6,7 @@ use Moggi\IR\ActionConvention;
 use Moggi\IR\IoStatementKind;
 use Moggi\Syntax\Ast;
 
+use function Moggi\Modules\walkElaboration;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
 use function Moggi\Semantics\IoBoundary\ioStatementForm;
 use function Moggi\Semantics\IoBoundary\isIoStatementExpression;
@@ -24,9 +25,13 @@ function analyze(Ast\Program $program): Ast\Program
             continue;
         }
 
-        if (isIoStatementExpression($item->body)) {
-            annotateIoBodies($item->body);
-        }
+        // Every `IO` expression carries a form, wherever it sits: an action is a
+        // value, so one can be held inside a body whose type is not `IO`.
+        walkElaboration($item->body, static function (Ast\AstNode $node): void {
+            if (isIoStatementExpression($node) && $node->ioForm === null) {
+                annotateIoBodies($node);
+            }
+        });
 
         if (! functionReturnsIo($item->type) && ! returnsMonadicValue($item->type)) {
             continue;
@@ -39,21 +44,18 @@ function analyze(Ast\Program $program): Ast\Program
 }
 
 /**
- * Publish every `do` statement's form, in the one place the shapes and their bindings are both known.
+ * Publish every `do` statement's form, in the one place the shapes are both known.
  *
  * The walk is the statement list's structure, not lowering's: each statement's expression is
- * classified by {@see ioStatementForm()} with the `let`-bound actions in scope at that point, and a
- * statement expression outside the four shapes this boundary knows refuses by class and line. Bodies
- * nested inside a statement (a `case` arm, a nested `do`) are walked with a *copy* of the deferred
- * set, because lowering copies its store into a nested body and does not take its writes back.
- *
- * @param array<int, true> $deferred the `let`-bound action binders this sequence inherits
+ * classified by {@see ioStatementForm()}, and a statement expression outside the four shapes this
+ * boundary knows refuses by class and line. Bodies nested inside a statement (a `case` arm, a
+ * nested `do`) are walked the same way.
  */
-function annotateIoBodies(Ast\AstNode $expr, array $deferred = []): void
+function annotateIoBodies(Ast\AstNode $expr): void
 {
     if ($expr instanceof Ast\GuardsExpr) {
         foreach ($expr->clauses as $clause) {
-            annotateIoBodies($clause->body, $deferred);
+            annotateIoBodies($clause->body);
         }
 
         return;
@@ -66,37 +68,33 @@ function annotateIoBodies(Ast\AstNode $expr, array $deferred = []): void
         );
     }
 
-    $expr->ioForm = ioStatementForm($expr, $deferred);
+    $expr->ioForm = ioStatementForm($expr);
 
     if ($expr instanceof Ast\IoSequence) {
-        annotateIoSequence($expr->stmts, $deferred);
+        annotateIoSequence($expr->stmts);
 
         return;
     }
 
     if ($expr instanceof Ast\IoCase) {
         foreach ($expr->alts as $alt) {
-            annotateIoBodies($alt->body, $deferred);
+            annotateIoBodies($alt->body);
         }
 
         return;
     }
 
     if ($expr instanceof Ast\IoAction && $expr->expr instanceof Ast\IoSequence) {
-        annotateIoBodies($expr->expr, $deferred);
+        annotateIoBodies($expr->expr);
     }
 }
 
-/**
- * @param list<Ast\AstNode> $stmts
- * @param array<int, true> $deferred
- */
-function annotateIoSequence(array $stmts, array $deferred): void
+/** @param list<Ast\AstNode> $stmts */
+function annotateIoSequence(array $stmts): void
 {
     foreach ($stmts as $stmt) {
         $stmt->ioKind = match (true) {
             $stmt instanceof Ast\IoLet => IoStatementKind::Let,
-            $stmt instanceof Ast\IoLetAction => IoStatementKind::LetAction,
             $stmt instanceof Ast\IoBind => IoStatementKind::Bind,
             $stmt instanceof Ast\IoExpr => IoStatementKind::Expr,
             default => throw new \RuntimeException(
@@ -116,17 +114,13 @@ function annotateIoSequence(array $stmts, array $deferred): void
             );
         }
 
-        $stmt->expr->ioForm = ioStatementForm($stmt->expr, $deferred);
+        $stmt->expr->ioForm = ioStatementForm($stmt->expr);
 
         if ($stmt->expr instanceof Ast\IoSequence || $stmt->expr instanceof Ast\IoCase) {
-            annotateIoBodies($stmt->expr, $deferred);
+            annotateIoBodies($stmt->expr);
         } elseif ($stmt->expr instanceof Ast\IoAction
             && ($stmt->expr->expr instanceof Ast\IoSequence || $stmt->expr->expr instanceof Ast\IoCase)) {
-            annotateIoBodies($stmt->expr->expr, $deferred);
-        }
-
-        if ($stmt instanceof Ast\IoLetAction && $stmt->pattern instanceof Ast\PatVar && $stmt->pattern->binderId !== null) {
-            $deferred[$stmt->pattern->binderId] = true;
+            annotateIoBodies($stmt->expr->expr);
         }
     }
 }

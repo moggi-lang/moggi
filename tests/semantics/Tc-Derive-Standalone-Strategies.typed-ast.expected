@@ -2,7 +2,7 @@ program
   data DefFoo a
     constructor DefFoo
       field  :: a
-  function __ev_Typeable_DefFoo_1_typeRepOf :: __Dict_Typeable t0 -> TypeRep DefFoo t0
+  function __ev_Typeable_DefFoo_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> TypeRep DefFoo t0
     pat_var __ev_Typeable
     apply
       apply
@@ -27,7 +27,7 @@ program
           qualified_ref MoggiTypeable.kindFun
           qualified_ref MoggiTypeable.trLiftedRep
         qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Eq_DefFoo_1_Op3d3d :: __Dict_Eq t10 -> DefFoo t10 -> DefFoo t10 -> Bool
+  function __ev_Eq_DefFoo_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t10 -> DefFoo t10 -> DefFoo t10 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -49,7 +49,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_DefFoo_1_Op2f3d :: __Dict_Eq t10 -> DefFoo t10 -> DefFoo t10 -> Bool
+  function __ev_Eq_DefFoo_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t10 -> DefFoo t10 -> DefFoo t10 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -78,7 +78,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_DefFoo_1_showsPrec :: __Dict_Show t32 -> Int -> DefFoo t32 -> String -> String
+  function __ev_Show_DefFoo_1__m_b0000ec1c8_showsPrec :: __Dict_Show t32 -> Int -> DefFoo t32 -> String -> String
     pat_var __ev_Show
     pat_var __d
     pat_var __x
@@ -95,7 +95,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -110,17 +110,17 @@ program
                     variable __f0
                   variable __r
           variable __s
-  function __ev_Show_DefFoo_1_show :: __Dict_Show t32 -> DefFoo t32 -> String
+  function __ev_Show_DefFoo_1__m_b0000ec1c8_show :: __Dict_Show t32 -> DefFoo t32 -> String
     pat_var __ev_Show
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show DefFoo a
+          evidence_ref Show DefFoo a module=Main
         variable x
       string ""
-  function __ev_Show_DefFoo_1_showList :: __Dict_Show t32 -> [DefFoo t32] -> String -> String
+  function __ev_Show_DefFoo_1__m_b0000ec1c8_showList :: __Dict_Show t32 -> [DefFoo t32] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s
@@ -130,13 +130,13 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show DefFoo a
+            evidence_ref Show DefFoo a module=Main
         variable ls
       variable s
   data StockFoo a
     constructor StockFoo
       field  :: a
-  function __ev_Typeable_StockFoo_1_typeRepOf :: __Dict_Typeable t58 -> TypeRep StockFoo t58
+  function __ev_Typeable_StockFoo_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t58 -> TypeRep StockFoo t58
     pat_var __ev_Typeable
     apply
       apply
@@ -161,7 +161,7 @@ program
           qualified_ref MoggiTypeable.kindFun
           qualified_ref MoggiTypeable.trLiftedRep
         qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Eq_StockFoo_1_Op3d3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
+  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -183,7 +183,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_StockFoo_1_Op2f3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
+  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -212,7 +212,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_StockFoo_1_showsPrec :: __Dict_Show t92 -> Int -> StockFoo t92 -> String -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_showsPrec :: __Dict_Show t92 -> Int -> StockFoo t92 -> String -> String
     pat_var __ev_Show
     pat_var __d
     pat_var __x
@@ -229,7 +229,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -244,17 +244,17 @@ program
                     variable __f0
                   variable __r
           variable __s
-  function __ev_Show_StockFoo_1_show :: __Dict_Show t92 -> StockFoo t92 -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_show :: __Dict_Show t92 -> StockFoo t92 -> String
     pat_var __ev_Show
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show StockFoo a
+          evidence_ref Show StockFoo a module=Main
         variable x
       string ""
-  function __ev_Show_StockFoo_1_showList :: __Dict_Show t92 -> [StockFoo t92] -> String -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_showList :: __Dict_Show t92 -> [StockFoo t92] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s
@@ -264,13 +264,13 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show StockFoo a
+            evidence_ref Show StockFoo a module=Main
         variable ls
       variable s
   newtype Age
     constructor Age
       field  :: Int
-  function __ev_Typeable_Age_typeRepOf :: TypeRep Age
+  function __ev_Typeable_Age__m_b0000ec1c8_typeRepOf :: TypeRep Age
     apply
       apply
         apply
@@ -284,7 +284,7 @@ program
             string "Age"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Eq_Age_Op3d3d :: Age -> Age -> Bool
+  function __ev_Eq_Age__m_b0000ec1c8_Op3d3d :: Age -> Age -> Bool
     pat_con Age
       pat_var __n0
     pat_con Age
@@ -292,7 +292,7 @@ program
     intrinsic intEq#
       variable __n0
       variable __n1
-  function __ev_Eq_Age_Op2f3d :: Age -> Age -> Bool
+  function __ev_Eq_Age__m_b0000ec1c8_Op2f3d :: Age -> Age -> Bool
     pat_con Age
       pat_var __n0
     pat_con Age
@@ -300,7 +300,7 @@ program
     intrinsic intNe#
       variable __n0
       variable __n1
-  function __ev_Show_Age_showsPrec :: Int -> Age -> String -> String
+  function __ev_Show_Age__m_b0000ec1c8_showsPrec :: Int -> Age -> String -> String
     pat_var __n0
     pat_con Age
       pat_var __n1
@@ -309,18 +309,18 @@ program
       apply
         apply
           evidence_method Show.showsPrec evidence= nullary=0
-            instance Int
+            instance Int module=Data.Int
           variable __n0
         variable __n1
       variable __n2
-  function __ev_Show_Age_show :: Age -> String
+  function __ev_Show_Age__m_b0000ec1c8_show :: Age -> String
     pat_con Age
       pat_var __n0
     apply
       evidence_method Show.show evidence= nullary=0
-        instance Int
+        instance Int module=Data.Int
       variable __n0
-  function __ev_Show_Age_showList :: [Age] -> String -> String
+  function __ev_Show_Age__m_b0000ec1c8_showList :: [Age] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -329,13 +329,13 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Age
+            evidence_ref Show Age module=Main
         variable ls
       variable s
   newtype ViaInt
     constructor ViaInt
       field  :: Int
-  function __ev_Typeable_ViaInt_typeRepOf :: TypeRep ViaInt
+  function __ev_Typeable_ViaInt__m_b0000ec1c8_typeRepOf :: TypeRep ViaInt
     apply
       apply
         apply
@@ -349,7 +349,7 @@ program
             string "ViaInt"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Eq_ViaInt_Op3d3d :: __Dict_Eq Int -> ViaInt -> ViaInt -> Bool
+  function __ev_Eq_ViaInt__m_b0000ec1c8_Op3d3d :: __Dict_Eq Int -> ViaInt -> ViaInt -> Bool
     pat_var __ev_Eq
     pat_con ViaInt
       pat_var __v0
@@ -360,7 +360,7 @@ program
         evidence_method Eq.== evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Eq_ViaInt_Op2f3d :: __Dict_Eq Int -> ViaInt -> ViaInt -> Bool
+  function __ev_Eq_ViaInt__m_b0000ec1c8_Op2f3d :: __Dict_Eq Int -> ViaInt -> ViaInt -> Bool
     pat_var __ev_Eq
     pat_con ViaInt
       pat_var __v0
@@ -371,7 +371,7 @@ program
         evidence_method Eq./= evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Show_ViaInt_showsPrec :: __Dict_Show Int -> Int -> ViaInt -> String -> String
+  function __ev_Show_ViaInt__m_b0000ec1c8_showsPrec :: __Dict_Show Int -> Int -> ViaInt -> String -> String
     pat_var __ev_Show
     pat_var __v0
     pat_con ViaInt
@@ -384,14 +384,14 @@ program
           variable __v0
         variable __v1
       variable __v2
-  function __ev_Show_ViaInt_show :: __Dict_Show Int -> ViaInt -> String
+  function __ev_Show_ViaInt__m_b0000ec1c8_show :: __Dict_Show Int -> ViaInt -> String
     pat_var __ev_Show
     pat_con ViaInt
       pat_var __v0
     apply
       evidence_method Show.show evidence=__ev_Show nullary=0
       variable __v0
-  function __ev_Show_ViaInt_showList :: __Dict_Show Int -> [ViaInt] -> String -> String
+  function __ev_Show_ViaInt__m_b0000ec1c8_showList :: __Dict_Show Int -> [ViaInt] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s
@@ -401,18 +401,18 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show ViaInt
+            evidence_ref Show ViaInt module=Main
         variable ls
       variable s
   function main :: String
     apply
       evidence_method Show.show evidence= nullary=0
-        instance Tuple4 a1 a2 a3 a4
+        instance Tuple4 a1 a2 a3 a4 module=Data.Tuple
       tuple
         apply
           apply
             evidence_method Eq.== evidence= nullary=0
-              instance DefFoo a
+              instance DefFoo a module=Main
             apply
               constructor_ref DefFoo
               integer 42
@@ -422,7 +422,7 @@ program
         apply
           apply
             evidence_method Eq.== evidence= nullary=0
-              instance StockFoo a
+              instance StockFoo a module=Main
             apply
               constructor_ref StockFoo
               integer 42
@@ -432,7 +432,7 @@ program
         apply
           apply
             evidence_method Eq.== evidence= nullary=0
-              instance Age
+              instance Age module=Main
             apply
               constructor_ref Age
               integer 10
@@ -442,7 +442,7 @@ program
         apply
           apply
             evidence_method Eq.== evidence= nullary=0
-              instance ViaInt
+              instance ViaInt module=Main
             apply
               constructor_ref ViaInt
               integer 42

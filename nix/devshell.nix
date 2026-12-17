@@ -27,16 +27,16 @@ let
   phpBase = pkgs.php86.override { ztsSupport = true; };
   # nixpkgs' ext-parallel is 1.2.15, released before PHP 8.6 changed the closure
   # and packed-array layouts: copying a closure into a thread segfaults there, so
-  # every MVar program and `Exec-Concurrent*` dies. These are the fixes 1.2.16
-  # ships, taken from the commit they landed on rather than waiting for nixpkgs.
+  # every MVar program and `Exec-Concurrent*` dies. 1.2.16 carries the fixes, so
+  # pin that release until nixpkgs catches up.
   parallel = phpBase.buildPecl {
     pname = "parallel";
-    version = "1.2.15-unstable-2026-11-20";
+    version = "1.2.16";
     src = pkgs.fetchFromGitHub {
       owner = "krakjoe";
       repo = "parallel";
-      rev = "956f51d526d7681455b579103a631d12723eb72c";
-      hash = "sha256-sCSPs6FlzF0PzQ4IRIE2DRc7+/fjU7bViGYLe+/+2MI=";
+      rev = "v1.2.16";
+      hash = "sha256-Dw8rmca0D4jwYAi4Rc3g4qB4stZd3cZFskLvxk29kn4=";
     };
   };
   php = phpBase.withExtensions ({ enabled, ... }: enabled ++ [ parallel ]);

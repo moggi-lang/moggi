@@ -31,8 +31,8 @@
   .maxstack 64
   .line 10, 10 : 8, 8 'tests/backend/runtime/Exec-Ord-Evidence.mog'
   .line 10, 10 : 8, 8 'tests/backend/runtime/Exec-Ord-Evidence.mog'
-  call object Moggi.Data.Eq::'__ev_Eq_Int'()
-  call object Moggi.Data.Ord::'__ev_Ord_Int'()
+  call object Moggi.Data.Eq::'__ev_Eq_Int__m_505d948dec'()
+  call object Moggi.Data.Ord::'__ev_Ord_Int__m_8866f3f964'()
   ldc.i8 1
   call object Moggi.Rt.RT::BoxInt(int64)
   ldc.i8 2
@@ -71,7 +71,7 @@
   .locals init (object V0, object V1, object V2)
   .line 13, 13 : 8, 8 'tests/backend/runtime/Exec-Ord-Evidence.mog'
   .line 13, 13 : 8, 8 'tests/backend/runtime/Exec-Ord-Evidence.mog'
-  call object Moggi.Text.Show::'__ev_Show_Bool'()
+  call object Moggi.Text.Show::'__ev_Show_Bool__m_885aafb575'()
   stloc.0
   .line 13, 13 : 8, 8 'tests/backend/runtime/Exec-Ord-Evidence.mog'
   ldloc.0

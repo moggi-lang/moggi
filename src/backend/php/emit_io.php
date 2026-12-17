@@ -62,6 +62,10 @@ function emitIoAssignAction(EmitEnv $env, IR\IoAssignAction $stmt, int $indent):
         }
     };
     $collectAssigned($body);
+    // A match arm's pattern binders are locals of the body too. Once the optimizer folds
+    // `let x = __fieldN(s)` into `arm Con x`, they are no longer `let` statements the walk
+    // above sees, and counting them as captures would close over an unset variable.
+    $assignedLocals += IR\Visit\boundLocalsInBlock($body);
 
     $captured = [];
     foreach ([...collectLocalsInBlock($body), ...IR\Visit\collectLocalsInOperand($result)] as $name) {
@@ -273,6 +277,12 @@ function emitIntrinsicState(EmitEnv $env, IR\Intrinsic $op, array $argExprs): ?s
         'forkIO#' => '\\Moggi\\concurrentFork(' . $argExprs[0] . ')',
         'threadDelay#' => '\\Moggi\\concurrentThreadDelay(' . $argExprs[0] . ')',
         'yield#' => '\\Moggi\\concurrentYield()',
+        'stmEnter#' => '\\Moggi\\stmEnter()',
+        'stmLeave#' => '\\Moggi\\stmLeave()',
+        'stmLock#' => '\\Moggi\\stmLock()',
+        'stmUnlock#' => '\\Moggi\\stmUnlock()',
+        'threadBind#' => '\\Moggi\\concurrentThreadBind(' . $argExprs[0] . ')',
+        'threadSignal#' => '\\Moggi\\concurrentThreadSignal(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
         'newMVar#' => '\\Moggi\\concurrentNewMVar(' . $argExprs[0] . ')',
         'newEmptyMVar#' => '\\Moggi\\concurrentNewEmptyMVar()',
         'takeMVar#' => '\\Moggi\\concurrentTakeMVar(' . $argExprs[0] . ')',

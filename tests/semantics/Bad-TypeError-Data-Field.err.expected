@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Data-Field.mog:5:15: type error: no field
+
+  5 | data T = MkT (TypeError ('Text "no field"))
+    |               ^^^^^^^^^

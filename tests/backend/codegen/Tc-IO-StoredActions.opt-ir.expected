@@ -1,0 +1,61 @@
+module
+  function idIO(act)
+      t1 = io_assign_action
+          t0 = call __w_idIO(act)
+        result t0
+      ret t1
+  function __w_idIO(act)
+      io_run act
+      ret ()
+  function scenarioLet()
+      t6 = io_assign_action
+          t5 = call __w_scenarioLet()
+        result t5
+      ret t6
+  function __w_scenarioLet()
+      t3 = io_assign_action
+          t2 = call System.IO::__w_putStrLn("later")
+        result ()
+      t4 = call System.IO::__w_putStrLn("first")
+      io_run t3
+      ret ()
+  function scenarioPass()
+      t12 = io_assign_action
+          t11 = call __w_scenarioPass()
+        result t11
+      ret t12
+  function __w_scenarioPass()
+      t8 = io_assign_action
+          t7 = call System.IO::__w_putStrLn("x")
+        result ()
+      t9 = io_assign_action
+          io_run t8
+        result ()
+      io_run t9
+      ret ()
+  function scenarioWhen()
+      t18 = io_assign_action
+          t17 = call __w_scenarioWhen()
+        result t17
+      ret t18
+  function __w_scenarioWhen()
+      t13 = call System.IO::__w_putStrLn("system-io-ok")
+      t15 = io_assign_action
+          t14 = call System.IO::__w_putStrLn("when")
+        result ()
+      t16 = io_call Control.Monad::when(@__ev_Functor_IO__m_1b0908cbce, @__ev_Applicative_IO__m_1b0908cbce, @True, t15)
+      io_run t16
+      ret ()
+  function main()
+      t26 = io_assign_action
+          t25 = call __w_main()
+        result t25
+      ret t26
+  function __w_main()
+      t19 = call System.IO::__w_putStrLn("let")
+      t20 = call __w_scenarioLet()
+      t21 = call System.IO::__w_putStrLn("pass")
+      t22 = call __w_scenarioPass()
+      t23 = call System.IO::__w_putStrLn("when")
+      t24 = call __w_scenarioWhen()
+      ret ()

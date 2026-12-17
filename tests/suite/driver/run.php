@@ -210,7 +210,7 @@ function runSuite(): int
         return 2;
     }
 
-    if ($testArgs['paths'] === [] && $testArgs['shard'] === null && ! $testArgs['list']
+    if ($testArgs['paths'] === [] && $testArgs['groups'] === [] && $testArgs['shard'] === null && ! $testArgs['list']
         && \in_array('php', $backends, true)) {
         $gate = libraryFormatGate();
         if ($gate !== null) {
@@ -221,6 +221,7 @@ function runSuite(): int
     }
 
     \Moggi\Cache\ensureCache();
+    registerFixtureLibraryRoots(MOGGI_PROJECT_ROOT);
 
     $cases = discoverTestCases();
     installCaseDeathReporter();
@@ -330,37 +331,17 @@ function warmSharedCache(array $backends): void
     $startedAt = \microtime(true);
     $built = [];
 
-    if (\count($missing) > 1 && \function_exists('pcntl_fork')) {
-        $children = [];
-        foreach ($missing as $backend) {
-            $pid = \pcntl_fork();
-            if ($pid === 0) {
-                try {
-                    writeLibBackendOutputs($projectRoot, $backend);
-                } catch (\Throwable) {
-                }
-                exit(0);
-            }
-            if ($pid > 0) {
-                $children[$pid] = $backend;
-            }
+    // Run the builds in this process one after another: each build is already isolated in a child
+    // process by `writeLibBackendOutputs()`, and an in-process `pcntl_fork()` crashes this PHP
+    // runtime at shutdown when a child exits.
+    foreach ($missing as $backend) {
+        $wasBuilt = false;
+        try {
+            writeLibBackendOutputs($projectRoot, $backend, $wasBuilt);
+        } catch (\Throwable) {
         }
-        foreach ($children as $pid => $backend) {
-            \pcntl_waitpid($pid, $status);
-            if (libBackendTreeReady($projectRoot, $backend)) {
-                $built[] = $backend;
-            }
-        }
-    } else {
-        foreach ($missing as $backend) {
-            $wasBuilt = false;
-            try {
-                writeLibBackendOutputs($projectRoot, $backend, $wasBuilt);
-            } catch (\Throwable) {
-            }
-            if ($wasBuilt || libBackendTreeReady($projectRoot, $backend)) {
-                $built[] = $backend;
-            }
+        if ($wasBuilt || libBackendTreeReady($projectRoot, $backend)) {
+            $built[] = $backend;
         }
     }
 
@@ -435,25 +416,10 @@ function warmBackendModuleProducts(): void
 
     $startedAt = \microtime(true);
 
-    if ($multiBackend && \function_exists('pcntl_fork')) {
-        $children = [];
-        foreach ($missing as $backend) {
-            $pid = \pcntl_fork();
-            if ($pid === 0) {
-                $warm($backend);
-                exit(0);
-            }
-            if ($pid > 0) {
-                $children[] = $pid;
-            }
-        }
-        foreach ($children as $pid) {
-            \pcntl_waitpid($pid, $status);
-        }
-    } else {
-        foreach ($missing as $backend) {
-            $warm($backend);
-        }
+    // Keep the warm-up in this process instead of `pcntl_fork()`: this PHP runtime crashes at
+    // shutdown after a forked child exits, and the warm-up is only two small library elaborations.
+    foreach ($missing as $backend) {
+        $warm($backend);
     }
 
     $elapsed = \microtime(true) - $startedAt;

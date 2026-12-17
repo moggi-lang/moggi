@@ -70,7 +70,7 @@ program
         apply
           apply
             evidence_method Bifoldable.bifoldr evidence= nullary=0
-              instance K1 i
+              instance K1 i module=Data.Bifoldable
             lambda
               pat_var x
               pat_var acc
@@ -90,7 +90,7 @@ program
       apply
         apply
           variable print
-          evidence_ref Show Int
+          evidence_ref Show Int module=Data.Int
         intrinsic intAdd#
           apply
             apply

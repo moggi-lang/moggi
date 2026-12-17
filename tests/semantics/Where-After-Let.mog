@@ -1,0 +1,10 @@
+module Main
+
+-- A `where` binding is in scope inside the right-hand side of a `let` in the
+-- same declaration.
+main :: IO ()
+main = putStrLn (double 1)
+  where
+    double x = let y = plus x
+               in show (y * 10)
+    plus k = k + 1

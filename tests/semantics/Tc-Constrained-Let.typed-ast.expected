@@ -23,7 +23,7 @@ program
         pat_var h
         apply
           variable checkEq
-          evidence_ref Eq Bool
+          evidence_ref Eq Bool module=Data.Eq
       apply
         apply
           apply

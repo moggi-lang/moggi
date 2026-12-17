@@ -1,7 +1,7 @@
 <?php declare(strict_types=1);
 
 function oneTwoThree() {
-    return [1, 2, 3];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function foo() {
@@ -9,5 +9,5 @@ function foo() {
 }
 
 function items() {
-    return [foo(), "y"];
+    return \Moggi\listCons(foo(), \Moggi\listCons("y", null));
 }

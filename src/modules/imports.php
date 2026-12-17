@@ -3,6 +3,7 @@
 namespace Moggi\Modules;
 
 use Moggi\IR;
+use Moggi\Semantics\Kinds\Kind;
 use Moggi\Semantics\TypeExpr\Scheme;
 use Moggi\Semantics\Types\TypeCheckState;
 use Moggi\Semantics\Types\TypeError;
@@ -15,6 +16,7 @@ use function Moggi\Errors\appendDidYouMean;
 use function Moggi\Semantics\Exhaustiveness\trueBindingOrigins;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
 use function Moggi\Semantics\Kinds\dataKind;
+use function Moggi\Semantics\Kinds\kindFromDataInfo;
 use function Moggi\Semantics\Kinds\registerTypeKind;
 use function Moggi\Semantics\Types\evidenceFunctionName;
 use function Moggi\Semantics\Types\isCoercionClass;
@@ -71,7 +73,7 @@ function moduleEvidenceMeta(
         if (! $item instanceof Ast\InstanceDecl) {
             continue;
         }
-        $name = evidenceFunctionName($item->class, $item->head);
+        $name = evidenceFunctionName($item->class, $item->head, $moduleName);
         if (! isset($origins[$name])) {
             $origins[$name] = [
                 'namespace' => $namespace,
@@ -201,7 +203,7 @@ function unitEvidenceArities(
 
     $parsed = unitEvidenceMeta($unit, $moduleName, $namespace, $cacheKey)['arity'];
     if ($classes !== []) {
-        $parsed = withExpandedInstanceArities($unit, $parsed, $classes, $cacheKey);
+        $parsed = withExpandedInstanceArities($unit, $parsed, $classes, $cacheKey, $moduleName);
     }
 
     return $checked + $parsed;
@@ -228,8 +230,13 @@ function unitEvidenceArities(
  * @param string $memoKey stable identity of the unit's parsed tree, or '' to skip the memo
  * @return array<string, int>
  */
-function withExpandedInstanceArities(array $unit, array $arity, array $classes, string $memoKey = ''): array
-{
+function withExpandedInstanceArities(
+    array $unit,
+    array $arity,
+    array $classes,
+    string $memoKey = '',
+    string $module = '',
+): array {
     static $memo = [];
 
     $key = $memoKey === '' ? '' : $memoKey . "\0" . classesFingerprint($classes);
@@ -248,7 +255,7 @@ function withExpandedInstanceArities(array $unit, array $arity, array $classes, 
             continue;
         }
 
-        $expanded[evidenceFunctionName($item->class, $item->head)] = parsedInstanceEvidenceArity($item, $classes);
+        $expanded[evidenceFunctionName($item->class, $item->head, $module)] = parsedInstanceEvidenceArity($item, $classes);
     }
 
     if ($key !== '') {
@@ -391,6 +398,10 @@ function parsedTypeKey(Ast\TypeNode $type, array $vars = []): string
 
     if ($type instanceof Ast\TypeStringLit) {
         return 's:' . $type->value;
+    }
+
+    if ($type instanceof Ast\TypeCharLit) {
+        return 'ch:' . $type->value;
     }
 
     if ($type instanceof Ast\TypeNatLit) {
@@ -1108,6 +1119,7 @@ function buildImportContext(
     $implicitNames = [];
     $qualifiedData = [];
     $qualifiedTypeSynonyms = [];
+    $importedKinds = [];
 
     foreach ($imports as $import) {
         $importLine = $import->line;
@@ -1205,6 +1217,21 @@ function buildImportContext(
 
         foreach ($selected['typeSynonyms'] as $name => $type) {
             $qualifiedTypeSynonyms[$localPrefix][$name] = $type;
+        }
+
+        // Kinds come from everything the module declares: a scheme is typed with types the import
+        // list omits (`runState` mentions `StateT`), and an instance head is placed by arity.
+        foreach ($exports['data'] ?? [] as $name => $info) {
+            if (\is_array($info)) {
+                $importedKinds[$name] ??= kindFromDataInfo($info);
+            }
+        }
+
+        foreach ($exports['typeSynonyms'] ?? [] as $name => $info) {
+            $kind = $info['kind'] ?? null;
+            if ($kind instanceof Kind) {
+                $importedKinds[$name] ??= $kind;
+            }
         }
 
         foreach ($selected['patternSynonyms'] ?? [] as $name => $definition) {
@@ -1418,6 +1445,7 @@ function buildImportContext(
             trueBindings: moduleTrueBindingOriginsAll($units),
             qualifiedData: $qualifiedData,
             qualifiedTypeSynonyms: $qualifiedTypeSynonyms,
+            importedKinds: $importedKinds,
         ),
         plan: EmitPlan::forTarget(
             $backendId,

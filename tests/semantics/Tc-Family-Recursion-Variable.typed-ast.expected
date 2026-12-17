@@ -1,0 +1,24 @@
+program
+  data N
+    constructor Z
+    constructor S
+      field  :: N
+  function typeRepOf :: TypeRep N
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "N"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  type family F (a :: Type) (n :: N) :: N
+    F a 'Z = 'Z
+    F a 'S n = F a n
+  function good :: forall a. Int
+    integer 0

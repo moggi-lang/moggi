@@ -1,10 +1,10 @@
 program
   class Tag a
     method tag :: a -> String
-  function __ev_Tag_Int_tag :: Int -> String
+  function __ev_Tag_Int__m_b0000ec1c8_tag :: Int -> String
     pat_var x
     string "int"
-  function __ev_Tag_Bool_tag :: Bool -> String
+  function __ev_Tag_Bool__m_b0000ec1c8_tag :: Bool -> String
     pat_var x
     string "bool"
   function twoConstraints :: Tuple2 String String
@@ -14,15 +14,15 @@ program
           apply
             apply
               variable both
-              evidence_ref Show Int
-            evidence_ref Tag Int
+              evidence_ref Show Int module=Data.Int
+            evidence_ref Tag Int module=Main
           integer 1
         apply
           apply
             apply
               variable both
-              evidence_ref Show Bool
-            evidence_ref Tag Bool
+              evidence_ref Show Bool module=Text.Show
+            evidence_ref Tag Bool module=Main
           constructor_ref True
       binding
         pat_var both
@@ -46,18 +46,18 @@ program
             apply
               apply
                 variable bigger
-                evidence_ref Eq Int
-              evidence_ref Ord Int
-            evidence_ref Num Int
+                evidence_ref Eq Int module=Data.Eq
+              evidence_ref Ord Int module=Data.Ord
+            evidence_ref Num Int module=Data.Num
           integer 5
         apply
           apply
             apply
               apply
                 variable bigger
-                evidence_ref Eq Int
-              evidence_ref Ord Int
-            evidence_ref Num Int
+                evidence_ref Eq Int module=Data.Eq
+              evidence_ref Ord Int module=Data.Ord
+            evidence_ref Num Int module=Data.Num
           integer 2
       binding
         pat_var bigger
@@ -93,18 +93,18 @@ program
             apply
               apply
                 variable pick
-                evidence_ref Eq Int
-              evidence_ref Ord Int
-            evidence_ref Num Int
+                evidence_ref Eq Int module=Data.Eq
+              evidence_ref Ord Int module=Data.Ord
+            evidence_ref Num Int module=Data.Num
           integer 3
         apply
           apply
             apply
               apply
                 variable pick
-                evidence_ref Eq Int
-              evidence_ref Ord Int
-            evidence_ref Num Int
+                evidence_ref Eq Int module=Data.Eq
+              evidence_ref Ord Int module=Data.Ord
+            evidence_ref Num Int module=Data.Num
           integer 0
       binding
         pat_var pick
@@ -150,7 +150,7 @@ program
       apply
         apply
           evidence_method Ord.> evidence= nullary=0
-            instance Int
+            instance Int module=Data.Ord
           variable k
         integer 4
       alt

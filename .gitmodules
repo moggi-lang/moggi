@@ -46,3 +46,7 @@
 	path = libraries/time
 	url = git@github.com:moggi-lang/time.git
 	branch = master
+[submodule "libraries/transformers"]
+	path = libraries/transformers
+	url = git@github.com:moggi-lang/transformers.git
+	branch = master

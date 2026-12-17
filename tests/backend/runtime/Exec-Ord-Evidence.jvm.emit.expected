@@ -22,9 +22,9 @@ public class moggi.Main {
 
   public static java.lang.Object demo();
     Code:
-         0: invokestatic  #26                 // Method moggi/Data/Eq.__ev_Eq_Int:()Ljava/lang/Object;
+         0: invokestatic  #26                 // Method moggi/Data/Eq.__ev_Eq_Int__m_505d948dec:()Ljava/lang/Object;
          3: astore_0
-         4: invokestatic  #31                 // Method moggi/Data/Ord.__ev_Ord_Int:()Ljava/lang/Object;
+         4: invokestatic  #31                 // Method moggi/Data/Ord.__ev_Ord_Int__m_8866f3f964:()Ljava/lang/Object;
          7: astore_1
          8: lconst_1
          9: invokestatic  #37                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
@@ -65,7 +65,7 @@ public class moggi.Main {
 
   public static java.lang.Object __w_main();
     Code:
-         0: invokestatic  #66                 // Method moggi/Text/Show.__ev_Show_Bool:()Ljava/lang/Object;
+         0: invokestatic  #66                 // Method moggi/Text/Show.__ev_Show_Bool__m_885aafb575:()Ljava/lang/Object;
          3: astore_0
          4: aload_0
          5: ldc           #68                 // String show

@@ -31,96 +31,14 @@ function validateItem(Ast\AstNode $item, string $source, string $filename): void
 {
     match (\get_class($item)) {
         Ast\FunctionDecl::class => validateFunction($item, $source, $filename),
-        Ast\DataDecl::class => validateData($item, $source, $filename),
-        Ast\TypeSynonymDecl::class => validateTypeSynonym($item, $source, $filename),
         default => null,
     };
-}
-
-function validateTypeSynonym(Ast\TypeSynonymDecl $item, string $source, string $filename): void
-{
-    if ($item->type === null) {
-        return;
-    }
-
-    $head = synonymHead($item->type);
-    if ($head !== null && canonicalTypeConName($head) === $item->name) {
-        return;
-    }
-
-    validateTypeNoIo($item->type, $item, $source, $filename);
-}
-
-/**
- * The head constructor of a synonym RHS (`IORef#` for `type IORef a = IORef# a`).
- *
- * A synonym that *is* its primop's public spelling — the name is the kernel id
- * under the readable spelling — is exempt: confinement applies at use sites
- * through the name itself, exactly as for the transparent newtype wrapper
- * below. A synonym that hides a cell under an unrelated name stays rejected.
- */
-function synonymHead(Ast\TypeNode $type): ?string
-{
-    while ($type instanceof Ast\TypeApp && $type->con instanceof Ast\TypeNode) {
-        $type = $type->con;
-    }
-
-    return $type instanceof Ast\TypeCon ? $type->name : null;
-}
-
-/**
- * The primop a declaration's body applies, when the whole body is a call of one.
- *
- * The declaration that runs an action is written once, as a thin binding over the
- * primop that does it (`unsafePerformIO action = unsafePerformIO# action`), and
- * that shape is what the surface rule below has to be able to recognise.
- */
-function bodyPrimopName(Ast\AstNode $body): ?string
-{
-    $head = $body;
-    while ($head instanceof Ast\Apply) {
-        $head = $head->function;
-    }
-
-    return match ($head::class) {
-        Ast\IntrinsicCall::class, Ast\Variable::class => $head->name,
-        default => null,
-    };
-}
-
-/**
- * A declaration whose signature takes an action because that is its whole job.
- *
- * A run of an action (`unsafePerformIO# :: IO a -> a`) names `IO` in parameter
- * position on purpose, so it is the one place the surface rule cannot apply: the
- * crossing happens here, spelled out, and every other declaration keeps the
- * guarantee that a pure signature cannot perform effects. The test is the
- * primop's own scheme, not a declaration's name.
- */
-function isActionRunDeclaration(Ast\FunctionDecl $fn): bool
-{
-    $name = bodyPrimopName($fn->body);
-    if ($name === null) {
-        return false;
-    }
-
-    foreach (primopParameterTypes($name) as $parameterType) {
-        if (isIoCheckedType($parameterType)) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 function validateFunction(Ast\FunctionDecl $fn, string $source, string $filename): void
 {
     if ($fn->signatureOnly) {
         return;
-    }
-
-    if ($fn->type !== null && ! isActionRunDeclaration($fn)) {
-        validateFunctionTypeIoSurface($fn->type, $source, $filename);
     }
 
     if ($fn->entryKind === EntryPointKind::Main && ioReturnKind($fn->type) === 'none') {
@@ -143,83 +61,6 @@ function validateFunction(Ast\FunctionDecl $fn, string $source, string $filename
     }
 
     validatePureExpr($fn->body, $source, $filename);
-}
-
-function validateData(Ast\DataDecl $item, string $source, string $filename): void
-{
-    if (isTransparentPrimopWrapper($item)) {
-        return;
-    }
-
-    foreach ($item->constructors as $ctor) {
-        foreach ($ctor->fields as $field) {
-            validateTypeNoIo($field->type, $field->type, $source, $filename);
-        }
-    }
-}
-
-/**
- * A newtype that *is* its primop's public spelling (`newtype IOArray i e =
- * MkIOArray (IOArray# i e)`): a single constructor with a single field whose
- * head is the primop the declaration canonically names. Transparent rather
- * than hiding — confinement applies at use sites through the name itself —
- * so it is exempt. Anything else stays rejected: that would smuggle IO
- * state behind an innocent name.
- */
-function isTransparentPrimopWrapper(Ast\DataDecl $item): bool
-{
-    if (\count($item->constructors) !== 1) {
-        return false;
-    }
-
-    $fields = $item->constructors[0]->fields;
-    if (\count($fields) !== 1) {
-        return false;
-    }
-
-    $head = transparentWrapperHead($fields[0]->type);
-
-    return $head !== null && canonicalTypeConName($head) === $item->name;
-}
-
-/** The head constructor of a wrapper field type (`IOArray#` for `IOArray# i e`). */
-function transparentWrapperHead(Ast\TypeNode $type): ?string
-{
-    while ($type instanceof Ast\TypeApp && $type->con instanceof Ast\TypeNode) {
-        $type = $type->con;
-    }
-
-    return $type instanceof Ast\TypeCon ? $type->name : null;
-}
-
-function validateFunctionTypeIoSurface(Ast\TypeNode $type, string $source, string $filename): void
-{
-    $result = stripConstraints($type);
-    $return = $result;
-    while ($return instanceof Ast\TypeArrow) {
-        $return = $return->to;
-    }
-
-    $returnsIo = isIoType($return);
-
-    $result = stripConstraints($type);
-    while ($result instanceof Ast\TypeArrow) {
-        if (! $returnsIo) {
-            validateTypeNoIo($result->from, $result->from, $source, $filename);
-        }
-        $result = $result->to;
-    }
-
-    if (! isIoType($result)) {
-        validateTypeNoIo($result, $result, $source, $filename);
-    }
-}
-
-function validateTypeNoIo(Ast\TypeNode $type, Ast\AstNode $at, string $source, string $filename): void
-{
-    if (typeMentionsIo($type)) {
-        fail('IO values are forbidden outside an IO-returning function', $at, $source, $filename);
-    }
 }
 
 /** @param ?Ast\TypeNode $type */
@@ -340,11 +181,6 @@ function isIoCheckedType(Type $type): bool
 function isIoUnitCheckedType(Type $type): bool
 {
     return isIoCheckedType($type) && $type->args[0] instanceof TUnit;
-}
-
-function isNestedIoCheckedType(Type $type): bool
-{
-    return isIoCheckedType($type) && isIoCheckedType($type->args[0]);
 }
 
 function typeMentionsIo(Ast\TypeNode $type): bool
@@ -611,8 +447,14 @@ function validateStraightLineCase(Ast\CaseExpr $expr, string $source, string $fi
 
 function validatePureExpr(Ast\AstNode $expr, string $source, string $filename): void
 {
+    // An `IO` expression is an ordinary value: it may be stored, passed and
+    // returned, as in Haskell. Building it performs nothing; only running it
+    // needs `IO`. So a value position accepts an action and checks the action
+    // shape it is made of.
     if (exprReturnsIo($expr)) {
-        fail('IO expressions cannot be used as pure values', $expr, $source, $filename);
+        validateIoBuildExpr($expr, $source, $filename);
+
+        return;
     }
 
     match ($expr::class) {
@@ -636,7 +478,6 @@ function validatePureExpr(Ast\AstNode $expr, string $source, string $filename): 
         })(),
         Ast\FieldAccess::class => validatePureExpr($expr->object, $source, $filename),
         Ast\TypeAsc::class => (static function () use ($expr, $source, $filename): void {
-            validateTypeNoIo($expr->type, $expr->type, $source, $filename);
             validatePureExpr($expr->expr, $source, $filename);
         })(),
         Ast\IntrinsicCall::class => validateIntrinsic($expr, $source, $filename),
@@ -873,11 +714,6 @@ function doBindingHasIoType(Ast\DoBind $binding): bool
 function validateIoBuildExpr(Ast\AstNode $expr, string $source, string $filename): void
 {
     if (exprReturnsIo($expr)) {
-        $type = $expr->inferredInternalType;
-        if ($type !== null && isNestedIoCheckedType($type)) {
-            fail('nested IO actions are not supported', $expr, $source, $filename);
-        }
-
         if (isUnsaturatedPartialIo($expr)) {
             fail('unsaturated partial application cannot be used as an IO action', $expr, $source, $filename);
         }
@@ -908,7 +744,6 @@ function validateIoBuildExpr(Ast\AstNode $expr, string $source, string $filename
         })(),
         Ast\FieldAccess::class => validateIoBuildExpr($expr->object, $source, $filename),
         Ast\TypeAsc::class => (static function () use ($expr, $source, $filename): void {
-            validateTypeNoIo($expr->type, $expr->type, $source, $filename);
             validateIoBuildExpr($expr->expr, $source, $filename);
         })(),
         Ast\IntrinsicCall::class => validateIntrinsicBuild($expr, $source, $filename),
@@ -1018,6 +853,15 @@ function isUnsaturatedPartialIo(Ast\AstNode $expr): bool
 /** @return ?array{left: Ast\AstNode, right: Ast\AstNode} */
 function ioBindParts(Ast\AstNode $expr): ?array
 {
+    // The same bind written as an operator: an `IO`-typed `a >>= k` is IO's
+    // bind, whatever shape the surface syntax gave it.
+    if ($expr instanceof Ast\Infix
+        && $expr->operator === '>>='
+        && $expr->inferredInternalType !== null
+        && isIoCheckedType($expr->inferredInternalType)) {
+        return ['left' => $expr->left, 'right' => $expr->right];
+    }
+
     if (! $expr instanceof Ast\Apply) {
         return null;
     }
@@ -1037,6 +881,41 @@ function ioBindParts(Ast\AstNode $expr): ?array
 }
 
 /**
+ * The two actions of an `IO` `m >> k`, which sequences them and discards the
+ * first result. Lowering this as a composed action box would defer the second
+ * action, so a tail call in `k` would sit inside a thunk instead of being the
+ * worker's tail call.
+ *
+ * @return ?array{left: Ast\AstNode, right: Ast\AstNode}
+ */
+function ioThenParts(Ast\AstNode $expr): ?array
+{
+    if ($expr instanceof Ast\Infix
+        && $expr->operator === '>>'
+        && $expr->inferredInternalType !== null
+        && isIoCheckedType($expr->inferredInternalType)) {
+        return ['left' => $expr->left, 'right' => $expr->right];
+    }
+
+    if (! $expr instanceof Ast\Apply) {
+        return null;
+    }
+
+    $right = $expr->argument;
+    $inner = $expr->function;
+    if (! $inner instanceof Ast\Apply) {
+        return null;
+    }
+
+    $method = $inner->function;
+    if (! isIoMethodNamed($method, '>>')) {
+        return null;
+    }
+
+    return ['left' => $inner->argument, 'right' => $right];
+}
+
+/**
  * The `IO` instance's method that fulfils a language role (`>>=`, `pure`).
  *
  * Two facts have to line up. The projection is ordinary instance evidence whose head is `IO` — not an
@@ -1047,10 +926,12 @@ function ioBindParts(Ast\AstNode $expr): ?array
  */
 function isIoMethodWithRole(Ast\AstNode $expr, string $role): bool
 {
-    if (! $expr instanceof Ast\EvidenceMethod || $expr->role !== $role) {
-        return false;
-    }
+    return $expr instanceof Ast\EvidenceMethod && $expr->role === $role && isIoEvidenceMethod($expr);
+}
 
+/** An evidence method projected from an `IO` instance. */
+function isIoEvidenceMethod(Ast\EvidenceMethod $expr): bool
+{
     $head = $expr->evidenceInstance;
     if ($head instanceof Ast\TypeCon && isIoTypeConName($head->name)) {
         return true;
@@ -1059,6 +940,12 @@ function isIoMethodWithRole(Ast\AstNode $expr, string $role): bool
     return $head instanceof Ast\TypeApp
         && $head->con instanceof Ast\TypeCon
         && isIoTypeConName($head->con->name);
+}
+
+/** An evidence method projected from an `IO` instance and named `$name`. */
+function isIoMethodNamed(Ast\AstNode $expr, string $name): bool
+{
+    return $expr instanceof Ast\EvidenceMethod && $expr->method === $name && isIoEvidenceMethod($expr);
 }
 
 /** @return array{function: Ast\AstNode, args: list<Ast\AstNode>} */
@@ -1091,17 +978,14 @@ function fail(string $message, Ast\AstNode $at, string $source, string $filename
  *
  * This is the only caller of this function: lowering reads the published field
  * (`Lower\Io::ioStatementFormOf`) and never re-asks, so a node cannot be classified twice with two
- * answers. `Deferred` is lexical: the producer passes the binder identities its `let`-bound actions
- * introduced in the enclosing sequence.
+ * answers.
  *
  * Anything this function does not recognise is `Action`: an expression whose value is an action the
  * action ABI handles at the call site. That is deliberate — statement and body positions are
  * guarded at publication, where an unclassified shape is a compiler error rather than a quiet
  * fallback.
- *
- * @param array<int, true> $deferred binder identities a `let` bound to an action, in scope here
  */
-function ioStatementForm(Ast\AstNode $expr, array $deferred): \Moggi\IR\IoStatementForm
+function ioStatementForm(Ast\AstNode $expr): \Moggi\IR\IoStatementForm
 {
     if ($expr instanceof Ast\IoPure) {
         return \Moggi\IR\IoStatementForm::Pure;
@@ -1113,13 +997,6 @@ function ioStatementForm(Ast\AstNode $expr, array $deferred): \Moggi\IR\IoStatem
 
     if ($expr instanceof Ast\IoSequence) {
         return \Moggi\IR\IoStatementForm::Sequence;
-    }
-
-    $inner = $expr instanceof Ast\IoAction ? $expr->expr : $expr;
-    if ($inner instanceof Ast\Variable
-        && $inner->binderId !== null
-        && isset($deferred[$inner->binderId])) {
-        return \Moggi\IR\IoStatementForm::Deferred;
     }
 
     return \Moggi\IR\IoStatementForm::Action;

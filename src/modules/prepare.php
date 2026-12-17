@@ -181,6 +181,7 @@ function prepareProject(
     unset($unit);
 
     synthesizeTypeableInstances($units);
+    synthesizeKnownLiteralInstances($units);
 
     $sortedModules = sortModulesByDependencies($units, $context->backendId);
     assignModuleCacheKeys($units, $sortedModules, $context);
@@ -769,6 +770,7 @@ function prepareProjectExtendingFocus(
 
     ensureUnitProgram($units, $focusModule);
     synthesizeTypeableInstances($units);
+    synthesizeKnownLiteralInstances($units);
 
     $sampleCtx = null;
     foreach ($base->importContexts as $ctx) {
@@ -1127,6 +1129,20 @@ function ensureUnitProgram(array &$units, string $moduleName, array $importedPat
  */
 function appendSyntheticUnitDecls(Ast\Program $program, array $unit): void
 {
+    $literalInstances = [];
+    foreach ($unit['knownLiteralInstances'] ?? [] as $instance) {
+        if ($instance instanceof Ast\InstanceDecl) {
+            $literalInstances[] = $instance;
+        }
+    }
+    if ($literalInstances !== []) {
+        // Before the declarations that use them: an instance is committed to
+        // the checker's table when its declaration is reached, so one placed
+        // after the body that needs it could not discharge that body's
+        // constraint.
+        $program->items = [...$literalInstances, ...$program->items];
+    }
+
     $synthetic = [];
     foreach ($unit['typeableInstances'] ?? [] as $instance) {
         if ($instance instanceof Ast\InstanceDecl) {
@@ -1177,6 +1193,304 @@ function syntheticInstanceTypeName(Ast\InstanceDecl $instance): ?string
     }
 
     return $head instanceof Ast\TypeCon ? $head->name : null;
+}
+
+/**
+ * The singleton classes a type-level literal gets an instance of for free.
+ *
+ * `base` has the compiler generate `KnownNat n`, `KnownSymbol s` and
+ * `KnownChar c` for every literal, which is why a program never writes those
+ * instances. Moggi synthesizes the same declarations, one per literal used in
+ * a module, so a program resolves them like written instances and the
+ * `unsafeSNat`/`unsafeSSymbol`/`unsafeSChar` builders are not needed either: a
+ * synthesized body reads the literal through an intrinsic instead.
+ *
+ * @return array<string, array{class: string, module: string, method: string, intrinsic: string}>
+ */
+function knownLiteralClasses(): array
+{
+    return [
+        'Nat' => [
+            'class' => 'KnownNat',
+            'module' => 'Moggi.Internal.TypeNats',
+            'method' => 'natSing',
+            'intrinsic' => 'natSing#',
+        ],
+        'Symbol' => [
+            'class' => 'KnownSymbol',
+            'module' => 'Moggi.Internal.TypeLits',
+            'method' => 'symbolSing',
+            'intrinsic' => 'symbolSing#',
+        ],
+        'Char' => [
+            'class' => 'KnownChar',
+            'module' => 'Moggi.Internal.TypeLits',
+            'method' => 'charSing',
+            'intrinsic' => 'charSing#',
+        ],
+    ];
+}
+
+/**
+ * Give every type-level literal in a module the singleton instance for it.
+ *
+ * Runs once a module is parsed and before the instance world is built, so the
+ * instances are visible to every module the way preparation's other
+ * synthesized declarations are. Nothing is synthesized when the class's own
+ * module is not part of the build.
+ *
+ * @param array<string, array<string, mixed>> $units
+ */
+function synthesizeKnownLiteralInstances(array &$units): void
+{
+    $classes = knownLiteralClasses();
+    $available = [];
+    $dependents = [];
+    foreach ($classes as $kind => $info) {
+        $classUnit = $units[$info['module']] ?? null;
+        if ($classUnit === null || ($classUnit['parsed'] ?? false) !== true) {
+            continue;
+        }
+        $available[$kind] = $info;
+        $dependents[$kind] = typeableReachedModules($units, $info['module']);
+    }
+    if ($available === []) {
+        return;
+    }
+
+    // A literal whose instance the source writes keeps that instance; the
+    // synthesized one would be a duplicate of it.
+    $written = [];
+    foreach ($units as $unit) {
+        $program = $unit['program'] ?? null;
+        if (! $program instanceof Ast\Program) {
+            continue;
+        }
+        foreach ($program->items as $item) {
+            if (! $item instanceof Ast\InstanceDecl || $item->syntheticLiteral) {
+                continue;
+            }
+            $key = knownLiteralHeadKey($item->class, $item->head);
+            if ($key !== null) {
+                $written[$key] = true;
+            }
+        }
+    }
+
+    foreach ($units as $moduleName => &$unit) {
+        if (\array_key_exists('knownLiteralInstances', $unit)) {
+            continue;
+        }
+
+        $program = $unit['program'] ?? null;
+        if (! $program instanceof Ast\Program) {
+            $unit['knownLiteralInstances'] = [];
+
+            continue;
+        }
+
+        $found = [];
+        $seen = [];
+        collectKnownLiteralTypes($program, $seen, $found);
+
+        $instances = [];
+        $imports = [];
+        foreach ($found as $kind => $literals) {
+            $info = $available[$kind] ?? null;
+            if ($info === null) {
+                continue;
+            }
+
+            $needsImport = true;
+            if ($moduleName === $info['module']) {
+                $needsImport = false;
+            } elseif (isset($dependents[$kind][$moduleName])) {
+                // The class module reaches this one, so importing it back
+                // would close an import cycle.
+                continue;
+            }
+
+            $added = 0;
+            foreach ($literals as $key => $literal) {
+                $instanceKey = $info['class'] . "\0" . $key;
+                if (isset($written[$instanceKey])) {
+                    continue;
+                }
+                $instances[] = synthesizedLiteralInstance($info, $literal);
+                ++$added;
+            }
+
+            if ($needsImport && $added > 0) {
+                $imports[] = new Ast\ImportDecl(
+                    [$info['module']],
+                    'named',
+                    [new Ast\ImportItem($info['class'])],
+                );
+            }
+        }
+
+        foreach ($imports as $import) {
+            $unit['imports'][] = $import;
+            $program->imports[] = $import;
+        }
+        $unit['knownLiteralInstances'] = $instances;
+        $unit['program'] = $program;
+        if ($instances !== []) {
+            $program->items = [...$instances, ...$program->items];
+        }
+    }
+    unset($unit);
+}
+
+/**
+ * Every type-level literal a tree contains, by kind and by literal value.
+ *
+ * The value is the key: one instance covers every use of the same literal.
+ *
+ * @param array<int, true> $seen
+ * @param array<string, array<string, Ast\TypeNode>> $found
+ */
+function collectKnownLiteralTypes(Ast\AstWalkable $root, array &$seen, array &$found): void
+{
+    if ($root instanceof Ast\AstNode) {
+        $id = \spl_object_id($root);
+        if (isset($seen[$id])) {
+            return;
+        }
+        $seen[$id] = true;
+
+        if ($root instanceof Ast\TypeNatLit) {
+            if (! $root->negative) {
+                $found['Nat'][knownLiteralDigits($root->digits)] = $root;
+            }
+        } elseif ($root instanceof Ast\TypeStringLit) {
+            $found['Symbol'][$root->value] = $root;
+        } elseif ($root instanceof Ast\TypeCharLit) {
+            $found['Char'][(string) $root->value] = $root;
+        }
+    }
+
+    foreach ($root->childValues() as $child) {
+        foreach (\is_array($child) ? $child : [$child] as $value) {
+            if ($value instanceof Ast\AstWalkable) {
+                collectKnownLiteralTypes($value, $seen, $found);
+            }
+        }
+    }
+}
+
+/** The digits of a type-level natural, without leading zeros. */
+function knownLiteralDigits(string $digits): string
+{
+    $trimmed = \ltrim($digits, '0');
+
+    return $trimmed === '' ? '0' : $trimmed;
+}
+
+/**
+ * The key under which a written instance head covers a literal, or null when
+ * the head is not a literal one of the singleton classes names.
+ */
+function knownLiteralHeadKey(string $class, Ast\TypeNode $head): ?string
+{
+    $separator = \strrpos($class, '.');
+    if ($separator !== false) {
+        $class = \substr($class, $separator + 1);
+    }
+
+    $known = false;
+    foreach (knownLiteralClasses() as $info) {
+        if ($info['class'] === $class) {
+            $known = true;
+
+            break;
+        }
+    }
+    if (! $known) {
+        return null;
+    }
+
+    // An instance declaration keeps the class apart from its head, so the head
+    // of `instance KnownNat 5` is the literal itself.
+    $argument = $head;
+    if ($argument instanceof Ast\TypeApp && \count($argument->args) === 1) {
+        $argument = $argument->args[0];
+    }
+    $value = match (true) {
+        $argument instanceof Ast\TypeNatLit => $argument->negative
+            ? null
+            : knownLiteralDigits($argument->digits),
+        $argument instanceof Ast\TypeStringLit => $argument->value,
+        $argument instanceof Ast\TypeCharLit => (string) $argument->value,
+        default => null,
+    };
+
+    return $value === null ? null : $class . "\0" . $value;
+}
+
+/** One synthesized literal instance and the intrinsic that reads its value. */
+function synthesizedLiteralInstance(array $info, Ast\TypeNode $literal): Ast\InstanceDecl
+{
+    $head = $literal;
+
+    $value = match (true) {
+        $literal instanceof Ast\TypeNatLit => knownLiteralInteger($literal),
+        $literal instanceof Ast\TypeStringLit => new Ast\StringLit(
+            $literal->value,
+            $literal->line,
+            $literal->col,
+            $literal->endCol,
+        ),
+        default => new Ast\CharLit(
+            $literal->value,
+            $literal->line,
+            $literal->col,
+            $literal->endCol,
+        ),
+    };
+
+    $body = new Ast\IntrinsicCall(
+        $info['intrinsic'],
+        [$value],
+        $literal->line,
+        $literal->col,
+        $literal->endCol,
+    );
+
+    $instance = new Ast\InstanceDecl(
+        $info['class'],
+        $head,
+        [new Ast\FunctionDecl(
+            $info['method'],
+            null,
+            [],
+            $body,
+            instanceMethod: true,
+            line: $literal->line,
+            col: $literal->col,
+            endCol: $literal->endCol,
+        )],
+        [],
+        $literal->line,
+        $literal->col,
+        $literal->endCol,
+    );
+    $instance->syntheticLiteral = true;
+
+    return $instance;
+}
+
+/** The value-level reading of a type-level natural, as the instance stores it. */
+function knownLiteralInteger(Ast\TypeNatLit $literal): Ast\IntegerLit
+{
+    $digits = knownLiteralDigits($literal->digits);
+    $value = \strlen($digits) < 19 ? (int) $digits : \PHP_INT_MAX;
+    $integer = new Ast\IntegerLit($value, $literal->line, $literal->col, $literal->endCol);
+    if ((string) $value !== $digits) {
+        $integer->digits = $digits;
+    }
+
+    return $integer;
 }
 
 /**

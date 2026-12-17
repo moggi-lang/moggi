@@ -1,0 +1,11 @@
+module Parser.WhereAfterLetBody where
+
+-- A `where` after a `let ... in` body belongs to the enclosing declaration.
+-- The parser used to take it for the let's body, which hid the bindings from
+-- the let's own right-hand sides.
+
+double :: Int -> Int
+double x = let y = plus x
+           in y
+  where
+    plus k = k + 1

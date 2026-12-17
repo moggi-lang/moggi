@@ -2,7 +2,7 @@ program
   data K1 i c
     constructor K1
       field  :: c
-  function __ev_Typeable_h_37546a506c304696_typeRepOf :: __Dict_Typeable t0 -> __Dict_Typeable t1 -> TypeRep K1 t0 t1
+  function __ev_Typeable_h_37546a506c304696__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> __Dict_Typeable t1 -> TypeRep K1 t0 t1
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -40,7 +40,7 @@ program
           qualified_ref MoggiTypeable.trLiftedRep
   data R
     constructor R
-  function __ev_Typeable_R_typeRepOf :: TypeRep R
+  function __ev_Typeable_R__m_b0000ec1c8_typeRepOf :: TypeRep R
     apply
       apply
         apply

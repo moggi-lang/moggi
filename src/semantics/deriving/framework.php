@@ -439,7 +439,7 @@ function processDeriving(TypeCheckState $state, Ast\DataDecl $decl): array
         foreach ($derived as $item) {
             $inst = derivedInstanceToDecl($item);
             commitProjectInstance($state, $inst);
-            $evName = evidenceFunctionName($item->className, $item->typeHead);
+            $evName = evidenceFunctionName($item->className, $item->typeHead, $state->currentModule ?? '');
             if (instanceEvidenceAlreadyElaborated($state, $evName)) {
                 continue;
             }

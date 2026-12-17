@@ -1,0 +1,27 @@
+program
+  class Unpack a b
+    method pack :: a -> b
+    method unpack :: b -> a
+  function pack :: Int -> String
+    pat_var n
+    string "int"
+  function unpack :: String -> Int
+    pat_var s
+    integer 0
+  function roundTrip :: Int -> Int
+    pat_var n
+    apply
+      evidence_method Unpack.unpack evidence= nullary=0
+        instance Int String module=Tc.Fundeps
+      apply
+        evidence_method Unpack.pack evidence= nullary=0
+          instance Int String module=Tc.Fundeps
+        variable n
+  function bothWays :: __Dict_Unpack a b -> a -> a
+    pat_var __ev_Unpack
+    pat_var x
+    apply
+      evidence_method Unpack.unpack evidence=__ev_Unpack nullary=0
+      apply
+        evidence_method Unpack.pack evidence=__ev_Unpack nullary=0
+        variable x

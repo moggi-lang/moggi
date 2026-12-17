@@ -21,7 +21,7 @@ program
           pat_wild _
           pat_var __value
         variable __value
-  function __ev_Typeable_Person_typeRepOf :: TypeRep Person
+  function __ev_Typeable_Person__m_b0000ec1c8_typeRepOf :: TypeRep Person
     apply
       apply
         apply
@@ -72,7 +72,7 @@ program
           pat_wild _
           pat_var __value
         variable __value
-  function __ev_Typeable_Shape_typeRepOf :: TypeRep Shape
+  function __ev_Typeable_Shape__m_b0000ec1c8_typeRepOf :: TypeRep Shape
     apply
       apply
         apply
@@ -107,7 +107,7 @@ program
     constructor User
       field name :: String
       field age :: Int
-  function __ev_Typeable_User_typeRepOf :: TypeRep User
+  function __ev_Typeable_User__m_b0000ec1c8_typeRepOf :: TypeRep User
     apply
       apply
         apply
@@ -156,7 +156,7 @@ program
           pat_var __value
           pat_wild _
         variable __value
-  function __ev_Typeable_Expr_typeRepOf :: TypeRep Expr
+  function __ev_Typeable_Expr__m_b0000ec1c8_typeRepOf :: TypeRep Expr
     apply
       apply
         apply

@@ -54,7 +54,7 @@
   call object Moggi.Main::'streamLength'(object)
   stloc.0
   .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
   stloc.1
   .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
   ldloc.1

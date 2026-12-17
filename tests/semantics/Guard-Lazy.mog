@@ -1,0 +1,11 @@
+module Main where
+
+-- A later guard is not evaluated when an earlier guard matches: its `error`
+-- must not run for `pick 0`.
+pick :: Int -> Int
+pick x
+  | x == 0    = 1
+  | otherwise = error "later guard evaluated"
+
+main :: IO ()
+main = putStrLn (show (pick 0))

@@ -112,6 +112,22 @@ function desugarLambdaPatterns(array $params, AstNode $body, ?AstNode $onFail = 
     );
 }
 
+function desugarEnumFrom(AstNode $from): AstNode
+{
+    $node = new Apply(new Variable('enumFrom'), $from);
+    $node->enumForm = ['kind' => 'from', 'from' => $from];
+
+    return $node;
+}
+
+function desugarEnumFromThen(AstNode $from, AstNode $then): AstNode
+{
+    $node = new Apply(new Apply(new Variable('enumFromThen'), $from), $then);
+    $node->enumForm = ['kind' => 'then', 'from' => $from, 'then' => $then];
+
+    return $node;
+}
+
 function desugarEnumFromTo(AstNode $from, AstNode $to): AstNode
 {
     $node = new Apply(new Apply(new Variable('enumFromTo'), $from), $to);
@@ -408,13 +424,15 @@ function dump(AstNode $node, int $indent = 0): string
         OperatorRef::class => $pad . 'operator_ref ' . $node->name . "\n",
         QualifiedRef::class => $pad . 'qualified_ref ' . $node->module . '.' . $node->name . "\n",
         EvidenceRef::class => $pad . 'evidence_ref ' . $node->class
-            . ' ' . dumpTypeInline($node->head) . "\n",
+            . ' ' . dumpTypeInline($node->head)
+            . evidenceModuleSuffix($node->evidenceModule) . "\n",
         EvidenceMethod::class => $pad . 'evidence_method ' . $node->class . '.' . $node->method
             . ' evidence=' . $node->evidence
             . ' nullary=' . ($node->methodNullary ? '1' : '0') . "\n"
             . ($node->evidenceInstance === null
                 ? ''
-                : $pad . '  instance ' . dumpTypeInline($node->evidenceInstance) . "\n"),
+                : $pad . '  instance ' . dumpTypeInline($node->evidenceInstance)
+                    . evidenceModuleSuffix($node->evidenceModule) . "\n"),
         Apply::class => dumpApply($node, $indent),
         Infix::class => $pad . 'infix ' . $node->operator . "\n"
             . dump($node->left, $indent + 1)
@@ -509,9 +527,6 @@ function dump(AstNode $node, int $indent = 0): string
                 static fn (Binding $b): string => dumpBinding($b, $indent + 1),
                 $node->bindings,
             )),
-        IoLetAction::class => $pad . "io_let_action\n"
-            . dumpPattern($node->pattern, $indent + 1)
-            . dump($node->expr, $indent + 1),
         IoBind::class => $pad . "io_bind\n"
             . dumpPattern($node->pattern, $indent + 1)
             . dump($node->expr, $indent + 1),
@@ -611,6 +626,21 @@ function dumpGuarded(Guarded $clause, int $indent): string
 {
     $pad = \str_repeat('  ', $indent);
 
+    if ($clause->qualifiers !== null) {
+        $text = $pad . "guarded\n";
+        foreach ($clause->qualifiers as $qualifier) {
+            if ($qualifier instanceof GuardBind) {
+                $text .= $pad . "  guard_bind\n"
+                    . dumpPattern($qualifier->pattern, $indent + 2)
+                    . dump($qualifier->expr, $indent + 2);
+            } else {
+                $text .= $pad . "  guard\n" . dump($qualifier, $indent + 2);
+            }
+        }
+
+        return $text . dump($clause->body, $indent + 1);
+    }
+
     return $pad . "guarded\n"
         . $pad . "  guard\n"
         . dump($clause->guard, $indent + 2)
@@ -621,7 +651,7 @@ function dumpPattern(AstNode $node, int $indent): string
 {
     $pad = \str_repeat('  ', $indent);
 
-    return match ($node::class) {
+    $text = match ($node::class) {
         PatWild::class => $pad . "pat_wild _\n",
         PatVar::class => $pad . 'pat_var ' . $node->name . "\n",
         PatLit::class => $pad . 'pat_lit ' . (\is_string($node->value) ? \json_encode($node->value) : $node->value) . "\n",
@@ -630,6 +660,8 @@ function dumpPattern(AstNode $node, int $indent): string
         PatCons::class => $pad . "pat_cons\n"
             . dumpPattern($node->head, $indent + 1)
             . dumpPattern($node->tail, $indent + 1),
+        PatAs::class => $pad . 'pat_as ' . $node->name . "\n"
+            . dumpPattern($node->pattern, $indent + 1),
         PatView::class => $pad . "pat_view\n"
             . dump($node->expression, $indent + 1)
             . dumpPattern($node->pattern, $indent + 1),
@@ -648,6 +680,12 @@ function dumpPattern(AstNode $node, int $indent): string
             )),
         default => throw new \InvalidArgumentException('unknown pattern tag: ' . $node::class),
     };
+
+    if ($node->patternType !== null) {
+        $text .= $pad . '  pat_type ' . dumpTypeInline($node->patternType) . "\n";
+    }
+
+    return $text;
 }
 
 /** DataKinds: dump a `data` parameter, e.g. `c` or `(c :: Color)`. */
@@ -716,6 +754,16 @@ function isInstanceHeadMarker(TypeNode $type): bool
 }
 
 /** Dump a surface type AST (not TypeExpr — that uses Types\typeToString). */
+/**
+ * The module an evidence node's instance was declared in, when it is a project instance: two
+ * modules can declare instances with one spelled head, so the module is what tells their evidence
+ * symbols apart. An instance imported from another module has none of its own to name here.
+ */
+function evidenceModuleSuffix(?string $module): string
+{
+    return $module === null ? '' : ' module=' . $module;
+}
+
 function dumpTypeInline(TypeNode $node): string
 {
     return match ($node::class) {
@@ -724,6 +772,7 @@ function dumpTypeInline(TypeNode $node): string
         TypeCon::class => $node->name,
         TypePromoted::class => "'" . $node->name,
         TypeStringLit::class => \json_encode($node->value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        TypeCharLit::class => \sprintf("'\\u{%X}'", $node->value),
         TypeNatLit::class => ($node->negative ? '-' : '') . $node->digits,
         TypeQualified::class => $node->module . '.' . $node->name,
         TypeApp::class => (static function () use ($node): string {

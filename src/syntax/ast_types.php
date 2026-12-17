@@ -122,6 +122,15 @@ abstract class AstNode implements AstWalkable
 
     public ?TypeNode $inferredType = null;
 
+    /**
+     * A pattern's type signature: the `T` of `(pattern :: T)`.
+     *
+     * The wrapper is transparent to matching and to every later stage: the
+     * annotation constrains the type the pattern is checked against and leaves
+     * the same node carrying the same sub-patterns and binders.
+     */
+    public ?TypeNode $patternType = null;
+
     /** Doc comment attached by the parser (`-- |`, `{-|`, `-- ^`). */
     public ?string $doc = null;
 
@@ -157,6 +166,17 @@ abstract class AstNode implements AstWalkable
      * @var null|array{expr: AstNode, qualifiers: list<AstNode>}
      */
     private ?array $listComp = null;
+
+    /**
+     * The source guard chain a lowered pattern-guard expression came from.
+     *
+     * Pattern guards compile to `case`/`if` trees, which is the only shape the
+     * checker and backends see. Printing that tree would lose the author's
+     * `| pat <- expr` clauses, so the parser keeps the original chain here for
+     * the formatter. It repeats children the lowered tree already holds, so
+     * `childValues()` skips it.
+     */
+    private ?GuardsExpr $guardSource = null;
 
     public function __construct(
         public int $line = 0,
@@ -215,8 +235,20 @@ abstract class AstNode implements AstWalkable
     {
         $values = \get_object_vars($this);
         unset($values['listComp']);
+        unset($values['guardSource']);
 
         return \array_values($values);
+    }
+
+    /** The guard chain this node was lowered from, when the source wrote pattern guards. */
+    public function guardSource(): ?GuardsExpr
+    {
+        return $this->guardSource;
+    }
+
+    public function setGuardSource(?GuardsExpr $source): void
+    {
+        $this->guardSource = $source;
     }
 
     /** The comprehension this node was desugared from, or null for a node the source did not write as one. */
@@ -459,9 +491,36 @@ final class Alt extends AstValue
 
 final class Guarded extends AstNode
 {
+    /**
+     * The comma-separated guard qualifiers when a clause uses pattern guards.
+     *
+     * @var list<AstNode>|null each item is a Boolean expression or a GuardBind
+     */
+    public ?array $qualifiers = null;
+
     public function __construct(
         public AstNode $guard,
         public AstNode $body,
+        int $line = 0,
+        int $col = 0,
+        int $endCol = 0,
+    ) {
+        parent::__construct($line, $col, $endCol);
+    }
+
+    /** `qualifiers` is the formatter's copy of the source guard chain; the lowered tree is the children. */
+    public function childValues(): array
+    {
+        return [$this->guard, $this->body];
+    }
+}
+
+/** A pattern-guard qualifier: `pat <- expr`. */
+final class GuardBind extends AstNode
+{
+    public function __construct(
+        public AstNode $pattern,
+        public AstNode $expr,
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
@@ -968,6 +1027,15 @@ final class FunctionDecl extends AstNode
 
     public bool $export = false;
 
+    /**
+     * Set on a record selector the checker synthesized from a data declaration
+     * (`data Box s = Box { bCell :: ... }` gives `bCell`). The ST surface rule
+     * trusts only these to answer a field of the value they are given; a
+     * hand-written declaration of the same name gets no such licence, because
+     * the checker generates no selector for it.
+     */
+    public bool $generatedSelector = false;
+
     public IR\ActionConvention $actionConvention = IR\ActionConvention::Executes;
 
     /**
@@ -1042,6 +1110,8 @@ final class ClassDecl extends AstNode
         public ?string $minimalPragma = null,
         /** @var array{types: int, methods: int} */
         public array $minimalPragmaAfter = ['types' => 0, 'methods' => 0],
+        /** @var list<array{from: list<string>, to: list<string>}> as written: `a -> b, b -> a` */
+        public array $fundeps = [],
     ) {
         parent::__construct($line, $col, $endCol);
     }
@@ -1066,6 +1136,17 @@ final class InstanceDecl extends AstNode
     ) {
         parent::__construct($line, $col, $endCol);
     }
+
+    /**
+     * True for an instance preparation synthesized for a type-level literal
+     * (`KnownNat 5`), rather than one the source wrote.
+     *
+     * Two modules that both use the same literal each get the instance, so the
+     * project instance world holds copies with one head; the duplicates are the
+     * same instance and are folded together instead of being rejected as
+     * ambiguous.
+     */
+    public bool $syntheticLiteral = false;
 
     public function nameRefs(): array
     {
@@ -1316,10 +1397,11 @@ final class Apply extends AstNode
      *
      * A range is sugar for `enumFromTo a b` (or `enumFromThenTo`), which is the only shape the
      * checker sees. Printing that back would turn `[1 .. 10]` into `enumFromTo 1 10`, so the sugar
-     * records its parts here for the formatter: `['kind' => 'to', 'from' => …, 'to' => …]` or
-     * `['kind' => 'then-to', 'from' => …, 'then' => …, 'to' => …]`.
+     * records its parts here for the formatter: `['kind' => 'from', 'from' => …]`,
+     * `['kind' => 'then', 'from' => …, 'then' => …]`, `['kind' => 'to', 'from' => …, 'to' => …]`,
+     * or `['kind' => 'then-to', 'from' => …, 'then' => …, 'to' => …]`.
      *
-     * @var null|array{kind: string, from: AstNode, then?: AstNode, to: AstNode}
+     * @var null|array{kind: string, from: AstNode, then?: AstNode, to?: AstNode}
      */
     public ?array $enumForm = null;
 
@@ -1629,6 +1711,14 @@ final class QualifiedRef extends AstNode
 final class EvidenceRef extends AstNode
 {
     /**
+     * The module that declares the instance this reference names, when it is a
+     * project instance: two modules may declare instances with one spelled head
+     * (their own `WriterT`), and the instance's module is what tells their
+     * evidence symbols apart.
+     */
+    public ?string $evidenceModule = null;
+
+    /**
      * @param list<AstNode> $context leading dictionaries for `C a => C (F a)` instances
      */
     public function __construct(
@@ -1646,6 +1736,9 @@ final class EvidenceRef extends AstNode
 /** Created during type inference by `applyEvidenceMethodInfo` (was in-place tag rewrite). */
 final class EvidenceMethod extends AstNode
 {
+    /** The module that declares the instance this projection reads, when it is a project instance. */
+    public ?string $evidenceModule = null;
+
     /**
      * @param list<AstNode> $contextEvidence leading dicts for constrained instances
      *        (e.g. `Bounded Int` when projecting `maxBound` from `Bounded (Min Int)`)
@@ -1699,6 +1792,13 @@ final class ForeignCall extends AstNode
          * packed, a foreign array type is not.
          */
         public bool $packTrailingArg = false,
+        /**
+         * Indexes of arguments a backend may not pass as a value: the declaration names a Moggi
+         * list there, and a host function written for PHP takes the host array instead.
+         *
+         * @var list<int>
+         */
+        public array $packListArgs = [],
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
@@ -1722,7 +1822,7 @@ interface IoStatementExpression
  * What the checker publishes on an IO statement's node: the two answers lowering used to re-derive.
  *
  * A statement *expression* (`IoPure`, `IoCase`, `IoSequence`, `IoAction`) carries `$ioForm` — run or
- * value. A `do` statement (`IoLet`, `IoLetAction`, `IoBind`, `IoExpr`) carries `$ioKind` — what it does
+ * value. A `do` statement (`IoLet`, `IoBind`, `IoExpr`) carries `$ioKind` — what it does
  * with its expression. Both are written once, where the type and the `let`-bound actions in scope are
  * both known ({@see \Moggi\Semantics\IoEscape}), and read once, by lowering. One carrier, because
  * they are one question asked at two levels of the same construct.
@@ -1764,22 +1864,6 @@ final class IoLet extends AstNode
     /** @param list<Binding> $bindings */
     public function __construct(public array $bindings, int $line = 0, int $col = 0, int $endCol = 0)
     {
-        parent::__construct($line, $col, $endCol);
-    }
-}
-
-final class IoLetAction extends AstNode
-{
-    use PublishesIoForm;
-
-
-    public function __construct(
-        public AstNode $pattern,
-        public AstNode $expr,
-        int $line = 0,
-        int $col = 0,
-        int $endCol = 0,
-    ) {
         parent::__construct($line, $col, $endCol);
     }
 }
@@ -1917,6 +2001,28 @@ final class PatVar extends AstNode
 
     public function __construct(public string $name, int $line = 0, int $col = 0, int $endCol = 0)
     {
+        parent::__construct($line, $col, $endCol);
+    }
+}
+
+/**
+ * `name@pattern`: match `pattern` and bind the whole matched value as `name`.
+ *
+ * The name is a binder like any variable pattern (`binderId`), and the value it
+ * binds is the one the sub-pattern matched, at the sub-pattern's type.
+ */
+final class PatAs extends AstNode
+{
+    /** Local binder identity shared with Variable uses of this binding. */
+    public ?int $binderId = null;
+
+    public function __construct(
+        public string $name,
+        public AstNode $pattern,
+        int $line = 0,
+        int $col = 0,
+        int $endCol = 0,
+    ) {
         parent::__construct($line, $col, $endCol);
     }
 }
@@ -2078,6 +2184,19 @@ final class TypePromoted extends AstNode implements TypeNode
 final class TypeStringLit extends AstNode implements TypeNode
 {
     public function __construct(public string $value, int $line = 0, int $col = 0, int $endCol = 0)
+    {
+        parent::__construct($line, $col, $endCol);
+    }
+}
+
+/**
+ * A character type literal of kind `Char` (DataKinds), e.g. `'a'`.
+ *
+ * `$value` is the Unicode scalar the literal names, as for `CharLit`.
+ */
+final class TypeCharLit extends AstNode implements TypeNode
+{
+    public function __construct(public int $value, int $line = 0, int $col = 0, int $endCol = 0)
     {
         parent::__construct($line, $col, $endCol);
     }

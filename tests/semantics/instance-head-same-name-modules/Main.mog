@@ -1,0 +1,15 @@
+module Main where
+
+import Moggi.Internal.Base
+import SameName.A qualified as A
+import SameName.B qualified as B
+import System.IO
+
+-- Two modules declare a newtype with the same name and an instance with the
+-- same head spelling (`Foo Bool`). Every use must select the instance of the
+-- module its own type came from; a head truncated to the bare name, or matched
+-- by spelling alone, would pick one module's instance for both.
+main :: IO ()
+main = do
+  putStrLn (show (A.Foo True))
+  putStrLn (show (B.Foo True))

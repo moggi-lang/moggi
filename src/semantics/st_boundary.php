@@ -14,6 +14,7 @@ use function Moggi\Semantics\IoBoundary\stripConstraints;
 use function Moggi\Semantics\IoBoundary\typeMentionsIo;
 use function Moggi\Semantics\Kinds\canonicalTypeConName;
 use function Moggi\Semantics\TypeExpr\collectTypeVars;
+use function Moggi\Semantics\Types\typeAstVars;
 
 /** Validate ST surface constraints on a typed program. */
 function validate(Ast\Program $program, string $source = '', string $filename = ''): void
@@ -27,11 +28,29 @@ function validateItem(Ast\AstNode $item, string $source, string $filename): void
 {
     match (\get_class($item)) {
         Ast\FunctionDecl::class => validateFunction($item, $source, $filename),
+        Ast\ClassDecl::class => validateClass($item, $source, $filename),
         Ast\DataDecl::class => validateData($item, $source, $filename),
         Ast\TypeSynonymDecl::class => validateTypeSynonym($item, $source, $filename),
         Ast\ForeignImportDecl::class => validateForeign($item, $source, $filename),
         default => null,
     };
+}
+
+/**
+ * A class method's signature is a promise every instance must keep, so the
+ * same surface rule applies to it. An instance method is flattened into a
+ * top-level declaration and checked there. A method is never a record
+ * selector, so it may not publish an ST value.
+ */
+function validateClass(Ast\ClassDecl $item, string $source, string $filename): void
+{
+    foreach ($item->methods as $method) {
+        validateFunctionTypeStSurface($method->type, $item, false, $source, $filename);
+
+        if ($method->body !== null) {
+            walkRunStChecks($method->body, $source, $filename);
+        }
+    }
 }
 
 function validateTypeSynonym(Ast\TypeSynonymDecl $item, string $source, string $filename): void
@@ -45,7 +64,7 @@ function validateTypeSynonym(Ast\TypeSynonymDecl $item, string $source, string $
         return;
     }
 
-    validateTypeNoSt($item->type, $item, $source, $filename);
+    validateTypeNoStBound($item->type, \array_fill_keys($item->params, true), $item, $source, $filename);
 }
 
 /** The head constructor of a synonym RHS (`STRef#` for `type STRef s a = STRef# s a`). */
@@ -65,7 +84,7 @@ function validateFunction(Ast\FunctionDecl $fn, string $source, string $filename
     }
 
     if ($fn->type !== null) {
-        validateFunctionTypeStSurface($fn->type, $fn, $source, $filename);
+        validateFunctionTypeStSurface($fn->type, $fn, $fn->generatedSelector, $source, $filename);
     }
 
     walkRunStChecks($fn->body, $source, $filename);
@@ -77,9 +96,18 @@ function validateData(Ast\DataDecl $item, string $source, string $filename): voi
         return;
     }
 
+    // A field may carry a thread the declaration itself binds (`data Grid s`
+    // with an `STArray s` field): the value then always comes with its thread,
+    // and the selectors take that thread from it. A thread that is not a
+    // parameter (`data Sneaky = MkSneaky (STRef s Int)`) is still an escape.
+    $bound = [];
+    foreach ($item->params as $param) {
+        $bound[$param->name] = true;
+    }
+
     foreach ($item->constructors as $ctor) {
         foreach ($ctor->fields as $field) {
-            validateTypeNoSt($field->type, $field->type, $source, $filename);
+            validateTypeNoStBound($field->type, $bound, $field->type, $source, $filename);
         }
     }
 }
@@ -151,8 +179,14 @@ function validateForeign(Ast\ForeignImportDecl $item, string $source, string $fi
     }
 }
 
-function validateFunctionTypeStSurface(Ast\TypeNode $type, Ast\FunctionDecl $fn, string $source, string $filename): void
-{
+function validateFunctionTypeStSurface(
+    Ast\TypeNode $type,
+    Ast\AstNode $owner,
+    bool $selector,
+    string $source,
+    string $filename,
+): void {
+    $fn = $owner;
     $result = stripConstraints($type);
     $return = $result;
     while ($return instanceof Ast\TypeArrow) {
@@ -174,7 +208,7 @@ function validateFunctionTypeStSurface(Ast\TypeNode $type, Ast\FunctionDecl $fn,
     }
 
     if (! $returnsSt) {
-        validateTypeNoSt($return, at($return, $fn), $source, $filename);
+        validateReturnTypeStSurface($type, $return, $fn, $selector, $source, $filename);
     } elseif (isNestedStType($return)) {
         fail('nested ST actions are not supported', at($return, $fn), $source, $filename);
     }
@@ -184,16 +218,163 @@ function validateFunctionTypeStSurface(Ast\TypeNode $type, Ast\FunctionDecl $fn,
  * The node to blame: the type itself when the checker left it located,
  * else the function (inferred types carry no source positions).
  */
-function at(Ast\AstNode $node, Ast\FunctionDecl $fn): Ast\AstNode
+function at(Ast\AstNode $node, Ast\AstNode $owner): Ast\AstNode
 {
-    return $node->line > 0 ? $node : $fn;
+    return $node->line > 0 ? $node : $owner;
 }
 
-function validateTypeNoSt(Ast\TypeNode $type, Ast\AstNode $at, string $source, string $filename): void
+/**
+ * A non-ST result may mention a thread only when the same declaration binds it:
+ * a data field when the declaration's parameters bind it, a synonym when the
+ * synonym's parameters do. `RealWorld#` and a bare ST constructor have no
+ * variable to bind, so they never pass.
+ *
+ * @param array<string, true> $bound
+ */
+function validateTypeNoStBound(Ast\TypeNode $type, array $bound, Ast\AstNode $at, string $source, string $filename): void
 {
-    if (typeMentionsSt($type)) {
+    $threads = stThreadVarsIn($type);
+    if ($threads === [] && typeMentionsSt($type)) {
         fail('ST values are forbidden outside an ST-returning function', $at, $source, $filename);
     }
+
+    foreach (\array_keys($threads) as $thread) {
+        if ($thread === '' || ! isset($bound[$thread])) {
+            fail('ST values are forbidden outside an ST-returning function', $at, $source, $filename);
+        }
+    }
+}
+
+/**
+ * A pure signature may have an ST result only as a generated record selector:
+ * `gChars :: Grid s -> STArray s Int Char` takes the thread from the value it
+ * is given, so the caller already holds it and nothing escapes. A function the
+ * checker did not generate as a selector cannot prove its result belongs to the
+ * caller's thread -- `sneak :: Box s -> STRef s Int` can make a cell in a run
+ * of its own, and so can a hand-written stand-in for a field name -- so it is
+ * refused however its arguments are shaped. A signature with no thread-carrying
+ * argument (`bad :: STRef s Int`) has no thread in scope at all.
+ */
+function validateReturnTypeStSurface(
+    Ast\TypeNode $signature,
+    Ast\TypeNode $return,
+    Ast\AstNode $owner,
+    bool $selector,
+    string $source,
+    string $filename,
+): void {
+    $threads = stThreadVarsIn($return);
+    if ($threads === []) {
+        if (typeMentionsSt($return)) {
+            fail('ST values are forbidden outside an ST-returning function', at($return, $owner), $source, $filename);
+        }
+
+        return;
+    }
+
+    $available = [];
+    $cursor = stripConstraints($signature);
+    while ($cursor instanceof Ast\TypeArrow) {
+        foreach (\array_keys(typeAstVars($cursor->from)) as $name) {
+            $available[$name] = true;
+        }
+        $cursor = $cursor->to;
+    }
+
+    foreach (\array_keys($threads) as $thread) {
+        if ($thread === '' || ! isset($available[$thread])) {
+            fail('ST values are forbidden outside an ST-returning function', at($return, $owner), $source, $filename);
+        }
+    }
+
+    if (! $selector) {
+        fail(
+            'a pure result may carry an ST value only through a record selector of the data declaration that binds its thread',
+            at($return, $owner),
+            $source,
+            $filename,
+        );
+    }
+}
+
+/**
+ * The thread variables an ST mention carries, keyed by name of the type
+ * variable bound to the thread. The empty key stands for a thread that is not a
+ * variable -- `RealWorld#`, a concrete type, or a bare ST constructor -- which
+ * no declaration can bind.
+ *
+ * @return array<string, true>
+ */
+function stThreadVarsIn(Ast\TypeNode $type): array
+{
+    $vars = [];
+    stThreadVarsInto($type, $vars);
+
+    return $vars;
+}
+
+/** @param array<string, true> $vars */
+function stThreadVarsInto(Ast\TypeNode $type, array &$vars): void
+{
+    if ($type instanceof Ast\TypeCon) {
+        if (typeMentionsSt($type)) {
+            $vars[''] = true;
+        }
+
+        return;
+    }
+
+    if ($type instanceof Ast\TypeApp) {
+        // The type application may be n-ary or left-nested; flatten the spine so
+        // the thread argument is read from the whole application, not from the
+        // node that happens to carry the last argument.
+        $head = $type;
+        $args = [];
+        while ($head instanceof Ast\TypeApp) {
+            \array_unshift($args, ...$head->args);
+            $head = $head->con;
+        }
+
+        if ($head instanceof Ast\TypeCon && takesThreadArgument($head->name)) {
+            $thread = $args[0] ?? null;
+            $vars[$thread instanceof Ast\TypeVar ? $thread->name : ''] = true;
+        }
+
+        // `TypeRep a` and `Proxy a` describe `a`; an ST index there is metadata,
+        // not a confined value, exactly as `typeMentionsSt` treats it.
+        if (isStMetadataApplication($type)) {
+            return;
+        }
+
+        foreach ($args as $arg) {
+            stThreadVarsInto($arg, $vars);
+        }
+
+        return;
+    }
+
+    if ($type instanceof Ast\TypeArrow) {
+        stThreadVarsInto($type->from, $vars);
+        stThreadVarsInto($type->to, $vars);
+
+        return;
+    }
+
+    if ($type instanceof Ast\TypeConstrained) {
+        foreach ($type->constraints as $constraint) {
+            stThreadVarsInto($constraint, $vars);
+        }
+        stThreadVarsInto($type->body, $vars);
+    }
+}
+
+/** Whether the type constructor's first argument is its state thread. */
+function takesThreadArgument(string $name): bool
+{
+    return isStTypeConName($name)
+        || isStRefTypeConName($name)
+        || isStArrayTypeConName($name)
+        || isset(transparentPrimopAliases()[$name]);
 }
 
 /** The ST type constructor: the kernel id `ST#`, or the name the library publishes it under. */

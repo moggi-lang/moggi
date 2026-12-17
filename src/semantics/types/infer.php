@@ -513,6 +513,28 @@ function restoreDictArgGiven(TypeCheckState $state, array $saved): void
 }
 
 /**
+ * Whether a call states a context and then hands its argument the dictionary
+ * the context describes.
+ *
+ * These are the `withDict` shapes: the caller has a value-level witness
+ * (`TypeRep`, `SNat`, `SSymbol`, `SChar`) and passes it as a class dictionary
+ * (`typeableDict#`, `knownNatDict#`, …). Elaboration wraps the argument in a
+ * lambda taking that dictionary, so the context it was written with is in
+ * scope inside it. The names are the library functions that do the passing;
+ * a context stated anywhere else is not given a dictionary, as before.
+ */
+function isDictCarryingCall(Ast\AstNode $callee): bool
+{
+    $name = match (true) {
+        $callee instanceof Ast\Variable => $callee->name,
+        $callee instanceof Ast\QualifiedRef => $callee->name,
+        default => null,
+    };
+
+    return \in_array($name, ['withTypeable', 'withKnownNat', 'withKnownSymbol', 'withKnownChar'], true);
+}
+
+/**
  * The type of an application: unify the argument against the callee's domain and
  * park whatever the callee owes as an obligation.
  *
@@ -564,9 +586,7 @@ function inferApply(TypeCheckState $state, Ast\Apply $expr, array $env, ?Type $e
         while ($callee instanceof Ast\Apply) {
             $callee = $callee->function;
         }
-        $wrapped = ! $expr->argument instanceof Ast\Lambda
-            && (($callee instanceof Ast\Variable && $callee->name === 'withTypeable')
-                || ($callee instanceof Ast\QualifiedRef && $callee->name === 'withTypeable'));
+        $wrapped = ! $expr->argument instanceof Ast\Lambda && isDictCarryingCall($callee);
         $dictName = '__dictArg_' . dictArgClass($constraint);
         if ($wrapped) {
             $original = $expr->argument;
@@ -1444,8 +1464,14 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
 
     $surfaceNames = $meta['surfaceFieldNames'] ?? $meta['fields'];
     foreach ($surfaceNames as $i => $fieldName) {
-        $fieldExpr = recordValueFieldExpr($expr, $fieldName);
+        // Infer the field expression in place. A check may replace the node it is
+        // handed (`Set.empty` becomes the qualified reference it spells), and a copy
+        // of the node drops that rewrite: the tree would still carry a bare field
+        // access that lowering cannot type.
+        $index = recordValueFieldIndex($expr, $fieldName);
+        $fieldExpr = &$expr->fields[$index]->expr;
         unify($state, inferExpr($state, $fieldExpr, $env, $fieldTypes[$i]), $fieldTypes[$i], $fieldExpr);
+        unset($fieldExpr);
     }
 
     if ($instantiated['constraints'] !== []) {
@@ -1470,9 +1496,14 @@ function instantiateConstructorTypes(TypeCheckState $state, string $ctorName): a
 
 function recordValueFieldExpr(Ast\RecordCon $expr, string $fieldName): Ast\AstNode
 {
-    foreach ($expr->fields as $field) {
+    return $expr->fields[recordValueFieldIndex($expr, $fieldName)]->expr;
+}
+
+function recordValueFieldIndex(Ast\RecordCon $expr, string $fieldName): int
+{
+    foreach ($expr->fields as $index => $field) {
         if ($field->name === $fieldName) {
-            return $field->expr;
+            return $index;
         }
     }
 

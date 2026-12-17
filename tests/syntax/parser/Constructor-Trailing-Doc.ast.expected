@@ -1,0 +1,9 @@
+program
+  data Border
+    constructor BorderNormal
+    constructor BorderCustom
+      field  :: String
+      field  :: String
+      field  :: String
+    constructor BorderNone
+    deriving (Show, Eq)

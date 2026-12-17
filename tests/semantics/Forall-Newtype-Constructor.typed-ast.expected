@@ -25,7 +25,7 @@ program
       apply
         apply
           variable print
-          evidence_ref Show String
+          evidence_ref Show String module=Data.String
         apply
           variable label
           apply

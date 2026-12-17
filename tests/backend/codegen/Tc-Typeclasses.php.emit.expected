@@ -14,15 +14,15 @@ require_once __DIR__ . '/../../../libraries/base/src/Data/Either.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/List.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Maybe.php';
 
-use function Control\Applicative\__ev_Applicative_Maybe;
-use function Control\Monad\__ev_Monad_Maybe;
-use function Data\Either\__ev_Applicative_Either_1;
-use function Data\Either\__ev_Functor_Either_1;
-use function Data\Either\__ev_Monad_Either_1;
-use function Data\List\__ev_Applicative_List;
-use function Data\List\__ev_Functor_List;
-use function Data\List\__ev_Monad_List;
-use function Data\Maybe\__ev_Functor_Maybe;
+use function Control\Applicative\__ev_Applicative_Maybe__m_19110179cc;
+use function Control\Monad\__ev_Monad_Maybe__m_c10ac9b406;
+use function Data\Either\__ev_Applicative_Either_1__m_1aab28522d;
+use function Data\Either\__ev_Functor_Either_1__m_1aab28522d;
+use function Data\Either\__ev_Monad_Either_1__m_1aab28522d;
+use function Data\List\__ev_Applicative_List__m_99c1b9391b;
+use function Data\List\__ev_Functor_List__m_99c1b9391b;
+use function Data\List\__ev_Monad_List__m_99c1b9391b;
+use function Data\Maybe\__ev_Functor_Maybe__m_0b948d2b06;
 
 function moggi_u64_add(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao + $bo; $c = ($lo >> 32) & 0xffffffff; $hi = ($ah + $bh + $c) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
 function moggi_u64_sub(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao - $bo; $bw = $lo < 0 ? 1 : 0; $hi = ($ah - $bh - $bw) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
@@ -36,11 +36,11 @@ function fmapFn($__ev_Functor, $f, $xs) {
 }
 
 function fmapListDemo($xs) {
-    return fmapFn(__ev_Functor_List(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $xs);
+    return fmapFn(__ev_Functor_List__m_99c1b9391b(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $xs);
 }
 
 function fmapEitherDemo($mx) {
-    return fmapFn(__ev_Functor_Either_1(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $mx);
+    return fmapFn(__ev_Functor_Either_1__m_1aab28522d(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), $mx);
 }
 
 function inc($x) {
@@ -62,11 +62,11 @@ function applAp($__ev_Functor, $__ev_Applicative_1, $fs, $xs) {
 }
 
 function pureDemo() {
-    return applPure(__ev_Functor_List(), __ev_Applicative_List(), 42);
+    return applPure(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), 42);
 }
 
 function apDemo() {
-    return applAp(__ev_Functor_List(), __ev_Applicative_List(), [inc(...), double(...)], [10, 20]);
+    return applAp(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), \Moggi\listCons(inc(...), \Moggi\listCons(double(...), null)), \Moggi\listCons(10, \Moggi\listCons(20, null)));
 }
 
 function monadBind($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m, $f) {
@@ -75,17 +75,17 @@ function monadBind($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m, $f) {
 }
 
 function monadListDemo() {
-    return monadBind(__ev_Functor_List(), __ev_Applicative_List(), __ev_Monad_List(), [1, 2], fn($x) => [$x, (\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10))]);
+    return monadBind(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), __ev_Monad_List__m_99c1b9391b(), \Moggi\listCons(1, \Moggi\listCons(2, null)), fn($x) => \Moggi\listCons($x, \Moggi\listCons((\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10)), null)));
 }
 
 function eitherBindOk() {
     $__t9 = ["Right", 2];
-    return monadBind(__ev_Functor_Either_1(), __ev_Applicative_Either_1(), __ev_Monad_Either_1(), $__t9, fn($x) => __lambda_3($x));
+    return monadBind(__ev_Functor_Either_1__m_1aab28522d(), __ev_Applicative_Either_1__m_1aab28522d(), __ev_Monad_Either_1__m_1aab28522d(), $__t9, fn($x) => __lambda_3($x));
 }
 
 function eitherShort() {
     $__t12 = ["Left", "err"];
-    return monadBind(__ev_Functor_Either_1(), __ev_Applicative_Either_1(), __ev_Monad_Either_1(), $__t12, fn($x) => __lambda_4($x));
+    return monadBind(__ev_Functor_Either_1__m_1aab28522d(), __ev_Applicative_Either_1__m_1aab28522d(), __ev_Monad_Either_1__m_1aab28522d(), $__t12, fn($x) => __lambda_4($x));
 }
 
 function listDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $xs, $f) {
@@ -94,7 +94,7 @@ function listDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $xs, $f) {
 }
 
 function doListDemo() {
-    return listDo(__ev_Functor_List(), __ev_Applicative_List(), __ev_Monad_List(), [1, 2], fn($x) => [$x, (\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10))]);
+    return listDo(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), __ev_Monad_List__m_99c1b9391b(), \Moggi\listCons(1, \Moggi\listCons(2, null)), fn($x) => \Moggi\listCons($x, \Moggi\listCons((\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10)), null)));
 }
 
 function listLet($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
@@ -103,7 +103,7 @@ function listLet($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
 }
 
 function listLetDemo() {
-    return listLet(__ev_Functor_List(), __ev_Applicative_List(), __ev_Monad_List(), [41]);
+    return listLet(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), __ev_Monad_List__m_99c1b9391b(), \Moggi\listCons(41, null));
 }
 
 function maybeDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
@@ -113,11 +113,11 @@ function maybeDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
 
 function maybeDemo() {
     $__t25 = ["Just", 41];
-    return maybeDo(__ev_Functor_Maybe(), __ev_Applicative_Maybe(), __ev_Monad_Maybe(), $__t25);
+    return maybeDo(__ev_Functor_Maybe__m_0b948d2b06(), __ev_Applicative_Maybe__m_19110179cc(), __ev_Monad_Maybe__m_c10ac9b406(), $__t25);
 }
 
 function maybeNothing() {
-    return maybeDo(__ev_Functor_Maybe(), __ev_Applicative_Maybe(), __ev_Monad_Maybe(), ["Nothing"]);
+    return maybeDo(__ev_Functor_Maybe__m_0b948d2b06(), __ev_Applicative_Maybe__m_19110179cc(), __ev_Monad_Maybe__m_c10ac9b406(), ["Nothing"]);
 }
 
 function eitherDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
@@ -127,12 +127,12 @@ function eitherDo($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $m) {
 
 function eitherDoOk() {
     $__t30 = ["Right", 3];
-    return eitherDo(__ev_Functor_Either_1(), __ev_Applicative_Either_1(), __ev_Monad_Either_1(), $__t30);
+    return eitherDo(__ev_Functor_Either_1__m_1aab28522d(), __ev_Applicative_Either_1__m_1aab28522d(), __ev_Monad_Either_1__m_1aab28522d(), $__t30);
 }
 
 function eitherErr() {
     $__t32 = ["Left", "nope"];
-    return eitherDo(__ev_Functor_Either_1(), __ev_Applicative_Either_1(), __ev_Monad_Either_1(), $__t32);
+    return eitherDo(__ev_Functor_Either_1__m_1aab28522d(), __ev_Applicative_Either_1__m_1aab28522d(), __ev_Monad_Either_1__m_1aab28522d(), $__t32);
 }
 
 function listDiscard($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $a, $b) {
@@ -141,7 +141,7 @@ function listDiscard($__ev_Functor, $__ev_Applicative_1, $__ev_Monad_2, $a, $b) 
 }
 
 function discardDemo() {
-    return listDiscard(__ev_Functor_List(), __ev_Applicative_List(), __ev_Monad_List(), [1, 2], [10, 20]);
+    return listDiscard(__ev_Functor_List__m_99c1b9391b(), __ev_Applicative_List__m_99c1b9391b(), __ev_Monad_List__m_99c1b9391b(), \Moggi\listCons(1, \Moggi\listCons(2, null)), \Moggi\listCons(10, \Moggi\listCons(20, null)));
 }
 
 function fmapG($__ev_Functor, $f, $xs) {
@@ -150,7 +150,7 @@ function fmapG($__ev_Functor, $f, $xs) {
 }
 
 function hktDemo() {
-    return fmapG(__ev_Functor_List(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), [1, 2]);
+    return fmapG(__ev_Functor_List__m_99c1b9391b(), fn($x) => (\is_int($__m64 = $x + 1) ? $__m64 : moggi_u64_add($x, 1)), \Moggi\listCons(1, \Moggi\listCons(2, null)));
 }
 
 function __lambda_0($x) {
@@ -162,7 +162,7 @@ function __lambda_1($x) {
 }
 
 function __lambda_2($x) {
-    return [$x, (\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10))];
+    return \Moggi\listCons($x, \Moggi\listCons((\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10)), null));
 }
 
 function __lambda_3($x) {
@@ -185,7 +185,7 @@ function __lambda_5($f, $__ev_Monad_2, $__ev_Applicative_1, $x) {
 }
 
 function __lambda_7($x) {
-    return [$x, (\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10))];
+    return \Moggi\listCons($x, \Moggi\listCons((\is_int($__m64 = $x * 10) ? $__m64 : moggi_u64_mul($x, 10)), null));
 }
 
 function __lambda_8($__ev_Applicative_1, $x) {

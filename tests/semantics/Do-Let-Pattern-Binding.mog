@@ -1,0 +1,21 @@
+-- In a `do` block, a `let` group's second binding may be a pattern binding
+-- (`(a, b) = …`). The binding above it must stop at the group's own column,
+-- not take the next line's pattern as an argument.
+module Main where
+
+camera :: Int -> (Int, Int)
+camera n = (n, n + 1)
+
+pairs :: Int -> IO Int
+pairs k = do
+  let s = 40
+      (a, b) = camera k
+      [c, d] = [b + 1, a + 2]
+  pure (s + a + b + c + d)
+
+main :: IO ()
+main = do
+  let s = 40
+      (a, b) = camera 1
+  print (s + a + b)
+  pairs 1 >>= print

@@ -1,0 +1,12 @@
+module Main where
+
+import Provider (Wrap(..), C(..))
+import System.IO (putStrLn)
+
+greet :: String -> IO ()
+greet label = putStrLn ("local:" <> label)
+
+instance C Wrap where
+
+main :: IO ()
+main = run (Wrap 0)

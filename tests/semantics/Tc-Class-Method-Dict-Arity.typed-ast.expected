@@ -5,9 +5,9 @@ program
         apply
           apply
             evidence_method Traversable.traverse evidence= nullary=0
-              instance Maybe
-            evidence_ref Functor Maybe
-          evidence_ref Applicative Maybe
+              instance Maybe module=Data.Traversable
+            evidence_ref Functor Maybe module=Data.Maybe
+          evidence_ref Applicative Maybe module=Control.Applicative
         lambda
           pat_var x
           apply
@@ -29,12 +29,12 @@ program
                 apply
                   apply
                     variable forM
-                    evidence_ref Functor Maybe
-                  evidence_ref Foldable Maybe
-                evidence_ref Traversable Maybe
-              evidence_ref Functor Maybe
-            evidence_ref Applicative Maybe
-          evidence_ref Monad Maybe
+                    evidence_ref Functor Maybe module=Data.Maybe
+                  evidence_ref Foldable Maybe module=Data.Foldable
+                evidence_ref Traversable Maybe module=Data.Traversable
+              evidence_ref Functor Maybe module=Data.Maybe
+            evidence_ref Applicative Maybe module=Control.Applicative
+          evidence_ref Monad Maybe module=Control.Monad
         apply
           constructor_ref Just
           type_asc Int

@@ -38,10 +38,10 @@ program
       apply
         apply
           variable print
-          evidence_ref Show Int
+          evidence_ref Show Int module=Data.Int
         apply
           evidence_method Wrap.peek evidence= nullary=0
-            instance Box
+            instance Box module=Main
           apply
             constructor_ref Box
             constructor_ref True

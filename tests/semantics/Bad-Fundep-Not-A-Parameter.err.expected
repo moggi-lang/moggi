@@ -1,0 +1,4 @@
+tests/semantics/Bad-Fundep-Not-A-Parameter.mog:6:7: type error: functional dependency of class `Convert` names `c`, which is not one of its parameters
+
+  6 | class Convert a b | a -> c where
+    |       ^^^^^^^

@@ -26,6 +26,6 @@ module
       t5 = dict_call __ev_Num->+(x, t4)
       ret t5
   function useKeywords()
-      t10 = call list_(@__ev_Num_Int, 5)
-      t11 = call fn_list(@__ev_Num_Int, 6)
+      t10 = call list_(@__ev_Num_Int__m_2b42372ca6, 5)
+      t11 = call fn_list(@__ev_Num_Int__m_2b42372ca6, 6)
       ret intrinsic intAdd#(intrinsic intAdd#(10, t10), t11)

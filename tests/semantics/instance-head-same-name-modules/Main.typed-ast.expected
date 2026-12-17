@@ -1,0 +1,23 @@
+program
+  function main :: IO ()
+    io_sequence
+      io_expr
+        io_action
+          apply
+            variable putStrLn
+            apply
+              evidence_method Show.show evidence= nullary=0
+                instance Foo Bool module=SameName.A
+              apply
+                qualified_ref A.Foo
+                constructor_ref True
+      io_expr
+        io_action
+          apply
+            variable putStrLn
+            apply
+              evidence_method Show.show evidence= nullary=0
+                instance Foo Bool module=SameName.B
+              apply
+                qualified_ref B.Foo
+                constructor_ref True

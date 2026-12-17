@@ -35,8 +35,8 @@ program
         variable putStrLn
         apply
           evidence_method Show.show evidence= nullary=0
-            instance Int
+            instance Int module=Data.Int
           apply
             evidence_method Half.half evidence= nullary=0
-              instance Foo
+              instance Foo module=Main
             constructor_ref Foo

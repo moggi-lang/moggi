@@ -133,7 +133,7 @@ $program = parse(lex($source, $libraryPath), $source, $libraryPath);
 $factories = [];
 foreach ($program->items as $item) {
     if ($item instanceof Ast\InstanceDecl) {
-        $factories[evidenceFunctionName($item->class, $item->head)] = $item->class . ' (line ' . $item->line . ')';
+        $factories[evidenceFunctionName($item->class, $item->head, 'Lib')] = $item->class . ' (line ' . $item->line . ')';
     }
 }
 $assert(

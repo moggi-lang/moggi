@@ -1,0 +1,83 @@
+program
+  type family + (a :: Nat) (b :: Nat) :: Nat
+  type family - (a :: Nat) (b :: Nat) :: Nat
+  type family * (a :: Nat) (b :: Nat) :: Nat
+  type family ^ (a :: Nat) (b :: Nat) :: Nat
+  data FixedBytes (n :: Nat)
+    constructor FixedBytes
+  function typeRepOf :: __Dict_Typeable t0 -> TypeRep FixedBytes t0
+    pat_var __ev_Typeable
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "FixedBytes"
+        list
+          apply
+            qualified_ref MoggiTypeable.SomeTypeRep
+            type_asc MoggiTypeable.TypeRep n
+              apply
+                qualified_ref MoggiTypeable.typeRep
+                variable __ev_Typeable
+      apply
+        apply
+          qualified_ref MoggiTypeable.kindFun
+          qualified_ref MoggiTypeable.trLiftedRep
+        qualified_ref MoggiTypeable.trLiftedRep
+  function one :: FixedBytes - 8 7
+    constructor_ref FixedBytes
+  function sumLit :: FixedBytes + 8 8
+    constructor_ref FixedBytes
+  function sumBig :: FixedBytes + 18446744073709551615 1
+    constructor_ref FixedBytes
+  function saturating :: FixedBytes - 3 8
+    constructor_ref FixedBytes
+  function product :: FixedBytes * 8 16
+    constructor_ref FixedBytes
+  function power :: FixedBytes ^ 2 10
+    constructor_ref FixedBytes
+  function precedence :: FixedBytes + 2 * 3 4
+    constructor_ref FixedBytes
+  function rightPower :: FixedBytes ^ 2 ^ 3 2
+    constructor_ref FixedBytes
+  function sixteen :: FixedBytes 16 -> String
+    pat_wild _
+    string "sixteen"
+  function usesSum :: String
+    apply
+      variable sixteen
+      variable sumLit
+  function zero :: FixedBytes 0 -> String
+    pat_wild _
+    string "zero"
+  function usesSaturation :: String
+    apply
+      variable zero
+      variable saturating
+  function fourteen :: FixedBytes 14 -> String
+    pat_wild _
+    string "fourteen"
+  function usesPrecedence :: String
+    apply
+      variable fourteen
+      variable precedence
+  function fiveTwelve :: FixedBytes 512 -> String
+    pat_wild _
+    string "five hundred and twelve"
+  function usesRightPower :: String
+    apply
+      variable fiveTwelve
+      variable rightPower
+  function sizeOf :: FixedBytes n -> String
+    pat_con FixedBytes
+    string "any"
+  function usesPolymorphic :: String
+    apply
+      variable sizeOf
+      variable sumBig

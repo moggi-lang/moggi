@@ -289,6 +289,7 @@ function formatPatternPreview(AstNode $pattern): string
         Ast\PatTuple::class => '(' . \implode(', ', \array_map(formatPatternPreview(...), $pattern->elements)),
         Ast\PatNil::class => '[]',
         Ast\PatCons::class => formatPatternPreview($pattern->head) . ' : ' . formatPatternPreview($pattern->tail),
+        Ast\PatAs::class => $pattern->name . '@' . formatPatternPreview($pattern->pattern),
         Ast\PatView::class => '(… -> ' . formatPatternPreview($pattern->pattern) . ')',
         Ast\PatRecord::class => $pattern->name . ' { '
             . \implode(', ', \array_map(

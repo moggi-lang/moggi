@@ -83,7 +83,7 @@ function evidencePlanFor(Ast\AstNode $site): ?EvidencePlan
     if ($site instanceof Ast\EvidenceMethod) {
         $context = evidencePlansFor($site->contextEvidence, $site);
         if ($site->evidenceInstance !== null) {
-            $builder = evidenceRefOperand($site->class, $site->evidenceInstance);
+            $builder = evidenceRefOperand($site->class, $site->evidenceInstance, $site->evidenceModule ?? '');
 
             return new EvidencePlan(
                 $origin,
@@ -106,7 +106,7 @@ function evidencePlanFor(Ast\AstNode $site): ?EvidencePlan
     }
 
     if ($site instanceof Ast\EvidenceRef) {
-        $builder = evidenceRefOperand($site->class, $site->head);
+        $builder = evidenceRefOperand($site->class, $site->head, $site->evidenceModule ?? '');
 
         return new EvidencePlan(
             $origin,
@@ -178,6 +178,9 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
         $children = [];
         $fields = [];
         switch (true) {
+            case $pattern instanceof Ast\PatAs:
+                $children = [$publishPattern($pattern->pattern)];
+                break;
             case $pattern instanceof Ast\PatView:
                 $children = [$publishPattern($pattern->pattern)];
                 break;
@@ -207,8 +210,9 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
             $id,
             CheckedFunction::termOrigin($pattern),
             patternShape($pattern),
-            $pattern instanceof Ast\PatVar ? $pattern->binderId : null,
-            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatCon || $pattern instanceof Ast\PatRecord
+            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs ? $pattern->binderId : null,
+            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs
+                || $pattern instanceof Ast\PatCon || $pattern instanceof Ast\PatRecord
                 ? $pattern->name
                 : null,
             $pattern instanceof Ast\PatLit || $pattern instanceof Ast\PatChar ? $pattern->value : null,
@@ -460,6 +464,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
                 $node->handleUnboxArgs,
                 $node->nativeSig,
                 $node->packTrailingArg,
+                $node->packListArgs,
             ));
 
             return;

@@ -3,7 +3,7 @@
 /**
  * The five structural laws agree on every type head.
  *
- * The table below is the law's own coverage report: each of the 23 constructors
+ * The table below is the law's own coverage report: each of the 24 constructors
  * of the internal type representation gets one case, and the test fails if the
  * compiler declares a head the table does not cover. The promoted (`'Pair a`)
  * and variable-headed (`f a`) cases are the ones that used to disagree: free
@@ -68,6 +68,7 @@ $heads = [
     TypeExpr\TUnit::class => [new TypeExpr\TUnit(), 0, []],
     TypeExpr\TVar::class => [$var('a'), 0, ['a']],
     TypeExpr\TStringLit::class => [new TypeExpr\TStringLit('hello'), 0, []],
+    TypeExpr\TCharLit::class => [new TypeExpr\TCharLit(0x68), 0, []],
     TypeExpr\TNatLit::class => [new TypeExpr\TNatLit('1024'), 0, []],
     TypeExpr\TVarApp::class => [new TypeExpr\TVarApp('f', [$var('a')]), 1, ['a', 'f']],
     TypeExpr\TCon::class => [new TypeExpr\TCon('List', [$var('a')]), 1, ['a']],

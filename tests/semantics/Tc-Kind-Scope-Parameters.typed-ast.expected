@@ -1,7 +1,7 @@
 program
   data Phantom (a :: Type)
     constructor Phantom
-  function __ev_Typeable_Phantom_1_typeRepOf :: __Dict_Typeable t0 -> TypeRep Phantom t0
+  function __ev_Typeable_Phantom_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> TypeRep Phantom t0
     pat_var __ev_Typeable
     apply
       apply
@@ -26,7 +26,7 @@ program
           qualified_ref MoggiTypeable.kindFun
           qualified_ref MoggiTypeable.trLiftedRep
         qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Typeable_Phantom_typeRepOf :: TypeRep Phantom
+  function __ev_Typeable_Phantom__m_b0000ec1c8_typeRepOf :: TypeRep Phantom
     apply
       apply
         apply
@@ -47,7 +47,7 @@ program
   data Higher (a :: Type -> Type)
     constructor Higher
       field  :: a Int
-  function __ev_Typeable_Higher_1_typeRepOf :: __Dict_Typeable t15 -> TypeRep Higher t15
+  function __ev_Typeable_Higher_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t15 -> TypeRep Higher t15
     pat_var __ev_Typeable
     apply
       apply

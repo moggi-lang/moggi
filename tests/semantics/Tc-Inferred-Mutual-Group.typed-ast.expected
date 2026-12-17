@@ -3,23 +3,23 @@ program
     method tag :: a -> String
   class Label a
     method label :: a -> String
-  function __ev_Tag_Int_tag :: Int -> String
+  function __ev_Tag_Int__m_b0000ec1c8_tag :: Int -> String
     pat_var x
     string "int"
-  function __ev_Label_Int_label :: Int -> String
+  function __ev_Label_Int__m_b0000ec1c8_label :: Int -> String
     pat_var x
     apply
       evidence_method Tag.tag evidence= nullary=0
-        instance Int
+        instance Int module=Main
       variable x
-  function __ev_Tag_Bool_tag :: Bool -> String
+  function __ev_Tag_Bool__m_b0000ec1c8_tag :: Bool -> String
     pat_var x
     string "bool"
-  function __ev_Label_Bool_label :: Bool -> String
+  function __ev_Label_Bool__m_b0000ec1c8_label :: Bool -> String
     pat_var x
     apply
       evidence_method Tag.tag evidence= nullary=0
-        instance Bool
+        instance Bool module=Main
       variable x
   function start :: __Dict_Eq a -> __Dict_Num a -> __Dict_Tag a -> __Dict_Label a -> a -> String
     pat_var __ev_Eq
@@ -90,8 +90,8 @@ program
               apply
                 apply
                   variable start
-                  evidence_ref Eq Int
-                evidence_ref Num Int
-              evidence_ref Tag Int
-            evidence_ref Label Int
+                  evidence_ref Eq Int module=Data.Eq
+                evidence_ref Num Int module=Data.Num
+              evidence_ref Tag Int module=Main
+            evidence_ref Label Int module=Main
           integer 2

@@ -15,6 +15,7 @@ require_once __DIR__ . '/foreign_parse.php';
 require_once __DIR__ . '/parse_decl.php';
 require_once __DIR__ . '/parse_expr.php';
 require_once __DIR__ . '/desugar_binds.php';
+require_once __DIR__ . '/desugar_guards.php';
 
 /**
  * @param list<Token> $tokens
@@ -248,12 +249,17 @@ function parseOnce(
         $state->declCol = peek($state)->col;
         $item = parseTopLevel($state);
         $trailingDoc = consumeTrailingDoc($state);
+        foreach ($state->pendingDecls as $pending) {
+            attachDoc($pending, $leadingDoc, $trailingDoc);
+            $items[] = $pending;
+        }
+        $state->pendingDecls = [];
         attachDoc($item, $leadingDoc, $trailingDoc);
         $items[] = $item;
     }
 
     $program = new Ast\Program(
-        mergeFunctionClauses($items, $source, $filename),
+        mergeFunctionClauses(pairSignaturesWithDefinitions($items), $source, $filename),
         $module,
         $imports,
         $exports,
@@ -384,6 +390,46 @@ function collectFixity(array $tokens, string $source = '', string $filename = ''
  * @param list<Ast\AstNode> $items
  * @return list<Ast\AstNode>
  */
+/**
+ * Put every signature-only declaration directly in front of its definition.
+ *
+ * {@see mergeFunctionClauses()} pairs a signature with the definition that
+ * follows it, so the two have to be neighbours. A signature that names several
+ * functions (`a, b :: T`) queues one signature-only item per name, and the
+ * names' definitions then sit behind each other's signatures. Moving each
+ * signature next to the first definition it types restores the adjacency the
+ * merge expects. A signature with no definition is left at the end.
+ *
+ * @param list<Ast\AstNode> $items
+ * @return list<Ast\AstNode>
+ */
+function pairSignaturesWithDefinitions(array $items): array
+{
+    $ordered = [];
+    $waiting = [];
+
+    foreach ($items as $item) {
+        if ($item instanceof Ast\FunctionDecl && $item->signatureOnly) {
+            $waiting[$item->name] = $item;
+
+            continue;
+        }
+
+        if ($item instanceof Ast\FunctionDecl && isset($waiting[$item->name])) {
+            $ordered[] = $waiting[$item->name];
+            unset($waiting[$item->name]);
+        }
+
+        $ordered[] = $item;
+    }
+
+    foreach ($waiting as $signature) {
+        $ordered[] = $signature;
+    }
+
+    return $ordered;
+}
+
 function mergeFunctionClauses(array $items, string $source = '', string $filename = ''): array
 {
     $merged = [];
@@ -472,6 +518,7 @@ function finalizeFunctionDecl(array $fn, array $context): Ast\FunctionDecl
             return $decl;
         }
 
+        $body = desugarStandaloneGuards($body);
         $decl = new Ast\FunctionDecl($fn['name'], $fn['type'], $fn['clauses'][0]['params'], $body);
         locateDeclaration($decl, $fn);
         $decl->doc = $fn['doc'] ?? null;

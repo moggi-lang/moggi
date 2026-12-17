@@ -1,0 +1,38 @@
+module Main
+
+-- Haskell allows an `IO` action to be stored in a data type, returned by a
+-- function that never runs it, and passed as a parameter. Moggi must too.
+
+data Job = Job (IO Int) String
+
+data Queue = Queue [IO ()]
+
+makeJob :: IO Int -> Job
+makeJob io = Job io "job"
+
+label :: Job -> String
+label (Job _ name) = name
+
+runJob :: Job -> IO Int
+runJob (Job io name) = do
+  n <- io
+  putStrLn (name <> ": " <> show n)
+  pure n
+
+ignore :: IO () -> Int
+ignore _ = 7
+
+queue :: IO ()
+queue = putStrLn "later"
+
+queues :: Queue
+queues = Queue [putStrLn "a", queue]
+
+runAll :: Queue -> IO ()
+runAll (Queue actions) = mapM_ id actions
+
+main :: IO ()
+main = do
+  n <- runJob (makeJob (pure 42))
+  putStrLn (show n <> " " <> label (makeJob (pure 0)) <> " " <> show (ignore (putStrLn "no")))
+  runAll queues

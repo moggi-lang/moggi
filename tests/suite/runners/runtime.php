@@ -818,6 +818,33 @@ function testLibraryRoots(string $projectRoot): array
 }
 
 /**
+ * Make every library this checkout ships visible to the harness's own compiles.
+ *
+ * The exec tree is built from `testLibraryRoots`, so the bundled packages are
+ * compiled there. A fixture compiled in the harness's process (`compileFixtureEntry`,
+ * `testKindSnapshot`, `runErrorFixture`) only saw `base` before this, so a fixture
+ * that imports a bundled package module (such as `Data.Map`) failed with
+ * `unknown module` even though the exec tree beside it held the module.
+ */
+function registerFixtureLibraryRoots(string $projectRoot): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    $primary = \Moggi\Modules\configuredStdlibLibPath();
+    foreach (testLibraryRoots($projectRoot) as $root) {
+        if ($primary !== null
+            && \Moggi\Modules\resolvePath($root) === \Moggi\Modules\resolvePath($primary)) {
+            continue;
+        }
+        \Moggi\Modules\addLibraryRoot($root);
+    }
+}
+
+/**
  * `--lib` arguments for the extra roots, for a fixture build that runs as a child
  * process and so does not inherit what the harness registered in-process.
  *

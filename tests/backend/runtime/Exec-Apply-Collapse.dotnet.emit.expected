@@ -283,7 +283,7 @@ match_end_V2:
   call object Moggi.Main::'apply3'(object, object, object, object)
   stloc.0
   .line 57, 57 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
   stloc.1
   .line 57, 57 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldloc.1

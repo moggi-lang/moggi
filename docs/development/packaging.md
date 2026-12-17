@@ -81,9 +81,9 @@ carries a build recipe.
   runtime's, so a native executable can call at least what a PHAR can — that is
   what makes `IntlChar` available under `--native`. Its static link pulls in ICU and
   friends, whose licences ship under `runtime/php-native/license/`. `spc` itself
-  is the `v3` branch pinned by commit — there is no 3.0 release tag to pin an
-  asset from — so the archive is built here with the pinned Composer before it
-  compiles the runtime.
+  is pinned to the 3.0.0 release, whose source archive is built here with the
+  pinned Composer before it compiles the runtime — its `bin/spc` is a PHP
+  script, not a binary.
 * **Zig is pinned** because `spc` would otherwise install the newest Zig, and
   Zig 0.16.0's `strnlen` reads past its buffer, so every static-musl binary it
   produces segfaults before it can run. Only Linux uses Zig; macOS uses Clang,

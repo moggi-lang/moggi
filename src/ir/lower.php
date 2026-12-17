@@ -34,7 +34,7 @@ function lower(Ast\Program $program, array $importedData = [], string $sourceFil
     $state = new LowerState();
     $dataIndex = buildDataIndex($program, $importedData);
     $newtypeIndex = buildNewtypeIndex($program, $importedData);
-    $constructorModules = buildConstructorModules($program, $importedData);
+    $constructorModules = buildConstructorModules($program, $importedData, $moduleName);
     $functions = [];
     $data = [];
     $knownFunctions = [];
@@ -198,9 +198,21 @@ function buildDataIndex(Ast\Program $program, array $importedData = []): array
     return $index;
 }
 
-function buildConstructorModules(Ast\Program $program, array $importedData = []): array
+function buildConstructorModules(Ast\Program $program, array $importedData = [], string $ownModule = ''): array
 {
     $modules = [];
+    // A constructor this module declares belongs to this module, whatever an
+    // imported module happens to export under the same bare name.
+    if ($ownModule !== '') {
+        foreach ($program->items as $item) {
+            if (! $item instanceof Ast\DataDecl) {
+                continue;
+            }
+            foreach ($item->constructors as $ctor) {
+                $modules[$ctor->name] = $ownModule;
+            }
+        }
+    }
     foreach ($importedData as $info) {
         $result = $info['result'] ?? null;
         $module = \is_object($result) ? ($result->module ?? null) : null;
@@ -217,7 +229,7 @@ function buildConstructorModules(Ast\Program $program, array $importedData = [])
             $name = \is_array($ctor)
                 ? ($ctor['name'] ?? (\is_string($key) ? $key : null))
                 : (\is_string($ctor) ? $ctor : null);
-            if (\is_string($name) && $name !== '') {
+            if (\is_string($name) && $name !== '' && ! isset($modules[$name])) {
                 $modules[$name] = $module;
             }
         }
@@ -351,7 +363,6 @@ function lowerFunction(
     $actionConvention = $fn->actionConvention;
 
     if (functionReturnsIo($fn->type)) {
-        $ctx->ioActionStore = [];
         $ctx->hasIoRun = false;
         $ctx->hasIoAssignAction = false;
 
@@ -560,6 +571,11 @@ function lowerPatternTerm(CheckedPattern $term, LowerCtx $ctx): Pattern
                 ?? throw new \RuntimeException("the record pattern at {$term->origin} publishes no name")),
             recordPatternArgs($term, $ctx, $lower),
         ),
+        PatternShape::As => new PatAs(
+            $term->name ?? throw new \RuntimeException("the as-pattern at {$term->origin} publishes no name"),
+            $term->binder,
+            $lower($term->children[0]),
+        ),
         PatternShape::View => throw new \RuntimeException(
             "the view pattern at {$term->origin} is not lowered in this position",
         ),
@@ -633,13 +649,13 @@ function newCtx(
         $ctx->actionReturningEntries = $from->actionReturningEntries;
         $ctx->workers = $from->workers;
         $ctx->executingEntries = $from->executingEntries;
-        $ctx->ioActionStore = $from->ioActionStore;
         $ctx->constructorRenames = $from->constructorRenames;
         $ctx->constructorModules = $from->constructorModules;
         $ctx->evidenceNames = $from->evidenceNames;
         $ctx->terms = $from->terms;
         $ctx->generatedTerms = $from->generatedTerms;
         $ctx->binders = $from->binders;
+        $ctx->entries = $from->entries;
     }
 
     return $ctx;
@@ -726,6 +742,40 @@ function freeVarsAst(Ast\AstNode $expr, array $bound, callable $evidenceParamete
             : throw new \RuntimeException('do expression reached free-variable analysis before desugaring'),
         Ast\LetExpr::class,
         Ast\Where::class => freeVarsInGroupNode($expr, $bound, $evidenceParameter, $terms),
+        Ast\IoSequence::class => (static function () use ($expr, $bound, $evidenceParameter, $terms): array {
+            $scope = $bound;
+            $free = [];
+            foreach ($expr->stmts as $stmt) {
+                $free = [...$free, ...freeVarsExpr($stmt, $scope, $evidenceParameter, $terms)];
+                if ($stmt instanceof Ast\IoBind) {
+                    $scope = [...$scope, ...patternBoundSet($stmt->pattern, $terms)];
+                } elseif ($stmt instanceof Ast\IoLet) {
+                    foreach ($stmt->bindings as $binding) {
+                        $scope = [...$scope, ...patternBoundSet($binding->pattern, $terms)];
+                    }
+                }
+            }
+
+            return \array_values(\array_unique($free));
+        })(),
+        Ast\IoBind::class => (static function () use ($expr, $bound, $evidenceParameter, $terms): array {
+            return [
+                ...freeVarsExpr($expr->pattern, $bound, $evidenceParameter, $terms),
+                ...freeVarsExpr($expr->expr, $bound, $evidenceParameter, $terms),
+            ];
+        })(),
+        Ast\IoLet::class => (static function () use ($expr, $bound, $evidenceParameter, $terms): array {
+            $groupBound = $bound;
+            foreach ($expr->bindings as $binding) {
+                $groupBound = [...$groupBound, ...patternBoundSet($binding->pattern, $terms)];
+            }
+            $free = [];
+            foreach ($expr->bindings as $binding) {
+                $free = [...$free, ...freeVarsExpr($binding->value, $groupBound, $evidenceParameter, $terms)];
+            }
+
+            return \array_values(\array_unique($free));
+        })(),
         Ast\CaseExpr::class => freeVarsInCaseNode($expr, $bound, $evidenceParameter, $terms),
         Ast\GuardsExpr::class => freeVarsInGuards(guardsClauses($expr, $terms), $bound, $evidenceParameter, $terms),
         Ast\RecordCon::class => freeVarsInRecordFields(recordFieldValues($expr, $terms), $bound, $evidenceParameter, $terms),

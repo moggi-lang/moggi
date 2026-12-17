@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Let.mog:7:13: type error: let refusal
+
+   7 |   let go :: TypeError ('Text "let refusal") => Int
+     |             ^^^^^^^^^

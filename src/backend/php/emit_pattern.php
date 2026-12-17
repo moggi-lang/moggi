@@ -12,7 +12,7 @@ use function Moggi\IR\Visit\mapOperandChildren;
 /** @param int|string $value */
 function emitPatLitPhp(int|string $value): string
 {
-    return \is_string($value) ? \json_encode($value, JSON_UNESCAPED_UNICODE) : (string) $value;
+    return \is_string($value) ? exportStringLiteral($value) : (string) $value;
 }
 
 /** @return array<string, string> */
@@ -63,6 +63,9 @@ function patternBoundNames(IR\Pattern $pattern): array
     if ($pattern instanceof IR\PatCons) {
         return patternBoundNames($pattern->head) + patternBoundNames($pattern->tail);
     }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name => true] + patternBoundNames($pattern->pattern);
+    }
 
     return $bound;
 }
@@ -98,6 +101,11 @@ function collectPatternBinderNames(IR\Pattern $pattern, array &$map, int $id, in
     if ($pattern instanceof IR\PatCons) {
         collectPatternBinderNames($pattern->head, $map, $id, $n);
         collectPatternBinderNames($pattern->tail, $map, $id, $n);
+
+        return;
+    }
+    if ($pattern instanceof IR\PatAs) {
+        collectPatternBinderNames($pattern->pattern, $map, $id, $n);
     }
 }
 
@@ -123,6 +131,13 @@ function renamePatternBinders(IR\Pattern $pattern, array $map): IR\Pattern
         return new IR\PatCons(
             renamePatternBinders($pattern->head, $map),
             renamePatternBinders($pattern->tail, $map),
+        );
+    }
+    if ($pattern instanceof IR\PatAs) {
+        return new IR\PatAs(
+            $map[$pattern->name] ?? $pattern->name,
+            $pattern->binderId,
+            renamePatternBinders($pattern->pattern, $map),
         );
     }
 
@@ -269,6 +284,10 @@ function joinPatternTests(array $tests): string
 
 function isCatchAllPattern(IR\Pattern $pattern): bool
 {
+    if ($pattern instanceof IR\PatAs) {
+        return isCatchAllPattern($pattern->pattern);
+    }
+
     return match ($pattern::class) {
         IR\PatWild::class, IR\PatVar::class => true,
         IR\PatTuple::class => \array_reduce(
@@ -305,12 +324,13 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pattern, string $scrutinee): 
         IR\PatChar::class => "{$scrutinee} === " . $pattern->value,
         IR\PatCon::class => emitConPatternTest($pattern, $scrutinee, $env),
         IR\PatTuple::class => emitTuplePatternTest($pattern, $scrutinee, $env),
-        IR\PatNil::class => "{$scrutinee} === []",
+        IR\PatNil::class => "\\Moggi\\listIsNil({$scrutinee})",
         IR\PatCons::class => joinPatternTests([
-            $scrutinee . ' !== []',
-            emitPatternTest($env, $pattern->head, $scrutinee . '[0]'),
-            emitPatternTest($env, $pattern->tail, '\array_slice(' . $scrutinee . ', 1)'),
+            '!\\Moggi\\listIsNil(' . $scrutinee . ')',
+            emitPatternTest($env, $pattern->head, '\\Moggi\\listHead(' . $scrutinee . ')'),
+            emitPatternTest($env, $pattern->tail, '\\Moggi\\listTail(' . $scrutinee . ')'),
         ]),
+        IR\PatAs::class => emitPatternTest($env, $pattern->pattern, $scrutinee),
         default => throw new \RuntimeException('unsupported pattern `' . $pattern::class . '` in codegen'),
     };
 }
@@ -353,8 +373,21 @@ function emitPatternBindings(IR\Pattern $pattern, string $scrutinee, int $indent
         IR\PatTuple::class => emitTuplePatternBindings($pattern, $scrutinee, $indent, $env),
         IR\PatNil::class => '',
         IR\PatCons::class => emitListConsPatternBindings($pattern, $scrutinee, $indent, $env),
+        IR\PatAs::class => emitAsPatternBindings($pattern, $scrutinee, $indent, $env),
         default => throw new \RuntimeException('unsupported pattern `' . $pattern::class . '` in codegen'),
     };
+}
+
+/**
+ * An as-pattern binding: the name takes the whole matched value, then the
+ * sub-pattern binds its own names from the same value.
+ */
+function emitAsPatternBindings(IR\PatAs $pattern, string $source, int $indent, EmitEnv $env): string
+{
+    $pad = \str_repeat('    ', $indent);
+
+    return $pad . '$' . mangleVar($pattern->name) . " = {$source};\n"
+        . emitPatternBindings($pattern->pattern, $source, $indent, $env);
 }
 
 function emitConPatternBindings(IR\Pattern $pattern, string $scrutinee, int $indent, EmitEnv $env): string
@@ -403,8 +436,8 @@ function emitListConsPatternBindings(IR\Pattern $pattern, string $scrutinee, int
     $pad = \str_repeat('    ', $indent);
     $snap = nextPhpScrutineeSnapshot($env);
     $out = $pad . "{$snap} = {$scrutinee};\n";
-    $head = "{$snap}[0]";
-    $tail = "\array_slice({$snap}, 1)";
+    $head = "\\Moggi\\listHead({$snap})";
+    $tail = "\\Moggi\\listTail({$snap})";
 
     return $out
         . emitPatternBinding($pattern->head, $head, $indent, $env)
@@ -427,6 +460,7 @@ function emitPatternBinding(IR\Pattern $pattern, string $source, int $indent, Em
         IR\PatTuple::class => emitTuplePatternBindings($pattern, $source, $indent, $env),
         IR\PatNil::class => '',
         IR\PatCons::class => emitListConsPatternBindings($pattern, $source, $indent, $env),
+        IR\PatAs::class => emitAsPatternBindings($pattern, $source, $indent, $env),
         default => throw new \RuntimeException('unsupported pattern `' . $pattern::class . '` in codegen'),
     };
 }

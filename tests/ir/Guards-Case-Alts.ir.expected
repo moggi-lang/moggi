@@ -1,6 +1,6 @@
 module
   function positive(n)
-      t1 = call __ev_Ord_Int()
+      t1 = call __ev_Ord_Int__m_8866f3f964()
       t0 = dict_call t1->>(n, 0)
       ret t0
   function twice(n)
@@ -13,7 +13,7 @@ module
         arm m when t4
             t2 = "positive-double"
         let m__0 = n
-        arm m__0 when @otherwise
+        arm m__0 when @Moggi.Internal.Base::otherwise
             t2 = "not-positive-double"
         arm _
             t2 = "unused"

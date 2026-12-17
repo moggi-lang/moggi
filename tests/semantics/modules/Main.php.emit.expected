@@ -15,7 +15,7 @@ function moggi_u64_mul(int $a, int $b): int { $a0 = $a & 0xffff; $a1 = ($a >> 16
 function moggi_i64_add(int $a, int $b): int { $r = $a + $b; return \is_int($r) ? $r : moggi_u64_add($a, $b); }
 
 function main($n, $user) {
-    $__t0 = getId($user);
+    $__t0 = U\getId($user);
     return (\is_int($__m64 = $__t0 + $n) ? $__m64 : moggi_u64_add($__t0, $n));
 }
 

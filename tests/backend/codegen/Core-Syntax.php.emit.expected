@@ -6,7 +6,7 @@ const __MOGGI_MAP = [[17 => 0, 22 => 1, 51 => 8, 52 => 8, 57 => 9, 58 => 9, 63 =
 
 require_once __DIR__ . '/../../../libraries/base/src/Data/Num.php';
 
-use function Data\Num\__ev_Num_Int;
+use function Data\Num\__ev_Num_Int__m_2b42372ca6;
 
 function moggi_u64_add(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao + $bo; $c = ($lo >> 32) & 0xffffffff; $hi = ($ah + $bh + $c) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
 function moggi_u64_sub(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao - $bo; $bw = $lo < 0 ? 1 : 0; $hi = ($ah - $bh - $bw) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
@@ -60,7 +60,7 @@ function fn_list($__ev_Num, $x) {
 }
 
 function useKeywords() {
-    $__t10 = list_2(__ev_Num_Int(), 5);
-    $__t11 = fn_list(__ev_Num_Int(), 6);
+    $__t10 = list_2(__ev_Num_Int__m_2b42372ca6(), 5);
+    $__t11 = fn_list(__ev_Num_Int__m_2b42372ca6(), 6);
     return moggi_i64_add((\is_int($__m64 = 10 + $__t10) ? $__m64 : moggi_u64_add(10, $__t10)), $__t11);
 }

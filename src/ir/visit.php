@@ -132,6 +132,7 @@ function mapOperandChildren(IR\Operand $operand, callable $mapChild): IR\Operand
                 $operand->handleUnboxArgs,
                 $operand->nativeSig,
                 $operand->packTrailingArg,
+                $operand->packListArgs,
             );
         })(),
         IR\ConstInt::class, IR\ConstStr::class, IR\ConstChar::class, IR\ConstDouble::class,
@@ -422,7 +423,7 @@ function collectLambdaRefsInBlock(IR\Block $block, callable $isLambda): array
     $refs = [];
     walkBlock(
         $block,
-        static function (IR\Stmt $stmt) use (&$refs): void {
+        static function (IR\Stmt $stmt): void {
         },
         static function (IR\Operand $op) use (&$refs, $isLambda): void {
             if ($op instanceof IR\FnRef && $isLambda($op->name)) {
@@ -467,6 +468,9 @@ function irPatternBoundNames(IR\Pattern $pattern): array
     }
     if ($pattern instanceof IR\PatCons) {
         return [...irPatternBoundNames($pattern->head), ...irPatternBoundNames($pattern->tail)];
+    }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...irPatternBoundNames($pattern->pattern)];
     }
     if ($pattern instanceof IR\PatWild
         || $pattern instanceof IR\PatLit
@@ -561,6 +565,13 @@ function freeLocalsInItems(array $items, array $bound, array &$free): void
         if ($item instanceof IR\LetStmt) {
             freeLocalsInOperand($item->value, $bound, $free);
             $bound[$item->name] = true;
+
+            continue;
+        }
+        if ($item instanceof IR\IoAssignAction) {
+            // The result operand is evaluated in the box body's scope, so a
+            // local bound inside the body is not free in that result.
+            freeLocalsInItems([...$item->body->items, new IR\Ret($item->result)], $bound, $free);
 
             continue;
         }

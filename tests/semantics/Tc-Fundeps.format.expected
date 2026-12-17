@@ -1,0 +1,21 @@
+module Tc.Fundeps where
+
+-- A class head with functional dependencies.
+--
+-- `Unpack a b | a -> b, b -> a` says the two parameters determine each other, so
+-- a use that fixes either one settles the other. The formatter prints the
+-- dependencies back in the form they were written, which is what the golden
+-- beside this file compares.
+class Unpack a b | a -> b, b -> a where
+  pack :: a -> b
+  unpack :: b -> a
+
+instance Unpack Int String where
+  pack n = "int"
+  unpack s = 0
+
+roundTrip :: Int -> Int
+roundTrip n = unpack (pack n)
+
+bothWays :: Unpack a b => a -> a
+bothWays x = unpack (pack x)

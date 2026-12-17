@@ -1,0 +1,10 @@
+module Main
+
+-- 'floor', 'round', 'ceiling' and 'truncate' come from 'RealFrac', which the
+-- Prelude exports, as @base@ does.
+main :: IO ()
+main = do
+  putStrLn (show (floor (3.7 :: Double) :: Int))
+  putStrLn (show (ceiling (3.2 :: Double) :: Int))
+  putStrLn (show (round (2.5 :: Double) :: Int))
+  putStrLn (show (truncate (2.9 :: Double) :: Int))

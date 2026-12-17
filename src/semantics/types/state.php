@@ -77,6 +77,19 @@ final class TypeCheckState
      */
     public array $typeSynonyms = [];
 
+    /**
+     * Declarations a synonym's body names but the importer does not.
+     *
+     * `type a <=? b = OrdCond (Compare a b) …` is one declaration, yet
+     * expanding it where it was imported needs `OrdCond`'s equations, which
+     * the importer never imported. Those entries travel with the synonym and
+     * are read for reduction and expansion only: they are not names in scope,
+     * so a program cannot spell them without importing their module.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    public array $supportTypes = [];
+
     /** @var array<string, string> */
     public array $qualifiedModules = [];
 

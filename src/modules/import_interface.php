@@ -297,6 +297,14 @@ final class ImportInterface
         public readonly array $qualifiedData = [],
         /** @var array<string, array<string, array<string, mixed>>> type synonyms by import prefix */
         public readonly array $qualifiedTypeSynonyms = [],
+        /**
+         * Kinds of every type the imported modules declare, selected by the import
+         * list or not: an imported scheme is typed with constructors the list omits
+         * (`runState` mentions `StateT`), and an instance head is placed by arity.
+         *
+         * @var array<string, \Moggi\Semantics\Kinds\Kind>
+         */
+        public readonly array $importedKinds = [],
     ) {
     }
 
@@ -500,6 +508,12 @@ final class ImportInterface
         }
 
         return $env;
+    }
+
+    /** @return array<string, \Moggi\Semantics\Kinds\Kind> */
+    public function importedKinds(): array
+    {
+        return $this->importedKinds;
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -775,6 +789,7 @@ final class ImportInterface
             classScopeArity: $classScopeArity ?? $this->classScopeArity,
             qualifiedData: $this->qualifiedData,
             qualifiedTypeSynonyms: $this->qualifiedTypeSynonyms,
+            importedKinds: $this->importedKinds,
         );
     }
 }

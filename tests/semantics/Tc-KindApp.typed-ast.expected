@@ -2,7 +2,7 @@ program
   data Compose f a
     constructor Compose
       field  :: f a
-  function __ev_Typeable_h_692c496f52cb63da_typeRepOf :: __Dict_Typeable t0 -> __Dict_Typeable t1 -> TypeRep Compose t0 t1
+  function __ev_Typeable_h_692c496f52cb63da__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> __Dict_Typeable t1 -> TypeRep Compose t0 t1
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -41,7 +41,7 @@ program
   data M1 (i :: Type) (c :: Type) (f :: Type -> Type) (p :: Type)
     constructor M1
       field  :: f p
-  function __ev_Typeable_h_26cbd1c94a7f44f1_typeRepOf :: __Dict_Typeable t16 -> __Dict_Typeable t17 -> __Dict_Typeable t18 -> __Dict_Typeable t19 -> TypeRep M1 t16 t17 t18 t19
+  function __ev_Typeable_h_26cbd1c94a7f44f1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t16 -> __Dict_Typeable t17 -> __Dict_Typeable t18 -> __Dict_Typeable t19 -> TypeRep M1 t16 t17 t18 t19
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     pat_var __ev_Typeable_2
@@ -142,7 +142,7 @@ program
   data Color
     constructor Red
     constructor Blue
-  function __ev_Typeable_Color_typeRepOf :: TypeRep Color
+  function __ev_Typeable_Color__m_b0000ec1c8_typeRepOf :: TypeRep Color
     apply
       apply
         apply
@@ -158,7 +158,7 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   data OnlyColor (c :: Color)
     constructor OnlyColor
-  function __ev_Typeable_OnlyColor_1_typeRepOf :: __Dict_Typeable t74 -> TypeRep OnlyColor t74
+  function __ev_Typeable_OnlyColor_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t74 -> TypeRep OnlyColor t74
     pat_var __ev_Typeable
     apply
       apply
@@ -185,7 +185,7 @@ program
         qualified_ref MoggiTypeable.trLiftedRep
   data PairColor (a :: Color) (b :: Color)
     constructor PairColor
-  function __ev_Typeable_h_ed65176d5db81b85_typeRepOf :: __Dict_Typeable t83 -> __Dict_Typeable t84 -> TypeRep PairColor t83 t84
+  function __ev_Typeable_h_ed65176d5db81b85__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t83 -> __Dict_Typeable t84 -> TypeRep PairColor t83 t84
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

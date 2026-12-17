@@ -1,0 +1,5 @@
+tests/semantics/Bad-TypeError.mog:9:1: type error: zero is not allowed
+use a positive number
+
+   9 | bad :: Nope 0
+     | ^^^

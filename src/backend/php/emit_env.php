@@ -43,6 +43,18 @@ final class EmitEnv
     /** @var array<string, array{captures: array<int, string>, params: array<int, string>}> */
     public array $lambdaMeta = [];
 
+    /**
+     * Imported bindings called by their fully-qualified PHP name instead of a `use function` alias.
+     *
+     * PHP resolves function names case-insensitively, so an import alias may collide with a
+     * function this module declares (`seckeyTweakAdd` imported beside `secKeyTweakAdd`) and the
+     * emitted file would be a fatal redeclaration. Such an import gets no alias line; its call
+     * sites name the function's namespace directly.
+     *
+     * @var array<string, true>
+     */
+    public array $qualifiedExternals = [];
+
     /** @var list<string> the parameters of the function being emitted, captures included */
     public array $functionParams = [];
 

@@ -1,0 +1,12 @@
+-- The instance body makes a cell in a run of its own; the method's declared
+-- type says it is the caller's thread.
+module Bad.ST.InstanceMethod
+
+import Control.Monad.ST
+import Data.STRef
+
+class Cellish a where
+  leak :: a -> Int -> STRef s Int
+
+instance Cellish Int where
+  leak _ n = runST (newSTRef n)

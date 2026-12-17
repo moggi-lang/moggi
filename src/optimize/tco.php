@@ -5,6 +5,35 @@ namespace Moggi\Optimize\Tco;
 use Moggi\IR;
 
 use function Moggi\Optimize\Support\preserveMatchArm;
+use function Moggi\Semantics\IoBoundary\functionReturnsIo;
+
+/**
+ * Lower one function's self tail call into a loop.
+ *
+ * The `--no-opt` pipeline runs this too, though it runs no pass of {@see \Moggi\Optimize\optimize()}:
+ * the managed backends have no proper tail calls, so a tail-recursive loop written in the source
+ * would grow the host stack one frame per iteration. IO-shaped declarations stay out, exactly as
+ * they do for the optimizer's own tail-recursion passes.
+ */
+function lowerSelfTailCall(IR\FunctionDecl $function): IR\FunctionDecl
+{
+    if ($function->shape->ioStraightLine || functionReturnsIo($function->type)) {
+        return $function;
+    }
+
+    return $function->withBody(
+        eliminateTailRecursion($function->name, $function->runtimeSlots(), $function->body),
+    );
+}
+
+/**
+ * @param list<IR\FunctionDecl> $functions
+ * @return list<IR\FunctionDecl>
+ */
+function lowerSelfTailCalls(array $functions): array
+{
+    return \array_map(lowerSelfTailCall(...), $functions);
+}
 
 /**
  * Rewrite a self tail call into a loop.
@@ -29,7 +58,7 @@ function eliminateTailRecursion(string $name, array $params, IR\Block $body): IR
     return new IR\Block([new IR\Loop(new IR\Block(convertTailRecBody($name, $params, $body->items, $plan)))]);
 }
 
-/** @param list<IR\Stmt> $items @return array{kind: string, args?: list<IR\Operand>, match?: IR\MatchStmt|IR\MatchReturn}|null */
+/** @param list<IR\Stmt> $items @return array{kind: string, args?: list<IR\Operand>, match?: IR\MatchStmt|IR\MatchReturn|IR\IoMatch}|null */
 function findTailRecPlan(string $name, array $params, array $items): ?array
 {
     if ($items === []) {
@@ -38,7 +67,8 @@ function findTailRecPlan(string $name, array $params, array $items): ?array
 
     $last = $items[\count($items) - 1];
     if ($last instanceof IR\Ret) {
-        $call = tailSelfCallFromRetValue($last->value, $name, $params, $items);
+        $call = tailSelfCallFromDiscardedCall($items, $name, $params)
+            ?? tailSelfCallFromRetValue($last->value, $name, $params, $items);
         if ($call !== null) {
             return ['kind' => 'direct', 'args' => $call];
         }
@@ -48,8 +78,56 @@ function findTailRecPlan(string $name, array $params, array $items): ?array
         return findMatchReturnTailRecPlan($name, $params, $last);
     }
 
-    if (\count($items) === 2 && $items[1] instanceof IR\Ret && $items[0] instanceof IR\MatchStmt) {
-        return findMatchTailRecPlan($name, $params, $items[0], $items[1]);
+    // The decision is the body's last two statements, whatever computes their operands before them:
+    // the whole body ends up inside the loop, so a prefix (the `dict_call` an unoptimized body still
+    // keeps as a statement, e.g.) runs per iteration instead of once per call.
+    $count = \count($items);
+    if ($count >= 2 && $items[$count - 1] instanceof IR\Ret && $items[$count - 2] instanceof IR\MatchStmt) {
+        return findMatchTailRecPlan($name, $params, $items[$count - 2], $items[$count - 1]);
+    }
+
+    // An IO worker's `case` is a statement whose arms return, with a trailing
+    // unit return for the fallthrough; a recursive arm sits in the same place
+    // as one under `MatchStmt`.
+    if ($last instanceof IR\Ret && \count($items) >= 2) {
+        $match = $items[\count($items) - 2];
+        if ($match instanceof IR\IoMatch) {
+            $args = onlyRecursiveArmArgs($name, $params, $match);
+            if ($args !== null) {
+                return ['kind' => 'io_match', 'match' => $match, 'args' => $args];
+            }
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The recall arguments when the function's own call is the statement before a
+ * unit return: an IO worker's discarded final action is a tail call even though
+ * its result is not the returned value.
+ *
+ * @param list<IR\Stmt> $items
+ * @return list<IR\Operand>|null
+ */
+function tailSelfCallFromDiscardedCall(array $items, string $name, array $params): ?array
+{
+    if (\count($items) < 2) {
+        return null;
+    }
+
+    $ret = $items[\count($items) - 1];
+    if (! $ret instanceof IR\Ret || ! $ret->value instanceof IR\Unit) {
+        return null;
+    }
+
+    $call = $items[\count($items) - 2];
+    if ($call instanceof IR\Call) {
+        return tailSelfCallFromCall($call, $name, $params);
+    }
+
+    if ($call instanceof IR\CallValue) {
+        return tailSelfCallFromCallValueStmt($call, $name, $params, $items);
     }
 
     return null;
@@ -149,7 +227,7 @@ function nestedMatchInArm(array $items, int $matchDest): ?IR\MatchStmt
  *
  * @return list<IR\Operand>|null
  */
-function onlyRecursiveArmArgs(string $name, array $params, IR\MatchStmt|IR\MatchReturn $match): ?array
+function onlyRecursiveArmArgs(string $name, array $params, IR\MatchStmt|IR\MatchReturn|IR\IoMatch $match): ?array
 {
     $dest = $match instanceof IR\MatchStmt ? $match->dest : -1;
     $recursiveArgs = null;
@@ -179,7 +257,8 @@ function tailSelfCallInBlock(string $name, array $params, array $items, int $mat
 
     $last = $items[\count($items) - 1];
     if ($last instanceof IR\Ret) {
-        return tailSelfCallFromRetValue($last->value, $name, $params, $items);
+        return tailSelfCallFromDiscardedCall($items, $name, $params)
+            ?? tailSelfCallFromRetValue($last->value, $name, $params, $items);
     }
 
     if ($last instanceof IR\Assign && $last->dest === $matchDest) {
@@ -294,7 +373,7 @@ function findMatchTailRecPlan(string $name, array $params, IR\MatchStmt $match, 
     return ['kind' => 'match', 'match' => $match, 'args' => $recursiveArgs];
 }
 
-/** @param array{kind: string, args?: list<IR\Operand>, match?: IR\MatchStmt|IR\MatchReturn} $plan @param list<IR\Stmt> $items @return list<IR\Stmt> */
+/** @param array{kind: string, args?: list<IR\Operand>, match?: IR\MatchStmt|IR\MatchReturn|IR\IoMatch} $plan @param list<IR\Stmt> $items @return list<IR\Stmt> */
 function convertTailRecBody(string $name, array $params, array $items, array $plan): array
 {
     return match ($plan['kind']) {
@@ -306,6 +385,10 @@ function convertTailRecBody(string $name, array $params, array $items, array $pl
         'match_return' => [
             ...\array_slice($items, 0, -1),
             convertTailRecMatchReturn($name, $params, $plan['match']),
+        ],
+        'io_match' => [
+            ...\array_slice($items, 0, -2),
+            convertTailRecIoMatch($name, $params, $plan['match']),
         ],
         default => throw new \RuntimeException("unknown tail recursion plan `{$plan['kind']}`"),
     };
@@ -366,6 +449,38 @@ function convertTailRecMatchReturn(string $name, array $params, IR\MatchReturn $
     }
 
     return new IR\MatchReturn($match->scrutinee, $arms, $match->exhaustive);
+}
+
+function convertTailRecIoMatch(string $name, array $params, IR\IoMatch $match): IR\IoMatch
+{
+    $arms = [];
+
+    foreach ($match->arms as $arm) {
+        $items = $arm->body->items;
+        $nested = $items[\count($items) - 1] ?? null;
+        if ($nested instanceof IR\MatchReturn && onlyRecursiveArmArgs($name, $params, $nested) !== null) {
+            $arms[] = preserveMatchArm($arm, new IR\Block([
+                ...\array_slice($items, 0, -1),
+                convertTailRecMatchReturn($name, $params, $nested),
+            ]));
+
+            continue;
+        }
+
+        $call = tailSelfCallInBlock($name, $params, $items, -1);
+        if ($call === null) {
+            $arms[] = $arm;
+
+            continue;
+        }
+
+        $arms[] = preserveMatchArm($arm, new IR\Block([
+            ...stripRecursiveTail($items, -1, $name),
+            new IR\TailRecall($call),
+        ]));
+    }
+
+    return new IR\IoMatch($match->scrutinee, $arms, $match->exhaustive);
 }
 
 function convertTailRecMatch(string $name, array $params, IR\MatchStmt $match): IR\MatchReturn

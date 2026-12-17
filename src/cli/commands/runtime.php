@@ -764,7 +764,7 @@ function runtimePhpNative(): int
         . '  found: ' . ($best ?? 'nothing') . " ({$carriedSet})\n"
         . "\n"
         . "  building one is release work, not something an installation can do: it needs\n"
-        . "    - spc (static-php-cli) 3.0.0-alpha1, the pinned build tool\n"
+        . "    - spc (static-php-cli) 3.0.0, the pinned build tool\n"
         . "    - the pinned Zig 0.17.1 toolchain and a C toolchain\n"
         . "    - dist/runtimes.json's php-native recipe, which only a source checkout has\n"
         . "  a release build produces it with `php packaging/assemble.php`; point\n"

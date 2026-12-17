@@ -3,10 +3,10 @@ module
       t0 = dict_call __ev_Functor->map(f, xs)
       ret t0
   function fmapListDemo(xs)
-      t1 = call fmapFn(@__ev_Functor_List, @λ0, xs)
+      t1 = call fmapFn(@__ev_Functor_List__m_99c1b9391b, @λ0, xs)
       ret t1
   function fmapEitherDemo(mx)
-      t2 = call fmapFn(@__ev_Functor_Either_1, @λ1, mx)
+      t2 = call fmapFn(@__ev_Functor_Either_1__m_1aab28522d, @λ1, mx)
       ret t2
   function inc(x)
       ret intrinsic intAdd#(x, 1)
@@ -19,69 +19,69 @@ module
       t4 = dict_call __ev_Applicative_1-><*>(fs, xs)
       ret t4
   function pureDemo()
-      t5 = call applPure(@__ev_Functor_List, @__ev_Applicative_List, 42)
+      t5 = call applPure(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, 42)
       ret t5
   function apDemo()
-      t6 = call applAp(@__ev_Functor_List, @__ev_Applicative_List, [@inc, @double], [10, 20])
+      t6 = call applAp(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, [@inc, @double], [10, 20])
       ret t6
   function monadBind(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, m, f)
       t7 = dict_call __ev_Monad_2->>>=(m, f)
       ret t7
   function monadListDemo()
-      t8 = call monadBind(@__ev_Functor_List, @__ev_Applicative_List, @__ev_Monad_List, [1, 2], @λ2)
+      t8 = call monadBind(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, @__ev_Monad_List__m_99c1b9391b, [1, 2], @λ2)
       ret t8
   function eitherBindOk()
       t9 = call Data.Either::Right(2)
-      t11 = call monadBind(@__ev_Functor_Either_1, @__ev_Applicative_Either_1, @__ev_Monad_Either_1, t9, @λ3)
+      t11 = call monadBind(@__ev_Functor_Either_1__m_1aab28522d, @__ev_Applicative_Either_1__m_1aab28522d, @__ev_Monad_Either_1__m_1aab28522d, t9, @λ3)
       ret t11
   function eitherShort()
       t12 = call Data.Either::Left("err")
-      t14 = call monadBind(@__ev_Functor_Either_1, @__ev_Applicative_Either_1, @__ev_Monad_Either_1, t12, @λ4)
+      t14 = call monadBind(@__ev_Functor_Either_1__m_1aab28522d, @__ev_Applicative_Either_1__m_1aab28522d, @__ev_Monad_Either_1__m_1aab28522d, t12, @λ4)
       ret t14
   function listDo(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, xs, f)
       t18 = dict_call __ev_Monad_2->>>=(xs, partial λ5(f, __ev_Monad_2, __ev_Applicative_1))
       ret t18
   function doListDemo()
-      t19 = call listDo(@__ev_Functor_List, @__ev_Applicative_List, @__ev_Monad_List, [1, 2], @λ7)
+      t19 = call listDo(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, @__ev_Monad_List__m_99c1b9391b, [1, 2], @λ7)
       ret t19
   function listLet(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, m)
       t21 = dict_call __ev_Monad_2->>>=(m, partial λ8(__ev_Applicative_1))
       ret t21
   function listLetDemo()
-      t22 = call listLet(@__ev_Functor_List, @__ev_Applicative_List, @__ev_Monad_List, [41])
+      t22 = call listLet(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, @__ev_Monad_List__m_99c1b9391b, [41])
       ret t22
   function maybeDo(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, m)
       t24 = dict_call __ev_Monad_2->>>=(m, partial λ9(__ev_Applicative_1))
       ret t24
   function maybeDemo()
       t25 = call Data.Maybe::Just(41)
-      t26 = call maybeDo(@__ev_Functor_Maybe, @__ev_Applicative_Maybe, @__ev_Monad_Maybe, t25)
+      t26 = call maybeDo(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, t25)
       ret t26
   function maybeNothing()
-      t27 = call maybeDo(@__ev_Functor_Maybe, @__ev_Applicative_Maybe, @__ev_Monad_Maybe, @Data.Maybe::Nothing)
+      t27 = call maybeDo(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Data.Maybe::Nothing)
       ret t27
   function eitherDo(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, m)
       t29 = dict_call __ev_Monad_2->>>=(m, partial λ10(__ev_Applicative_1))
       ret t29
   function eitherDoOk()
       t30 = call Data.Either::Right(3)
-      t31 = call eitherDo(@__ev_Functor_Either_1, @__ev_Applicative_Either_1, @__ev_Monad_Either_1, t30)
+      t31 = call eitherDo(@__ev_Functor_Either_1__m_1aab28522d, @__ev_Applicative_Either_1__m_1aab28522d, @__ev_Monad_Either_1__m_1aab28522d, t30)
       ret t31
   function eitherErr()
       t32 = call Data.Either::Left("nope")
-      t33 = call eitherDo(@__ev_Functor_Either_1, @__ev_Applicative_Either_1, @__ev_Monad_Either_1, t32)
+      t33 = call eitherDo(@__ev_Functor_Either_1__m_1aab28522d, @__ev_Applicative_Either_1__m_1aab28522d, @__ev_Monad_Either_1__m_1aab28522d, t32)
       ret t33
   function listDiscard(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, a, b)
       t34 = dict_call __ev_Monad_2->>>=(a, partial λ11(b))
       ret t34
   function discardDemo()
-      t35 = call listDiscard(@__ev_Functor_List, @__ev_Applicative_List, @__ev_Monad_List, [1, 2], [10, 20])
+      t35 = call listDiscard(@__ev_Functor_List__m_99c1b9391b, @__ev_Applicative_List__m_99c1b9391b, @__ev_Monad_List__m_99c1b9391b, [1, 2], [10, 20])
       ret t35
   function fmapG(__ev_Functor, f, xs)
       t36 = dict_call __ev_Functor->map(f, xs)
       ret t36
   function hktDemo()
-      t37 = call fmapG(@__ev_Functor_List, @λ12, [1, 2])
+      t37 = call fmapG(@__ev_Functor_List__m_99c1b9391b, @λ12, [1, 2])
       ret t37
   function λ0(x)
       ret intrinsic intAdd#(x, 1)

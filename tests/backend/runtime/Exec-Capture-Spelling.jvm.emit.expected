@@ -84,274 +84,235 @@ public class moggi.Main {
          2: i2l
          3: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
          6: astore_0
-         7: new           #13                 // class moggi/rt/Partial
-        10: dup
-        11: iconst_2
-        12: new           #20                 // class moggi/rt/TopLevelFn
-        15: dup
-        16: iconst_2
-        17: new           #22                 // class moggi/rt/StaticFn
-        20: dup
-        21: ldc           #64                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-        23: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
-        26: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
-        29: iconst_1
-        30: anewarray     #4                  // class java/lang/Object
-        33: dup
-        34: iconst_0
-        35: aload_0
-        36: aastore
-        37: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
-        40: lconst_1
-        41: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-        44: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-        47: astore_1
-        48: new           #13                 // class moggi/rt/Partial
+         7: aload_0
+         8: astore_1
+         9: lconst_1
+        10: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+        13: astore_2
+        14: aload_1
+        15: aload_2
+        16: invokestatic  #63                 // Method _m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+        19: astore_3
+        20: aload_0
+        21: astore        4
+        23: lconst_1
+        24: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+        27: astore        5
+        29: aload         4
+        31: aload         5
+        33: invokestatic  #63                 // Method _m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+        36: astore        6
+        38: invokestatic  #68                 // Method moggi/Data/Int.__ev_Show_Int__m_1e45a00ca1:()Ljava/lang/Object;
+        41: astore        7
+        43: aload         7
+        45: ldc           #70                 // String show
+        47: iconst_1
+        48: anewarray     #4                  // class java/lang/Object
         51: dup
-        52: iconst_2
-        53: new           #20                 // class moggi/rt/TopLevelFn
-        56: dup
-        57: iconst_2
-        58: new           #22                 // class moggi/rt/StaticFn
-        61: dup
-        62: ldc           #64                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-        64: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
-        67: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
-        70: iconst_1
-        71: anewarray     #4                  // class java/lang/Object
-        74: dup
-        75: iconst_0
-        76: aload_0
-        77: aastore
-        78: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
-        81: lconst_1
-        82: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-        85: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-        88: astore_2
-        89: invokestatic  #69                 // Method moggi/Data/Int.__ev_Show_Int:()Ljava/lang/Object;
-        92: astore_3
-        93: aload_3
-        94: ldc           #71                 // String show
-        96: iconst_1
-        97: anewarray     #4                  // class java/lang/Object
-       100: dup
-       101: iconst_0
-       102: aload_2
+        52: iconst_0
+        53: aload         6
+        55: aastore
+        56: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+        59: astore        8
+        61: aload         8
+        63: astore        9
+        65: aload         9
+        67: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+        70: astore        10
+        72: aload_0
+        73: astore        11
+        75: iconst_2
+        76: i2l
+        77: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+        80: astore        12
+        82: aload         11
+        84: aload         12
+        86: invokestatic  #63                 // Method _m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+        89: astore        13
+        91: aload         7
+        93: ldc           #70                 // String show
+        95: iconst_1
+        96: anewarray     #4                  // class java/lang/Object
+        99: dup
+       100: iconst_0
+       101: aload         13
        103: aastore
-       104: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       107: astore        4
-       109: aload         4
-       111: astore        5
-       113: aload         5
-       115: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       118: astore        6
-       120: new           #13                 // class moggi/rt/Partial
-       123: dup
-       124: iconst_2
-       125: new           #20                 // class moggi/rt/TopLevelFn
+       104: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       107: astore        14
+       109: aload         14
+       111: astore        15
+       113: aload         15
+       115: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       118: astore        16
+       120: aload         7
+       122: ldc           #70                 // String show
+       124: iconst_1
+       125: anewarray     #4                  // class java/lang/Object
        128: dup
-       129: iconst_2
-       130: new           #22                 // class moggi/rt/StaticFn
-       133: dup
-       134: ldc           #64                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       136: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
-       139: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
-       142: iconst_1
-       143: anewarray     #4                  // class java/lang/Object
-       146: dup
-       147: iconst_0
-       148: aload_0
-       149: aastore
-       150: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
-       153: iconst_2
-       154: i2l
-       155: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       158: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       161: astore        7
-       163: aload_3
-       164: ldc           #71                 // String show
-       166: iconst_1
-       167: anewarray     #4                  // class java/lang/Object
-       170: dup
-       171: iconst_0
-       172: aload         7
-       174: aastore
-       175: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       178: astore        8
-       180: aload         8
-       182: astore        9
-       184: aload         9
-       186: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       189: astore        10
-       191: aload_3
-       192: ldc           #71                 // String show
-       194: iconst_1
-       195: anewarray     #4                  // class java/lang/Object
-       198: dup
-       199: iconst_0
-       200: aload_1
-       201: checkcast     #43                 // class java/lang/Long
-       204: invokevirtual #84                 // Method java/lang/Long.longValue:()J
-       207: lconst_1
-       208: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       211: checkcast     #43                 // class java/lang/Long
-       214: invokevirtual #84                 // Method java/lang/Long.longValue:()J
-       217: ladd
-       218: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       221: aastore
-       222: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       225: astore        11
-       227: aload         11
-       229: astore        12
-       231: aload         12
-       233: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       236: astore        13
-       238: new           #13                 // class moggi/rt/Partial
-       241: dup
-       242: iconst_2
-       243: new           #20                 // class moggi/rt/TopLevelFn
-       246: dup
-       247: iconst_2
-       248: new           #22                 // class moggi/rt/StaticFn
+       129: iconst_0
+       130: aload_3
+       131: checkcast     #43                 // class java/lang/Long
+       134: invokevirtual #83                 // Method java/lang/Long.longValue:()J
+       137: lconst_1
+       138: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       141: checkcast     #43                 // class java/lang/Long
+       144: invokevirtual #83                 // Method java/lang/Long.longValue:()J
+       147: ladd
+       148: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       151: aastore
+       152: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       155: astore        17
+       157: aload         17
+       159: astore        18
+       161: aload         18
+       163: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       166: astore        19
+       168: new           #13                 // class moggi/rt/Partial
+       171: dup
+       172: iconst_2
+       173: new           #20                 // class moggi/rt/TopLevelFn
+       176: dup
+       177: iconst_2
+       178: new           #22                 // class moggi/rt/StaticFn
+       181: dup
+       182: ldc           #84                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       184: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
+       187: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
+       190: iconst_1
+       191: anewarray     #4                  // class java/lang/Object
+       194: dup
+       195: iconst_0
+       196: aload_0
+       197: aastore
+       198: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
+       201: astore        20
+       203: iconst_5
+       204: i2l
+       205: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       208: astore        21
+       210: aload         20
+       212: aload         21
+       214: invokestatic  #86                 // Method apply:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       217: astore        22
+       219: aload         7
+       221: ldc           #70                 // String show
+       223: iconst_1
+       224: anewarray     #4                  // class java/lang/Object
+       227: dup
+       228: iconst_0
+       229: aload         22
+       231: aastore
+       232: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       235: astore        23
+       237: aload         23
+       239: astore        24
+       241: aload         24
+       243: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       246: astore        25
+       248: new           #13                 // class moggi/rt/Partial
        251: dup
-       252: ldc           #64                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       254: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
-       257: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
-       260: iconst_1
-       261: anewarray     #4                  // class java/lang/Object
-       264: dup
-       265: iconst_0
-       266: aload_0
-       267: aastore
-       268: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
-       271: astore        14
-       273: iconst_5
-       274: i2l
-       275: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       278: astore        15
-       280: aload         14
-       282: aload         15
-       284: invokestatic  #86                 // Method apply:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       287: astore        16
-       289: aload_3
-       290: ldc           #71                 // String show
-       292: iconst_1
-       293: anewarray     #4                  // class java/lang/Object
-       296: dup
-       297: iconst_0
-       298: aload         16
-       300: aastore
-       301: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       304: astore        17
-       306: aload         17
-       308: astore        18
-       310: aload         18
-       312: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       315: astore        19
-       317: new           #13                 // class moggi/rt/Partial
-       320: dup
-       321: iconst_2
-       322: new           #20                 // class moggi/rt/TopLevelFn
-       325: dup
-       326: iconst_2
-       327: new           #22                 // class moggi/rt/StaticFn
-       330: dup
-       331: ldc           #64                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       333: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
-       336: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
-       339: iconst_1
-       340: anewarray     #4                  // class java/lang/Object
-       343: dup
-       344: iconst_0
-       345: aload_0
-       346: aastore
-       347: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
-       350: astore        20
-       352: lconst_1
-       353: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       356: astore        21
-       358: aload         20
-       360: aload         21
-       362: invokestatic  #88                 // Method twice:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       365: astore        22
-       367: aload_3
-       368: ldc           #71                 // String show
-       370: iconst_1
-       371: anewarray     #4                  // class java/lang/Object
-       374: dup
-       375: iconst_0
-       376: aload         22
-       378: aastore
-       379: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       382: astore        23
-       384: aload         23
-       386: astore        24
-       388: aload         24
-       390: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       393: astore        25
-       395: invokestatic  #90                 // Method wrapped:()Ljava/lang/Object;
-       398: astore        26
-       400: aload         26
-       402: iconst_4
-       403: i2l
-       404: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       407: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       410: astore        27
-       412: aload_3
-       413: ldc           #71                 // String show
-       415: iconst_1
-       416: anewarray     #4                  // class java/lang/Object
-       419: dup
-       420: iconst_0
-       421: aload         27
-       423: aastore
-       424: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       427: astore        28
-       429: aload         28
-       431: astore        29
-       433: aload         29
-       435: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       438: astore        30
-       440: bipush        100
-       442: i2l
-       443: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       446: astore        31
-       448: bipush        7
-       450: i2l
-       451: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
-       454: astore        32
-       456: aload         31
-       458: aload         32
-       460: invokestatic  #17                 // Method _m_cebb30:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-       463: astore        33
-       465: aload_3
-       466: ldc           #71                 // String show
-       468: iconst_1
-       469: anewarray     #4                  // class java/lang/Object
-       472: dup
-       473: iconst_0
-       474: aload         33
-       476: aastore
-       477: invokestatic  #75                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-       480: astore        34
-       482: aload         34
-       484: astore        35
-       486: aload         35
-       488: invokestatic  #80                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-       491: astore        36
-       493: aconst_null
-       494: areturn
-       495: aconst_null
-       496: areturn
+       252: iconst_2
+       253: new           #20                 // class moggi/rt/TopLevelFn
+       256: dup
+       257: iconst_2
+       258: new           #22                 // class moggi/rt/StaticFn
+       261: dup
+       262: ldc           #84                 // MethodHandle REF_invokeStatic moggi/Main._m_cebb31:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       264: invokespecial #26                 // Method moggi/rt/StaticFn."<init>":(Ljava/lang/invoke/MethodHandle;)V
+       267: invokespecial #29                 // Method moggi/rt/TopLevelFn."<init>":(ILmoggi/rt/Fn;)V
+       270: iconst_1
+       271: anewarray     #4                  // class java/lang/Object
+       274: dup
+       275: iconst_0
+       276: aload_0
+       277: aastore
+       278: invokespecial #32                 // Method moggi/rt/Partial."<init>":(ILmoggi/rt/Fn;[Ljava/lang/Object;)V
+       281: astore        26
+       283: lconst_1
+       284: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       287: astore        27
+       289: aload         26
+       291: aload         27
+       293: invokestatic  #88                 // Method twice:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       296: astore        28
+       298: aload         7
+       300: ldc           #70                 // String show
+       302: iconst_1
+       303: anewarray     #4                  // class java/lang/Object
+       306: dup
+       307: iconst_0
+       308: aload         28
+       310: aastore
+       311: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       314: astore        29
+       316: aload         29
+       318: astore        30
+       320: aload         30
+       322: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       325: astore        31
+       327: invokestatic  #90                 // Method wrapped:()Ljava/lang/Object;
+       330: astore        32
+       332: aload         32
+       334: iconst_4
+       335: i2l
+       336: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       339: invokestatic  #38                 // Method moggi/rt/RT.apply1:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       342: astore        33
+       344: aload         7
+       346: ldc           #70                 // String show
+       348: iconst_1
+       349: anewarray     #4                  // class java/lang/Object
+       352: dup
+       353: iconst_0
+       354: aload         33
+       356: aastore
+       357: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       360: astore        34
+       362: aload         34
+       364: astore        35
+       366: aload         35
+       368: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       371: astore        36
+       373: bipush        100
+       375: i2l
+       376: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       379: astore        37
+       381: bipush        7
+       383: i2l
+       384: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+       387: astore        38
+       389: aload         37
+       391: aload         38
+       393: invokestatic  #17                 // Method _m_cebb30:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+       396: astore        39
+       398: aload         7
+       400: ldc           #70                 // String show
+       402: iconst_1
+       403: anewarray     #4                  // class java/lang/Object
+       406: dup
+       407: iconst_0
+       408: aload         39
+       410: aastore
+       411: invokestatic  #74                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
+       414: astore        40
+       416: aload         40
+       418: astore        41
+       420: aload         41
+       422: invokestatic  #79                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+       425: astore        42
+       427: aconst_null
+       428: areturn
+       429: aconst_null
+       430: areturn
 
   public static java.lang.Object _m_cebb30(java.lang.Object, java.lang.Object);
     Code:
          0: aload_1
          1: checkcast     #43                 // class java/lang/Long
-         4: invokevirtual #84                 // Method java/lang/Long.longValue:()J
+         4: invokevirtual #83                 // Method java/lang/Long.longValue:()J
          7: aload_0
          8: checkcast     #43                 // class java/lang/Long
-        11: invokevirtual #84                 // Method java/lang/Long.longValue:()J
+        11: invokevirtual #83                 // Method java/lang/Long.longValue:()J
         14: ladd
         15: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
         18: areturn
@@ -362,10 +323,10 @@ public class moggi.Main {
     Code:
          0: aload_1
          1: checkcast     #43                 // class java/lang/Long
-         4: invokevirtual #84                 // Method java/lang/Long.longValue:()J
+         4: invokevirtual #83                 // Method java/lang/Long.longValue:()J
          7: aload_0
          8: checkcast     #43                 // class java/lang/Long
-        11: invokevirtual #84                 // Method java/lang/Long.longValue:()J
+        11: invokevirtual #83                 // Method java/lang/Long.longValue:()J
         14: ladd
         15: invokestatic  #47                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
         18: areturn

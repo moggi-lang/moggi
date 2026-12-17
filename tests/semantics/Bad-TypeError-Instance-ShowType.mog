@@ -1,0 +1,13 @@
+-- An instance context's `TypeError` is reported when the instance is used, and
+-- its message is rendered after the instance's variables are filled in, so
+-- `ShowType a` prints the type the instance matched.
+import Moggi.TypeLits
+
+class C a where
+  describe :: a -> String
+
+instance TypeError ('ShowType a :$$: 'Text "is banned") => C a where
+  describe _ = "x"
+
+bad :: Int -> String
+bad = describe

@@ -1,0 +1,4 @@
+tests/semantics/Bad-IO-WrongMainReturn.mog:6:8: type error: could not unify `String` with `()`
+
+  6 | main = do
+    |        ^^

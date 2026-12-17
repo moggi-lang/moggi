@@ -153,11 +153,45 @@ function mangleVar(string $name): string
         return '_';
     }
 
-    if (isSafeName($name)) {
+    if (isSafeName($name) && ! isPhpReservedVariable($name)) {
         return $name;
     }
 
     return '_v_' . \bin2hex($name);
+}
+
+/**
+ * The alias an imported namespace is carried under.
+ *
+ * `use Data\List as List;` does not parse: an import alias may not be a
+ * reserved word, though the namespace it names may. The plan publishes this
+ * same spelling as `moduleAsNames`, so the `use` line and every reference to
+ * the imported module agree.
+ */
+function phpNamespaceAlias(string $name): string
+{
+    if (! isSafeName($name)) {
+        return '_m_' . \bin2hex($name);
+    }
+
+    return isPhpKeyword($name) ? $name . '_' : $name;
+}
+
+/**
+ * Names PHP itself owns. `$this` cannot be a parameter or a local, and the
+ * superglobals are the runtime's, so a Moggi binder spelled like one takes the
+ * escape spelling. Java reserves `this` too and the JVM backend escapes it; the
+ * names here are the ones PHP would accept as text and then reject or capture.
+ */
+function isPhpReservedVariable(string $name): bool
+{
+    static $reserved = null;
+    $reserved ??= \array_fill_keys([
+        'this', 'GLOBALS', '_SERVER', '_GET', '_POST', '_FILES', '_COOKIE',
+        '_SESSION', '_REQUEST', '_ENV', 'http_response_header',
+    ], true);
+
+    return isset($reserved[$name]);
 }
 
 /**

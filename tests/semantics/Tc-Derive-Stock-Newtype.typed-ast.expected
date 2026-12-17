@@ -3,7 +3,7 @@ program
     constructor Age
       field  :: Int
     deriving (Eq, Ord, Show, newtype Num)
-  function __ev_Eq_Age_Op3d3d :: Age -> Age -> Bool
+  function __ev_Eq_Age__m_b0000ec1c8_Op3d3d :: Age -> Age -> Bool
     pat_var __l
     pat_var __r
     case
@@ -22,7 +22,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Age_Op2f3d :: Age -> Age -> Bool
+  function __ev_Eq_Age__m_b0000ec1c8_Op2f3d :: Age -> Age -> Bool
     pat_var __l
     pat_var __r
     case
@@ -48,7 +48,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Ord_Age_compare :: Age -> Age -> Ordering
+  function __ev_Ord_Age__m_b0000ec1c8_compare :: Age -> Age -> Ordering
     pat_var __l
     pat_var __r
     case
@@ -74,14 +74,14 @@ program
               alt
                 pat_con GT
                 constructor_ref GT
-  function __ev_Ord_Age_Op3c :: Age -> Age -> Bool
+  function __ev_Ord_Age__m_b0000ec1c8_Op3c :: Age -> Age -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -90,14 +90,14 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function __ev_Ord_Age_Op3c3d :: Age -> Age -> Bool
+  function __ev_Ord_Age__m_b0000ec1c8_Op3c3d :: Age -> Age -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -106,14 +106,14 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function __ev_Ord_Age_Op3e :: Age -> Age -> Bool
+  function __ev_Ord_Age__m_b0000ec1c8_Op3e :: Age -> Age -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -122,14 +122,14 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function __ev_Ord_Age_Op3e3d :: Age -> Age -> Bool
+  function __ev_Ord_Age__m_b0000ec1c8_Op3e3d :: Age -> Age -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -138,14 +138,14 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function __ev_Ord_Age_max :: Age -> Age -> Age
+  function __ev_Ord_Age__m_b0000ec1c8_max :: Age -> Age -> Age
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -154,14 +154,14 @@ program
       alt
         pat_con False
         variable x
-  function __ev_Ord_Age_min :: Age -> Age -> Age
+  function __ev_Ord_Age__m_b0000ec1c8_min :: Age -> Age -> Age
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance Age
+            instance Age module=Main
           variable x
         variable y
       alt
@@ -170,7 +170,7 @@ program
       alt
         pat_con False
         variable y
-  function __ev_Show_Age_showsPrec :: Int -> Age -> String -> String
+  function __ev_Show_Age__m_b0000ec1c8_showsPrec :: Int -> Age -> String -> String
     pat_var __d
     pat_var __x
     pat_var __s
@@ -186,7 +186,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -197,21 +197,21 @@ program
                   apply
                     apply
                       evidence_method Show.showsPrec evidence= nullary=0
-                        instance Int
+                        instance Int module=Data.Int
                       integer 11
                     variable __f0
                   variable __r
           variable __s
-  function __ev_Show_Age_show :: Age -> String
+  function __ev_Show_Age__m_b0000ec1c8_show :: Age -> String
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show Age
+          evidence_ref Show Age module=Main
         variable x
       string ""
-  function __ev_Show_Age_showList :: [Age] -> String -> String
+  function __ev_Show_Age__m_b0000ec1c8_showList :: [Age] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -220,7 +220,7 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Age
+            evidence_ref Show Age module=Main
         variable ls
       variable s
   function + :: __Dict_Num Int -> Age -> Age -> Age
@@ -297,7 +297,7 @@ program
       apply
         evidence_method Num.fromInteger evidence=__ev_Num nullary=0
         variable __n0
-  function __ev_Typeable_Age_typeRepOf :: TypeRep Age
+  function __ev_Typeable_Age__m_b0000ec1c8_typeRepOf :: TypeRep Age
     apply
       apply
         apply
@@ -315,7 +315,7 @@ program
     constructor NotAge
       field  :: Int
     deriving (Eq, Show)
-  function __ev_Eq_NotAge_Op3d3d :: NotAge -> NotAge -> Bool
+  function __ev_Eq_NotAge__m_b0000ec1c8_Op3d3d :: NotAge -> NotAge -> Bool
     pat_var __l
     pat_var __r
     case
@@ -334,7 +334,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_NotAge_Op2f3d :: NotAge -> NotAge -> Bool
+  function __ev_Eq_NotAge__m_b0000ec1c8_Op2f3d :: NotAge -> NotAge -> Bool
     pat_var __l
     pat_var __r
     case
@@ -360,7 +360,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_NotAge_showsPrec :: Int -> NotAge -> String -> String
+  function __ev_Show_NotAge__m_b0000ec1c8_showsPrec :: Int -> NotAge -> String -> String
     pat_var __d
     pat_var __x
     pat_var __s
@@ -376,7 +376,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -387,21 +387,21 @@ program
                   apply
                     apply
                       evidence_method Show.showsPrec evidence= nullary=0
-                        instance Int
+                        instance Int module=Data.Int
                       integer 11
                     variable __f0
                   variable __r
           variable __s
-  function __ev_Show_NotAge_show :: NotAge -> String
+  function __ev_Show_NotAge__m_b0000ec1c8_show :: NotAge -> String
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show NotAge
+          evidence_ref Show NotAge module=Main
         variable x
       string ""
-  function __ev_Show_NotAge_showList :: [NotAge] -> String -> String
+  function __ev_Show_NotAge__m_b0000ec1c8_showList :: [NotAge] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -410,10 +410,10 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show NotAge
+            evidence_ref Show NotAge module=Main
         variable ls
       variable s
-  function __ev_Typeable_NotAge_typeRepOf :: TypeRep NotAge
+  function __ev_Typeable_NotAge__m_b0000ec1c8_typeRepOf :: TypeRep NotAge
     apply
       apply
         apply
@@ -444,7 +444,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Typeable_Id_1_typeRepOf :: __Dict_Typeable t84 -> TypeRep Id t84
+  function __ev_Typeable_Id_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t84 -> TypeRep Id t84
     pat_var __ev_Typeable
     apply
       apply
@@ -475,14 +475,14 @@ program
     apply
       apply
         evidence_method Num.+ evidence= nullary=0
-          instance Age
+          instance Age module=Main
         variable x
       variable y
   function mapId :: Id Int
     apply
       apply
         evidence_method Functor.map evidence= nullary=0
-          instance Id
+          instance Id module=Main
         lambda
           pat_var x
           intrinsic intAdd#
@@ -496,7 +496,7 @@ program
     constructor Blue
     constructor Green
     deriving (Eq, Ord, Show, Enum, Bounded, Read)
-  function __ev_Eq_Color_Op3d3d :: Color -> Color -> Bool
+  function __ev_Eq_Color__m_b0000ec1c8_Op3d3d :: Color -> Color -> Bool
     pat_var __l
     pat_var __r
     case
@@ -531,7 +531,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Color_Op2f3d :: Color -> Color -> Bool
+  function __ev_Eq_Color__m_b0000ec1c8_Op2f3d :: Color -> Color -> Bool
     pat_var __l
     pat_var __r
     case
@@ -573,7 +573,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Ord_Color_compare :: Color -> Color -> Ordering
+  function __ev_Ord_Color__m_b0000ec1c8_compare :: Color -> Color -> Ordering
     pat_var __l
     pat_var __r
     case
@@ -617,14 +617,14 @@ program
           alt
             pat_con Green
             constructor_ref EQ
-  function __ev_Ord_Color_Op3c :: Color -> Color -> Bool
+  function __ev_Ord_Color__m_b0000ec1c8_Op3c :: Color -> Color -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -633,14 +633,14 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function __ev_Ord_Color_Op3c3d :: Color -> Color -> Bool
+  function __ev_Ord_Color__m_b0000ec1c8_Op3c3d :: Color -> Color -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -649,14 +649,14 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function __ev_Ord_Color_Op3e :: Color -> Color -> Bool
+  function __ev_Ord_Color__m_b0000ec1c8_Op3e :: Color -> Color -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -665,14 +665,14 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function __ev_Ord_Color_Op3e3d :: Color -> Color -> Bool
+  function __ev_Ord_Color__m_b0000ec1c8_Op3e3d :: Color -> Color -> Bool
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.compare evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -681,14 +681,14 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function __ev_Ord_Color_max :: Color -> Color -> Color
+  function __ev_Ord_Color__m_b0000ec1c8_max :: Color -> Color -> Color
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -697,14 +697,14 @@ program
       alt
         pat_con False
         variable x
-  function __ev_Ord_Color_min :: Color -> Color -> Color
+  function __ev_Ord_Color__m_b0000ec1c8_min :: Color -> Color -> Color
     pat_var x
     pat_var y
     case
       apply
         apply
           evidence_method Ord.<= evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
         variable y
       alt
@@ -713,7 +713,7 @@ program
       alt
         pat_con False
         variable y
-  function __ev_Show_Color_showsPrec :: Int -> Color -> String -> String
+  function __ev_Show_Color__m_b0000ec1c8_showsPrec :: Int -> Color -> String -> String
     pat_var __d
     pat_var __x
     pat_var __s
@@ -734,16 +734,16 @@ program
         intrinsic stringAppend#
           string "Green"
           variable __s
-  function __ev_Show_Color_show :: Color -> String
+  function __ev_Show_Color__m_b0000ec1c8_show :: Color -> String
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show Color
+          evidence_ref Show Color module=Main
         variable x
       string ""
-  function __ev_Show_Color_showList :: [Color] -> String -> String
+  function __ev_Show_Color__m_b0000ec1c8_showList :: [Color] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -752,7 +752,7 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Color
+            evidence_ref Show Color module=Main
         variable ls
       variable s
   function fromEnum :: Color -> Int
@@ -822,13 +822,13 @@ program
       apply
         variable enumMapToEnum
         evidence_method Enum.toEnum evidence= nullary=0
-          instance Color
+          instance Color module=Main
       apply
         evidence_method Enum.enumFrom evidence= nullary=0
-          instance Int
+          instance Int module=Data.Int
         apply
           evidence_method Enum.fromEnum evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable x
   function enumFromThen :: Color -> Color -> [Color]
     pat_var x
@@ -837,18 +837,18 @@ program
       apply
         variable enumMapToEnum
         evidence_method Enum.toEnum evidence= nullary=0
-          instance Color
+          instance Color module=Main
       apply
         apply
           evidence_method Enum.enumFromThen evidence= nullary=0
-            instance Int
+            instance Int module=Data.Int
           apply
             evidence_method Enum.fromEnum evidence= nullary=0
-              instance Color
+              instance Color module=Main
             variable x
         apply
           evidence_method Enum.fromEnum evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable y
   function enumFromTo :: Color -> Color -> [Color]
     pat_var lo
@@ -857,18 +857,18 @@ program
       apply
         variable enumMapToEnum
         evidence_method Enum.toEnum evidence= nullary=0
-          instance Color
+          instance Color module=Main
       apply
         apply
           evidence_method Enum.enumFromTo evidence= nullary=0
-            instance Int
+            instance Int module=Data.Int
           apply
             evidence_method Enum.fromEnum evidence= nullary=0
-              instance Color
+              instance Color module=Main
             variable lo
         apply
           evidence_method Enum.fromEnum evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable hi
   function enumFromThenTo :: Color -> Color -> Color -> [Color]
     pat_var lo
@@ -878,23 +878,23 @@ program
       apply
         variable enumMapToEnum
         evidence_method Enum.toEnum evidence= nullary=0
-          instance Color
+          instance Color module=Main
       apply
         apply
           apply
             evidence_method Enum.enumFromThenTo evidence= nullary=0
-              instance Int
+              instance Int module=Data.Int
             apply
               evidence_method Enum.fromEnum evidence= nullary=0
-                instance Color
+                instance Color module=Main
               variable lo
           apply
             evidence_method Enum.fromEnum evidence= nullary=0
-              instance Color
+              instance Color module=Main
             variable nxt
         apply
           evidence_method Enum.fromEnum evidence= nullary=0
-            instance Color
+            instance Color module=Main
           variable hi
   function minBound :: Color
     constructor_ref Red
@@ -913,7 +913,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -953,7 +953,7 @@ program
                 apply
                   apply
                     evidence_method Ord.> evidence= nullary=0
-                      instance Int
+                      instance Int module=Data.Ord
                     variable __d
                   integer 10
               lambda
@@ -990,7 +990,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -1025,7 +1025,7 @@ program
     apply
       apply
         variable readListDefault
-        evidence_ref Read Color
+        evidence_ref Read Color module=Main
       variable s
   function read :: String -> Color
     pat_var s
@@ -1035,7 +1035,7 @@ program
           apply
             variable readPrec_to_S
             evidence_method Read.readPrec evidence= nullary=1
-              instance Color
+              instance Color module=Main
           integer 0
         variable s
       alt
@@ -1054,12 +1054,12 @@ program
     apply
       variable readS_to_Prec
       evidence_method Read.readsPrec evidence= nullary=0
-        instance Color
+        instance Color module=Main
   function readListPrec :: ReadPrec [Color]
     apply
       variable readListPrecDefault
-      evidence_ref Read Color
-  function __ev_Typeable_Color_typeRepOf :: TypeRep Color
+      evidence_ref Read Color module=Main
+  function __ev_Typeable_Color__m_b0000ec1c8_typeRepOf :: TypeRep Color
     apply
       apply
         apply
@@ -1077,32 +1077,32 @@ program
     apply
       apply
         evidence_method Ord.compare evidence= nullary=0
-          instance Color
+          instance Color module=Main
         constructor_ref Red
       constructor_ref Blue
   function shown :: String
     apply
       evidence_method Show.show evidence= nullary=0
-        instance Color
+        instance Color module=Main
       constructor_ref Green
   function e :: Int
     apply
       evidence_method Enum.fromEnum evidence= nullary=0
-        instance Color
+        instance Color module=Main
       constructor_ref Blue
   function bmin :: Color
     evidence_method Bounded.minBound evidence= nullary=1
-      instance Color
+      instance Color module=Main
   function parsed :: Color
     apply
       evidence_method Read.read evidence= nullary=0
-        instance Color
+        instance Color module=Main
       string "Red"
   data StockColor
     constructor StockRed
     constructor StockBlue
     deriving (stock Eq)
-  function __ev_Eq_StockColor_Op3d3d :: StockColor -> StockColor -> Bool
+  function __ev_Eq_StockColor__m_b0000ec1c8_Op3d3d :: StockColor -> StockColor -> Bool
     pat_var __l
     pat_var __r
     case
@@ -1127,7 +1127,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_StockColor_Op2f3d :: StockColor -> StockColor -> Bool
+  function __ev_Eq_StockColor__m_b0000ec1c8_Op2f3d :: StockColor -> StockColor -> Bool
     pat_var __l
     pat_var __r
     case
@@ -1159,7 +1159,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Typeable_StockColor_typeRepOf :: TypeRep StockColor
+  function __ev_Typeable_StockColor__m_b0000ec1c8_typeRepOf :: TypeRep StockColor
     apply
       apply
         apply
@@ -1177,6 +1177,6 @@ program
     apply
       apply
         evidence_method Eq.== evidence= nullary=0
-          instance StockColor
+          instance StockColor module=Main
         constructor_ref StockRed
       constructor_ref StockRed

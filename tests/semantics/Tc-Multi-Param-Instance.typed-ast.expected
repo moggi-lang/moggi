@@ -1,15 +1,15 @@
 program
   class Both a b
     method both :: a -> b -> String
-  function __ev_Both_Int_Bool_both :: Int -> Bool -> String
+  function __ev_Both_Int_Bool__m_b0000ec1c8_both :: Int -> Bool -> String
     pat_var x
     pat_var y
     string "int-bool"
-  function __ev_Both_Int_Int_both :: Int -> Int -> String
+  function __ev_Both_Int_Int__m_b0000ec1c8_both :: Int -> Int -> String
     pat_var x
     pat_var y
     string "int-int"
-  function __ev_Both_h_ef5228de1a3b4d15_both :: Maybe t2 -> Maybe t3 -> String
+  function __ev_Both_h_ef5228de1a3b4d15__m_b0000ec1c8_both :: Maybe t2 -> Maybe t3 -> String
     pat_var x
     pat_var y
     string "maybe-maybe"
@@ -17,7 +17,7 @@ program
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance Int Bool
+          instance Int Bool module=Main
         type_asc Int
           integer 1
       constructor_ref True
@@ -25,7 +25,7 @@ program
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance Int Int
+          instance Int Int module=Main
         type_asc Int
           integer 1
       type_asc Int
@@ -34,7 +34,7 @@ program
     apply
       apply
         evidence_method Both.both evidence= nullary=0
-          instance Maybe a Maybe b
+          instance Maybe a Maybe b module=Main
         apply
           constructor_ref Just
           type_asc Int

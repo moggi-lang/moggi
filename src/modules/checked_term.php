@@ -758,6 +758,7 @@ enum PatternShape: string
     case Tuple = 'tuple';
     case Record = 'record';
     case View = 'view';
+    case As = 'as';
 }
 
 /**
@@ -836,6 +837,7 @@ function isPatternNode(Ast\AstNode $node): bool
         || $node instanceof Ast\PatCon
         || $node instanceof Ast\PatTuple
         || $node instanceof Ast\PatRecord
+        || $node instanceof Ast\PatAs
         || $node instanceof Ast\PatView;
 }
 
@@ -858,6 +860,7 @@ function patternShape(Ast\AstNode $node): PatternShape
         Ast\PatCon::class => PatternShape::Con,
         Ast\PatTuple::class => PatternShape::Tuple,
         Ast\PatRecord::class => PatternShape::Record,
+        Ast\PatAs::class => PatternShape::As,
         Ast\PatView::class => PatternShape::View,
         default => throw new \LogicException('`' . $node::class . '` is not a pattern node'),
     };
@@ -999,6 +1002,8 @@ final class CheckedForeignCall extends CheckedTerm
         public readonly ?string $nativeSig,
         /** Trailing argument is a Moggi list to pack into a host array, not an array value. */
         public readonly bool $packTrailingArg = false,
+        /** @var list<int> arguments declared as a Moggi list, which a host call receives as an array */
+        public readonly array $packListArgs = [],
     ) {
         parent::__construct($id, $origin);
     }

@@ -5,6 +5,7 @@ namespace Moggi\Modules;
 use Moggi\IR;
 
 use function Moggi\Backend\backendById;
+use function Moggi\Backend\Php\Naming\phpNamespaceAlias;
 use function Moggi\IR\Visit\collectIrCodegenUsage;
 use function Moggi\Paths\relativeRequirePath;
 use function Moggi\Syntax\isConstructorName;
@@ -301,8 +302,12 @@ function planEmission(
             continue;
         }
 
-        $moduleAsNames[$namespace] = $asName;
-        $namespaceUseLines[] = "{$namespace} as {$asName}";
+        // A namespace may be named like a keyword; an import alias may not, so
+        // the alias the plan publishes is the one both the `use` line and the
+        // references use.
+        $alias = $target->backendId === 'php' ? phpNamespaceAlias($asName) : $asName;
+        $moduleAsNames[$namespace] = $alias;
+        $namespaceUseLines[] = "{$namespace} as {$alias}";
     }
 
     $fromOutput = $fromOutputRelative ?? $target->outputRelative;

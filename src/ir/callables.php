@@ -7,6 +7,7 @@ use Moggi\Syntax\Ast\TypeArrow;
 
 use function Moggi\IR\Visit\boundLocalsInBlock;
 use function Moggi\IR\Visit\collectLambdaRefsInBlock;
+use function Moggi\IR\Visit\walkBlock;
 use function Moggi\Modules\resolvedSymbol;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
 use function Moggi\Semantics\IoBoundary\stripConstraints;
@@ -234,6 +235,7 @@ function captureClosure(array $byName, callable $capturesOf): array
 {
     $meta = [];
     $owned = [];
+    $refsByName = [];
     foreach ($byName as $name => $function) {
         $meta[$name] = [
             'captures' => $capturesOf($function),
@@ -241,6 +243,25 @@ function captureClosure(array $byName, callable $capturesOf): array
         ];
         $owned[$name] = boundLocalsInBlock($function->body)
             + \array_fill_keys($function->params, true);
+        $isCaptured = static fn (string $ref): bool => isset($byName[$ref])
+            && $byName[$ref]->shape->kind->takesCaptures();
+        $refs = collectLambdaRefsInBlock($function->body, $isCaptured);
+        walkBlock(
+            $function->body,
+            static function (IR\Stmt $stmt) use (&$refs, $isCaptured, $byName): void {
+                // A direct call supplies the callee's captures once legalized. Only a call
+                // that still names just the declared parameters needs its caller to carry
+                // the callee's captures; a legalized call already lists them as arguments.
+                if (($stmt instanceof IR\Call || $stmt instanceof IR\IoCall)
+                    && $isCaptured($stmt->callee)
+                    && \count($stmt->args) <= \count($byName[$stmt->callee]->params)) {
+                    $refs[] = $stmt->callee;
+                }
+            },
+            static function (IR\Operand $op): void {
+            },
+        );
+        $refsByName[$name] = \array_values(\array_unique($refs));
     }
 
     $changed = true;
@@ -248,10 +269,7 @@ function captureClosure(array $byName, callable $capturesOf): array
         $changed = false;
         foreach ($meta as $name => &$info) {
             $needed = [];
-            foreach (collectLambdaRefsInBlock(
-                $byName[$name]->body,
-                static fn (string $ref): bool => isset($byName[$ref]) && $byName[$ref]->shape->kind->takesCaptures(),
-            ) as $ref) {
+            foreach ($refsByName[$name] as $ref) {
                 $child = $meta[$ref] ?? null;
                 if ($child === null) {
                     continue;
@@ -285,12 +303,18 @@ function captureClosure(array $byName, callable $capturesOf): array
  */
 function captureMeta(array $byName): array
 {
+    // The direct captures are read from the tree, with the same rule
+    // `FunctionDecl::with()` applies, so a declaration whose stored vector went stale (a body
+    // rewritten in place, and a capture vector left beside it) cannot publish a layout its body
+    // does not use. Two computations of the same fact is how legalization used to reach a round
+    // that kept moving a capture between two sibling lambdas: the stale vector seeded round 0,
+    // and the rewrite, reading the body, kept undoing it.
     return captureClosure(
         $byName,
-        static fn (IR\FunctionDecl $function): array => $function->captures
-            ?? throw new \LogicException(
-                "the capture-taking declaration `{$function->name}` publishes no capture vector",
-            ),
+        static fn (IR\FunctionDecl $function): array => \Moggi\IR\Visit\freeLocalsInBlock(
+            $function->body,
+            \array_fill_keys($function->params, true),
+        ),
     );
 }
 

@@ -87,6 +87,18 @@ $closure = static function (array $sources, string $backend = 'php'): array {
 
 $work = createTempDir('moggi-emitted-lowering');
 
+$targets = [['php', '.php', true]];
+if (\Moggi\Backend\Inspect\findJavapBinary() !== null) {
+    $targets[] = ['jvm', '.class', true];
+} else {
+    echo "skipping jvm lowering checks: javap (a JDK) is not installed\n";
+}
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() !== null) {
+    $targets[] = ['dotnet', '.il', false];
+} else {
+    echo "skipping dotnet lowering checks: the dotnet SDK is not installed\n";
+}
+
 try {
     // ---- 1 · the lowered set is the written set ----
     $dir = $work . '/reached';
@@ -113,11 +125,7 @@ nobody = 7
 MOG),
     ];
 
-    foreach ([
-        ['php', '.php', true],
-        ['jvm', '.class', true],
-        ['dotnet', '.il', false],
-    ] as [$backend, $extension, $optimize]) {
+    foreach ($targets as [$backend, $extension, $optimize]) {
         [$files, $projectRoot, $libDirs] = $closure($sources, $backend);
         $context = CompilationContext::for(
             $backend,
@@ -228,11 +236,7 @@ MOG),
         return false;
     };
 
-    foreach ([
-        ['php', '.php', true],
-        ['jvm', '.class', true],
-        ['dotnet', '.il', false],
-    ] as [$backend, $extension, $optimize]) {
+    foreach ($targets as [$backend, $extension, $optimize]) {
         [$files, $projectRoot, $libDirs] = $closure($sources, $backend);
         $context = CompilationContext::for(
             $backend,

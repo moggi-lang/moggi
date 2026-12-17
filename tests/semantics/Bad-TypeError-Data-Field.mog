@@ -1,0 +1,5 @@
+-- A `TypeError` in a data constructor's field type is demanded by the
+-- declaration itself, so it is reported there.
+import Moggi.TypeLits
+
+data T = MkT (TypeError ('Text "no field"))

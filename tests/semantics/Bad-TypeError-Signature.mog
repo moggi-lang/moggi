@@ -1,0 +1,8 @@
+-- `TypeError` in a signature context: the constraint has no dictionary, so a
+-- caller could never discharge it. GHC checks a written signature's constraints
+-- when it checks the binding and reports the message at the signature, and so
+-- does this -- no use site is needed.
+import Moggi.TypeLits
+
+f :: TypeError ('Text "signature refusal" :$$: 'Text "write a real signature") => Int
+f = 1
