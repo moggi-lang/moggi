@@ -428,13 +428,22 @@ jobs:
             mcr.microsoft.com/dotnet/sdk:8.0-alpine \
             sh -c '
               set -e
-              apk add --no-cache \
+              # edge/main carries the current libxml2 for php86, but an arch whose php86
+              # package has not been rebuilt yet still needs the image repositories alone.
+              if ! apk add --no-cache \
                 --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
                 --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
                 --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
                 php86 php86-phar php86-mbstring php86-zip php86-ctype \
                 php86-openssl php86-tokenizer php86-intl \
-                binutils build-base clang lld zlib-dev zlib-static musl-dev
+                binutils build-base clang lld zlib-dev zlib-static musl-dev; then
+                apk add --no-cache \
+                  --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+                  --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
+                  php86 php86-phar php86-mbstring php86-zip php86-ctype \
+                  php86-openssl php86-tokenizer php86-intl \
+                  binutils build-base clang lld zlib-dev zlib-static musl-dev
+              fi
               php86 tests/cli/native_static_package.php
             '
 
