@@ -1,276 +1,330 @@
 ---
 title: "Differences to Haskell `base`"
+description: The semantic principles that change when you port Haskell code to Moggi.
 ---
 
 # Differences to Haskell `base`
 
-Moggi looks like Haskell and ports the API of Haskell's `base` library, but it is a
-strict language that compiles to three hosts (PHP, the JVM, .NET) — not to
-native code through the C ABI. This page tells you, as a Haskell programmer,
-what will surprise you. Everything not mentioned here is meant to behave like
-`base`; if you find a divergence that is not listed, that is a bug — please
-report it.
+Moggi ports much of Haskell's `base` API, but it is not a Haskell
+implementation. Its evaluation order, string representation and effects model
+are fixed by the language. It compiles to PHP, the JVM or .NET, not to native
+code through the C ABI.
 
-Two of them show up in the first five minutes of any port, and both are
-below: evaluation is strict, and `String` is the host's own string type
-rather than `[Char]`. Most of what follows is a consequence of the first.
+This page explains the principles behind the differences. Learn each principle
+and you can derive the affected functions and modules. If a behavior differs
+from `base` and is not explained here, that is a bug; please report it.
+Host-specific limits are in [backend limitations](backend-limitations.md).
 
-New to Moggi? Start with the [tour](tour.md) instead; this page assumes you
-already know Haskell. The language itself is described in the
-[language reference](language.md), and host calls in the [FFI guide](ffi.md).
+New to Moggi? Start with the [tour](tour.md) and the
+[language reference](language.md). Host calls are in the
+[FFI guide](ffi.md). This page assumes that you already know Haskell.
 
 ## Evaluation is strict
 
-This is the one big difference, and most of the rest follows from it.
-Arguments are evaluated before a call; nothing is deferred to first use — not
-function arguments, not record fields, not constructor fields.
+Moggi evaluates every expression before it needs the value: function arguments
+before the call, constructor fields before the value is built. It has no thunks
+and no lazy evaluation order to choose.
 
-- There are no thunks, no `seq`, no `$!`, and no bang patterns. They would have
-  no work to do.
-- There are no infinite or self-referential structures. `ones = 1 : ones` cannot
-  be expressed, and for the same reason `iterate`, `repeat`, and `cycle` are not
-  provided — on lists or on `NonEmpty`. In a strict language each of them would
-  diverge while looking like the value `base` promises, so they are left out on
-  purpose rather than shipped broken.
-- Folds come in one strict flavour each. `foldl` and `foldr` evaluate as they
-  go and there is no `foldl'`; `fold` is the monoidal fold (`t m -> m`, the
-  `foldMap` role). There is no `Data.Map.Strict` beside a lazy `Data.Map` — the
-  containers package's `Data.Map` is strict, full stop.
-- Partial application is still a value you can pass around; it just holds
-  already-evaluated arguments instead of a suspended computation.
-- Fixed points have to be tied to a value that exists, not to a thunk. `fix`
-  is the strict fixed point of `Data.Function`, and `mfix f` runs `f` once with
-  a reference to its own result: recursion through that reference is ordinary
-  recursion once the result is there, and reading it earlier raises an
-  `ErrorCall` instead of looping or answering a placeholder. So the value you
-  recurse into must be buildable without being forced — a function is the usual
-  shape, `mfix (\rec -> pure (\n -> … rec (n - 1)))`, and an argument that is
-  never demanded also works. `MonadFix` has instances for `IO`, `Identity`,
-  `Maybe`, `Either e` and `Down`, and `fixIO`, `unsafeFixIO` and
-  `Control.Arrow`'s `loop` for `(->)` behave the same way.
+This one rule removes a whole class of API pairs:
 
-## Strings and characters
+- **No thunk is needed or possible.** `seq`, `$!` and bang patterns have no work
+  to do. `error` and `undefined` fail where they are evaluated. Because nothing
+  is deferred, `evaluate x` is `pure x`, and `mapException` is the identity.
+- **Infinite or self-referential values cannot be built by recursion.**
+  `ones = 1 : ones` diverges instead of producing a lazy list. `iterate`,
+  `repeat` and `cycle` are absent from lists and `NonEmpty` because they would
+  diverge while claiming to produce a value.
+- **Partial application is still a value.** It holds evaluated arguments, not a
+  suspended computation. Recursion must consume data that already exists.
+- **Fixed points need a value that already exists.** `fix` is the strict fixed
+  point. `mfix f` runs `f` once with a reference to its own result; reading that
+  reference too early raises an `ErrorCall`. A function result is the usual
+  shape that works.
+- **There is one strict API, not a lazy and a strict copy.** `foldl` is already
+  strict, so `foldl'` is only an alias with the same implementation. `Data.Map`
+  evaluates keys and values when it builds a map; there is no lazy map to choose
+  between. The `Data.Map.Strict` compatibility module has the same strict
+  semantics, not a different evaluation order. `insertWith` and `unionWith`
+  evaluate the combined value at the call. `modifyMVar` has no strict variant:
+  the new value is evaluated before it enters the `MVar`, so a put cannot move
+  work to the reading thread.
 
-`String` is a host-native string (UTF-8/UTF-16 depending on the backend), not
-`[Char]`. `Char` is a Unicode scalar value. Consequences:
+Examples:
 
-- There is `Data.String` but no `Data.Text`. To move between the two worlds,
-  `Data.String` provides `pack`, `unpack`, and `singleton`.
-- `Data.String` also provides `length`, `take`, `drop`, `isPrefixOf`, and
-  `isSuffixOf` for strings, and path manipulation (`System.FilePath`,
-  `System.Directory`) works directly on those strings: `FilePath` is
-  `String`, not `[Char]`. There is no `OsPath`/`OsString` layer and no
-  encoding step — pure path functions only ever inspect ASCII (separators,
-  drive letters, extension markers) and pass everything else through
-  untouched, and host calls take the string as-is.
-- A module importing both `Data.String` and
-  `Data.List` must disambiguate those names with a `hiding` list.
+```moggi
+import Control.Concurrent.MVar (MVar, modifyMVar)
+import Data.Map qualified as M
 
-## Names that differ
+-- One strict fold. foldl' is only another name for foldl.
+total :: [Int] -> Int
+total = foldl (\acc x -> acc + x) 0
 
-A few names are deliberately different, because Moggi is not a Haskell
-source-compatibility target and keeps one spelling per operation:
+-- A map is strict in its values as they are inserted.
+m :: M.Map String Int
+m = M.insert "a" (1 + 2) M.empty
 
-- The `Functor` method is `map`, and it is also the only mapping function —
-  there is no `fmap`, and `Data.List` declares no `map` of its own. `(<$>)`,
-  `(<$)`, `(<$)`'s companions, and `(<&>)` all exist with their usual meanings.
-- `Monad` has no `return`. Use `pure`, which `base` itself says `return` should
-  equal. `Monoid` likewise has no `mappend`: `(<>)` is the only spelling, as
-  `base` recommends.
-- List literals are context-directed. When the expected type has an `IsList`
-  instance, `[1, 2]` is built with `fromList`; with no such expectation it is
-  an ordinary `[a]`. There is no language extension to enable: the class lives
-  in `Moggi.IsList` and the syntax is always available.
-- `Alternative`'s `some` and `many` are class methods with defaults (as in
-  `base`), so an instance with a faster repetition strategy can override them.
+-- One modifyMVar; n + 1 is evaluated before it enters the MVar.
+bump :: MVar Int -> IO Int
+bump box = modifyMVar box (\n -> pure (n + 1, n))
+```
 
-## Records
+## Strings are native text, not lists
 
-Field access uses projection: `person.name`, which binds tighter than function
-application, as `.` does in the host languages. A record declaration generates
-no selector function, so two records in one module can freely share field names
-— the receiver's type selects the field, and there is no `name person` spelling.
-This is what `DuplicateRecordFields` and `OverloadedRecordDot` give you there,
-always on here.
+`String` is a backend-native string, not `[Char]`. A `Char` is a Unicode scalar
+value, and the `Data.String` operations count and index scalars, not bytes or
+UTF-16 code units. `[Char]` still exists as an ordinary list.
 
-Record update (`p { age = 31 }`, nested form included) works on record types
-with a single constructor and is spelled as it is there, without
-`OverloadedRecordUpdate` or `RebindableSyntax`. A multi-constructor type cannot be updated, because
-which fields the value has is only known at run time; matching on the
-constructor explicitly is the alternative (see
-[language.md § Records](language.md#records)).
+- `String` and `[Char]` are different types. `head "abc"` is a type error, and
+  `Data.List` functions do not take a `String`. Use `Data.String` for text;
+  `pack` and `unpack` cross between `String` and `[Char]`.
+- There is no `Data.Text`. `String` is the ordinary text type, and `Data.String`
+  is its API. Use `Data.ByteString` when you need bytes.
+- `FilePath` is `String`. `System.FilePath` and `System.Directory` work directly
+  on native strings. There is no `OsPath`/`OsString` layer and no encoding step.
+  Pure path functions inspect ASCII separators and extension markers and pass
+  all other characters through; host calls receive the string as-is.
+- `Data.String` and `Data.List` export overlapping names. Import one qualified
+  or hide the other.
 
-## Numbers
+Examples:
 
-- `Int` is 64-bit signed on every backend (a 64-bit PHP build is required).
-  `Integer` is arbitrary precision, as in `base`.
-- The only floating-point type is `Double`; there is no `Float`. `Real`,
-  `RealFrac`, and `RealFloat` are classes, as in `base`, and `Double` is their
-  only instance.
-- An ambiguous numeric variable defaults to `Int` first, then `Double` —
-  `default (Int, Double)` where `base` has `(Integer, Double)`. An unannotated
-  computation that overflows `Int` wraps instead of promoting, so annotate
-  `Integer` where the range matters.
+```moggi
+import Data.String qualified as S
+import System.FilePath (takeExtension)
 
-## The Prelude is smaller
+-- String and [Char] are different types. This does not compile:
+--   bad = Data.List.head "abc"
 
-The `Prelude` re-exports the pure core plus the `System.IO` essentials
-(`IO`, `FilePath`, `putChar`, `putStr`, `putStrLn`, `print`, `getChar`,
-`getLine`, `getContents`, `interact`, `readFile`, `writeFile`, `appendFile`,
-`readIO`, `readLn`, `IOError`, `ioError`, `userError`). Beyond those, handles
-come from `import System.IO`, paths from `import System.FilePath`, and
-directories from `import System.Directory`.
+-- String operations count Unicode scalars, not bytes.
+size = S.length "café"                 -- 4 scalars, not 5 UTF-8 bytes
 
-## Exceptions
+-- List traversal is explicit: unpack, process, pack.
+letters :: String -> [Char]
+letters = S.unpack
 
-The synchronous `base-4.22` API is available, including typed handlers,
-`ExceptionContext`, annotations, and the masking names. The differences that
-matter are:
+-- Paths are ordinary String values.
+ext = takeExtension "notes/todo.txt"   -- ".txt"
+```
 
-- No asynchronous delivery: `throwTo` and `killThread` only target the calling
-  thread, and masking is a no-op (`getMaskingState` is always `Unmasked`).
-- `Exception` requires `(Typeable, Show)`. `Typeable` is synthesized, so a
-  normal exception only needs `Show`; `SomeException` is a pattern synonym but
-  still constructs and matches as expected. `Control.Exception.Backtrace` is
-  not available.
-- `HasCallStack` works. `error`, `throw`, `throwIO`, and `ioError` report the
-  host stack at the raise site; `errorWithoutStackTrace` omits it. The API is
-  in `Moggi.Stack`/`Moggi.Stack.Types`, and the stack is a snapshot rather than
-  a solver-grown allocation stack (`whoCreated` has no allocation stack).
-- `mapException` is the identity because its argument is already evaluated.
-- Host failures are `HostException` from `Moggi.IO.Exception`;
-  `Control.Exception` does not re-export it. `System.IO` still translates file
-  errors to `IOException`.
-- `ExceptionAnnotation` instances must write `displayExceptionAnnotation`;
-  there are no default signatures.
+## Records are projections, not selector functions
 
-## Concurrency
+A record field is read with `value.field`. Projection binds tighter than
+function application, and the declaration generates no selector function. Field
+names belong to the record, not to the module.
 
-`Control.Concurrent` and the `MVar`, `Chan`, `QSem`, and `QSemN` modules are
-available. `forkIO` creates an OS thread, not a green thread; forked threads
-are daemons and do not keep the process alive after `main`. A blocking foreign
-call blocks only the thread that makes it.
+- `alice.name` is the only spelling; `name alice` does not exist.
+  `show alice.age` means `show (alice.age)`.
+- Two records may declare the same field name. The receiver's type selects the
+  field, as with `DuplicateRecordFields` and `OverloadedRecordDot` in Haskell.
+- Construction names every field. A pattern may name a subset. Record update
+  `p { age = 31 }` works only on a single-constructor record type, and nested
+  updates work. For a multi-constructor type, match the constructor and rebuild
+  it.
+- The syntax is always available. There is no pragma to enable.
 
-- Async exceptions cannot cross threads; `throwTo`/`killThread` only target the
-  caller, and masking is a no-op.
-- Capabilities are fixed at one: `forkOn` ignores its argument,
-  `getNumCapabilities` is `1`, `setNumCapabilities` has no effect, and `forkOS`
-  is `forkIO`.
-- `threadWaitRead`, `threadWaitWrite`, and their STM forms raise an unsupported
-  operation error: there is no descriptor readiness or STM.
-- `getChanContents` is strict: it drains the values queued at the call and
-  returns `[]` when empty; use `readChan` in a loop for a live stream.
-- PHP needs ZTS and `ext-parallel`, with no single-threaded fallback. A forked
-  action is copied by value, so captures must be serializable: ordinary data
-  and `MVar`/`Chan` values work; host handles and nested closures do not.
+Examples:
 
-## Calling the host
+```moggi
+data Person = Person { name :: String, age :: Int }
+data Pet = Pet { name :: String, kind :: String }
 
-`base` reaches the host through the C FFI; Moggi declares host members
-directly with `foreign` declarations (see the [FFI guide](ffi.md)):
+alice = Person { name = "Alice", age = 30 }
 
-- A declaration belongs to exactly one backend, chosen at compile time. Shared
-  code keeps the portable surface in a facade module and puts each backend's
-  declarations in an implementation module behind it
-  (`System.IO` → `System.IO.PHP` / `System.IO.JVM` / `System.IO.DotNet`).
-- A declaration is checked against the host wherever the host can be asked at
-  compile time: a missing member, a wrong member kind or a wrong descriptor is
-  a compile error. What the check cannot promise is the host's *behaviour*, so
-  a failure at run time still arrives as `HostException`.
-- There is no `Foreign.*` layer: no pointers, no `Storable`, no manual
-  marshalling. In result position `Maybe`, `Either`, lists, and `Handle` are
-  converted from the host value; in argument position Moggi's own
-  representations are refused rather than passed to the host.
-- One PHP-only special case: PHP's `mixed` is not a class, so a `foreign php`
-  declaration may name it as a type, and `Platform.PHP`'s `PHPValue` reifies
-  such a value into a matchable ADT. The JVM and .NET need no equivalent
-  (`java.lang.Object`, `System.Object`).
+-- Two records share a field name; the type of the receiver chooses it.
+petName :: Pet -> String
+petName p = p.name
 
-## Where things live
+older = alice { age = alice.age + 1 }
+label = show alice.age                 -- show (alice.age)
 
-Haskell's `base` splits its definitions across a `ghc-internal` package behind
-re-export shims; Moggi does not mirror that tree. Implementations live in the
-module you import: numbers in `Data.Int`/`Data.Word`/`Data.Integer`/
-`Data.Double`/`Data.Num`/`Data.Real`, `Show` and `Read` directly in
-`Text.Show`/`Text.Read`. `Data.Tuple` additionally carries the tuple types
-`base` puts in its internal tuple module (`Solo`, `Tuple0`–`Tuple64`, `Unit`),
-so there is no separate internal layer to learn.
+-- A multi-constructor type cannot use record update; rebuild it instead.
+data Shape = Circle { radius :: Int } | Rect { width :: Int, height :: Int }
+bigger s = case s of
+  Circle r -> Circle (r + 1)
+  Rect w h -> Rect (w + 1) (h + 1)
+```
 
-Because there is one file per module and no build file, each library lives
-where you import it — there is no separate `.cabal` package tree to learn.
+## IO and ST are separate effects
 
-## What is missing
+`IO a` is a description of effects. Building an action does nothing; only `IO`
+code runs it, and `main` must be an `IO` action. `ST` is local mutation that
+`runST` seals: a cell cannot escape its run. The two do not nest in the way
+transformer stacks do.
 
-No public module is a placeholder: a module either exists with `base`'s API or
-is absent, and the [standard library](stdlib.md#what-is-not-there) page lists
-what is absent, so a name you cannot bring into scope is simply not there. A few
-operations whose host machinery does not exist are still present with their
-`base` signatures and report the missing capability when called, as described
-under [Concurrency](#concurrency) and [Exceptions](#exceptions). What shapes a
-port is not a missing function but the language:
-`Float` has no counterpart ([Numbers](#numbers)), `IO` does not nest, so
-`MonadIO` has only its `IO` instance (see the
-[purity boundary](effects/io.md#the-purity-boundary)), and the lazy shapes
-listed above — `ZipList`, `unsafeInterleaveIO`, `iterate`, `mfix` on lists —
-cannot be expressed at all. `Debug.Trace`'s eventlog and marker functions are
-no-ops, and `traceStack` prints host frames where `base` would print profiling
-annotations.
+- There is no general lifting of `IO` into another monad. `MonadIO` has only its
+  `IO` instance in `base`, and the bundled standard library has no transformer
+  stack.
+- `ST` cannot run `IO`. `stToIO` is the one-way bridge from `ST RealWorld` to
+  `IO`. `runST` refuses a result that mentions the thread variable, so a mutable
+  cell cannot escape its run.
+- `unsafePerformIO` exists, but demand decides when it runs. The action runs on
+  each evaluation of the expression, not once by memoisation, and its exceptions
+  surface where the value is evaluated. Use `ST` for local state and `IO` for
+  effects that touch the world.
 
-## No language extensions to enable
+Examples:
 
-There are no `{-# LANGUAGE … #-}` opt-ins for features. Everything the compiler
-implements — multi-parameter classes and their associated types, higher-kinded
-types, type-level data, generic programming — is available in every module; no
-feature is switched on per module or per file. The only `LANGUAGE` pragma is
-`{-# LANGUAGE NoImplicitPrelude #-}`, which drops the implicit `Prelude`
-import. A module can also carry a `{-# BACKEND … #-}` pragma above its header
-([language.md § Pragmas](language.md#pragmas)).
+```moggi
+import Control.Monad.ST (runST)
+import Data.STRef
+import System.IO.Unsafe (unsafePerformIO)
 
-So a program ported here does not need its pragmas translated, and there is no
-way to disable a feature to get different behaviour: a feature either exists,
-with one behaviour, or it does not exist at all.
+-- A pure function that uses unsafePerformIO runs the action on every call.
+answer n = unsafePerformIO (pure (n + n))
 
-### Extensions that are simply on
+-- Local mutation stays inside runST.
+total :: Int -> Int
+total n = runST do
+  cell <- newSTRef 0
+  modifySTRef cell (+ n)
+  readSTRef cell
 
-The list is what has a counterpart, not what exists; each row names the pragma
-you would write there and the syntax that works here with no pragma at all.
+-- runST rejects this: the cell would escape its run.
+-- leak = runST do
+--   cell <- newSTRef 0
+--   pure cell
+```
 
-| Extension | What is available in every module |
-|---|---|
-| `MultiParamTypeClasses` | `class Convert a b where convert :: a -> b` |
-| `FlexibleInstances` | `instance C (Pair Int b)` — an instance head may be a partially applied type |
-| `FlexibleContexts` | `f :: Eq [a] => [a] -> Bool` |
-| `ConstrainedClassMethods` | `class C a where c :: Eq a => a -> a -> Bool` |
-| `TypeFamilies` | associated types (`class Collection c where type Element c`) and closed families declared on their own (`type family Not (x :: Bool) where`) |
-| `KindSignatures` | `data Tagged (c :: Color) = Tagged` |
-| `RoleAnnotations` | `type role T phantom representational` |
-| `DataKinds` | promoted constructors (`'Red`), `Nat`, `Symbol` |
-| `DuplicateRecordFields` | two records may both declare `name` |
-| `OverloadedRecordDot` | `person.name`, chained |
-| `OverloadedRecordUpdate` | `p { age = 31 }`, nested included |
-| `DeriveFunctor`, `DeriveFoldable`, `DeriveTraversable` | `deriving (Functor, Foldable, Traversable)` |
-| `DeriveGeneric` | `deriving (Generic)` with `import Moggi.Generics` |
-| `GeneralizedNewtypeDeriving` | `deriving newtype (Num)` |
-| `DeriveAnyClass` | `deriving anyclass (C)` |
-| `DerivingVia` | `deriving via (V) C` |
-| `DerivingStrategies` | `deriving stock (C)`, `deriving newtype (C)`, `deriving anyclass (C)`, `deriving via (V) C` |
-| `StandaloneDeriving` | `deriving instance (Eq a) => Eq (T a)` |
-| `GADTs` | `data Expr a where Lit :: Int -> Expr Int`; with it, existential constructor variables (`MkBox :: a -> Box`) and refinement from a constructor's written result type |
-| `BlockArguments` | `when True do …`, with no `$` |
+## Threads are OS threads, and exceptions are synchronous
 
-The reverse has no analogue: an extension with nothing behind it has no pragma
-either. `GADTs` is the one readers look for first, and it is part of the
-language: `data Expr a where …` parses, refines and runs like it does in
-Haskell ([data types](types/data-types.md#gadts)).
+`forkIO` starts an OS thread, not a green thread. The runtime has no capability
+scheduler: `getNumCapabilities` is `1`, `forkOn` ignores its argument, and
+`forkOS` is `forkIO`. Forked threads are daemons and do not keep the process
+alive after `main`. A blocking host call blocks only the thread that made it.
+`IORef` is not atomic; use an `MVar` for state shared between threads.
 
-## What is *not* different
+Exceptions are synchronous. The only cross-thread delivery is a wake-up for a
+thread parked in an STM transaction:
 
-These look like deviations when diffing against `base`, and are not:
+- `throwTo` and `killThread` throw immediately when they target the calling
+  thread. A target waiting inside an STM transaction wakes and receives the
+  exception. Any other target keeps running, because compiled code has no safe
+  point where a host thread can be interrupted.
+- Masking is a no-op; `getMaskingState` is always `Unmasked`.
+- `threadWaitRead`, `threadWaitWrite` and their STM forms report an unsupported
+  operation. The runtime has no descriptor-readiness integration.
+- Host failures arrive as `HostException` from `Moggi.IO.Exception`;
+  `System.IO` translates file errors to `IOException`. Exception reports use a
+  host stack snapshot, so `HasCallStack` works but `whoCreated` has no allocation
+  stack. `Control.Exception.Backtrace` is absent.
 
-- `ArithException`'s constructors and `Show` strings, `ErrorCall`'s `Show`, and
-  `bitSize` failing on `Integer`.
-- Operator fixities and precedence in `Data.Bits`, `Data.Function`, and
-  `Data.List`.
-- `Data.Bits`'s class split (`Bits`, `FiniteBits`) and the two's-complement
-  behaviour for negative `Integer` values.
-- `Int` being 64-bit, which is the width it has on a 64-bit platform.
+Examples:
+
+```moggi
+import Control.Concurrent (forkIO, threadDelay, throwTo)
+import Control.Exception (AsyncException(ThreadKilled), mask)
+import System.IO (putStrLn)
+
+main :: IO ()
+main = do
+  -- A forked thread is a daemon: main does not wait for it.
+  _ <- forkIO (putStrLn "from the child")
+
+  -- throwTo does not interrupt a host thread that is not parked in STM.
+  tid <- forkIO (threadDelay 300000000)
+  throwTo tid ThreadKilled
+
+  -- mask returns the action unchanged: its unmask function is id.
+  mask (\restore -> restore (putStrLn "still unmasked"))
+```
+
+## The host is reached through backend-specific declarations
+
+Haskell reaches C through the `Foreign.*` FFI and pointers. Moggi reaches each
+backend host through `foreign` declarations. There is no `Foreign` layer: no
+pointers, no `Storable`, no manual marshalling.
+
+- A `foreign` declaration names one backend (`php`, `jvm` or `dotnet`) and is
+  fixed at compile time. Portable code keeps a facade module and one
+  implementation module per backend behind a `{-# BACKEND ... #-}` pragma.
+- The compiler checks a declaration against the host where it can: a missing
+  member, wrong kind or wrong signature is a compile error. It cannot check
+  behavior, so a host failure at run time still arrives as `HostException`.
+- The legal signatures are narrow: primitives, strings, host types and a handle,
+  with `IO` only outermost in the result. User-defined Moggi types and type
+  variables are not legal. Result position converts `Maybe`, `Either`, lists and
+  `Handle`; the [FFI guide](ffi.md) gives the exact per-backend rules.
+- Host-specific rules are in [backend limitations](backend-limitations.md).
+
+Examples:
+
+```moggi
+-- The declaration belongs to one backend: this is a compile error on php.
+foreign jvm function absOf "java.lang.Math:abs" :: Int -> Int
+
+-- A host failure convention becomes a Moggi result type.
+foreign php function rawGetenv "getenv" :: String -> IO (Maybe String)
+```
+
+## Numbers default to `Int` and have fixed widths
+
+`Int` is 64-bit signed on every backend, and arithmetic wraps on overflow.
+`Integer` is arbitrary precision, as in `base`. The only floating-point type is
+`Double`; there is no `Float`.
+
+The default order is `Int`, then `Double` (Haskell uses `Integer`, then
+`Double`). An unannotated integer literal therefore becomes `Int`, so a
+computation that Haskell's defaulting would run at `Integer` runs at 64-bit
+`Int` here and wraps on overflow. Add an annotation when the range matters.
+
+Examples:
+
+```moggi
+-- Wraps on every backend; there is no overflow exception.
+wrapped = (maxBound :: Int) + 1         -- minBound
+
+-- Arbitrary precision needs the Integer type.
+big = 9223372036854775808 :: Integer
+
+-- There is no Float; fractional arithmetic uses Double.
+half = (1 / 2) :: Double
+```
+
+## Features are part of the language, not opt-in extensions
+
+Moggi does not use `{-# LANGUAGE ... #-}` to enable language features.
+Multi-parameter classes, associated types, closed type families, `DataKinds`,
+GADTs, existential constructors, shared record fields,
+`OverloadedRecordDot`-style projection, record update, `BlockArguments` and the
+deriving strategies are always available. The only `LANGUAGE` pragma is
+`NoImplicitPrelude`. The other pragma is `BACKEND` for facade modules.
+
+The reverse also holds: a feature without a pragma has no switch, and a feature
+that does not exist cannot be enabled. For example, functional dependencies,
+quantified constraints, overlap pragmas, as-patterns, type-level arithmetic on
+`Nat`, `ZipList`, `unsafeInterleaveIO` and `MonadFix` for lists are absent.
+Check the [language reference](language.md), [data types](types/data-types.md)
+and [type classes](types/classes.md) before you look for a pragma.
+
+List literals are context-directed with no extension to enable. When the
+expected type has an `IsList` instance in scope, `[1, 2]` is built with
+`fromList`; without such an expectation it is an ordinary `[a]`. The class and
+its base instances live in `Moggi.IsList`; import it for context-directed
+literals at other types.
+
+Examples:
+
+```moggi
+import Data.Version (Version)
+import Moggi.IsList (IsList(..))
+
+-- No pragma: GADTs parse in every module.
+data Expr a where
+  Lit :: Int -> Expr Int
+
+-- No pragma: shared field names and projection are always on.
+data Person = Person { name :: String, age :: Int }
+older p = p { age = p.age + 1 }
+
+-- No pragma: the expected type directs a list literal through IsList.
+version :: Version
+version = [1, 2, 3]
+```
+
+## Where to look next
+
+- [Standard library](stdlib.md): packages, modules and what is absent.
+- [IO and effects](effects/io.md): `IO`, `ST` and the purity boundary.
+- [FFI guide](ffi.md): `foreign` declarations and host libraries.
+- [Diagnostics](diagnostics.md): exception reports and stack precision.
+- [Backend limitations](backend-limitations.md): host-specific constraints.

@@ -35,7 +35,8 @@ the pages beyond the path — [kinds](types/kinds.md),
 | [formatting.md](formatting.md) | canonical layout, `moggi format` |
 | [pipeline.md](pipeline.md) | inspecting a build: tokens, AST, IR, cache, unpacked output |
 | [api-docs.md](api-docs.md) | doc comments, `moogle` search by name or type, `mogdoc` HTML and live server |
-| [differences](differences-to-haskell.md) | every observable behaviour that deliberately differs from Haskell |
+| [differences](differences-to-haskell.md) | the semantic principles that differ from Haskell, and how to reason about them |
+| [backend limitations](backend-limitations.md) | host-specific constraints for PHP, the JVM and .NET |
 | [lsp.md](lsp.md) | the language server: editor setup, capabilities, limits |
 | [env-vars.md](env-vars.md) | the environment variables the compiler, runtimes and tests read |
 
