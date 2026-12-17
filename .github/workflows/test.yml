@@ -429,6 +429,7 @@ jobs:
             sh -c '
               set -e
               apk add --no-cache \
+                --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
                 --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
                 --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
                 php86 php86-phar php86-mbstring php86-zip php86-ctype \

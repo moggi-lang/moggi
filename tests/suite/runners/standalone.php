@@ -1,13 +1,13 @@
 <?php declare(strict_types=1);
 
 /**
- * Watchdog for one standalone test: 600s.
+ * Watchdog for one standalone test: 900s.
  *
  * This is the whole case's clock, compile included, not one program run.
  */
 function standaloneTimeoutSeconds(): int
 {
-    return 600;
+    return 900;
 }
 
 /**

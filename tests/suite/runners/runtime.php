@@ -822,9 +822,9 @@ function testLibraryRoots(string $projectRoot): array
  *
  * The exec tree is built from `testLibraryRoots`, so the bundled packages are
  * compiled there. A fixture compiled in the harness's process (`compileFixtureEntry`,
- * `testKindSnapshot`, `runErrorFixture`) only saw `base` before this, so a port
- * fixture that imports `Data.Map.Strict` failed with `unknown module` even though
- * the exec tree beside it held the module.
+ * `testKindSnapshot`, `runErrorFixture`) only saw `base` before this, so a fixture
+ * that imports a bundled package module (such as `Data.Map`) failed with
+ * `unknown module` even though the exec tree beside it held the module.
  */
 function registerFixtureLibraryRoots(string $projectRoot): void
 {
