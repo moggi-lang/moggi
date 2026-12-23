@@ -38,7 +38,7 @@ jobs:
           submodules: recursive
 
       - name: Set up PHP for the build scripts
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           extensions: bcmath, mbstring, zip, phar, ctype, intl
@@ -100,7 +100,7 @@ jobs:
           submodules: recursive
 
       - name: Set up PHP for the build scripts
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           extensions: bcmath, mbstring, zip, phar, ctype, intl
@@ -127,7 +127,7 @@ jobs:
 
       - name: Install MSYS2 for the schnorr CLI
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2.34.0
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: ${{ matrix.msystem }}
           update: false
@@ -367,7 +367,7 @@ jobs:
           submodules: recursive
 
       - name: Set up PHP for the build scripts
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           coverage: none
@@ -413,7 +413,7 @@ jobs:
         run: cd release && sha256sum -c SHA256SUMS
 
       - name: Set up the PHP that the minimal distribution runs on
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           extensions: bcmath, mbstring, zip, phar, ctype, intl
