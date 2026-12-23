@@ -41,7 +41,7 @@ jobs:
       # The concurrency runtime needs ZTS PHP and ext-parallel. ext-parallel is
       # installed with PIE below, not through setup-php's deprecated PECL path.
       - name: Set up PHP
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           extensions: bcmath, mbstring, zip, phar, ctype, intl
@@ -225,7 +225,7 @@ jobs:
       # Windows C toolchain.
       - name: Install MSYS2
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2.34.0
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: ${{ matrix.platform.msystem }}
           update: false
@@ -323,7 +323,7 @@ jobs:
 
       - name: Set up PHP
         if: matrix.kind != 'dotnet'
-        uses: shivammathur/setup-php@2.40.0
+        uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
           extensions: bcmath, mbstring, zip, phar, ctype, intl
