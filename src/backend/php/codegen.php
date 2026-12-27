@@ -90,6 +90,9 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
     foreach (arityBySymbol($options['callableTables'] ?? []) as $symbol => $arity) {
         $functionArity[$symbol] ??= $arity;
     }
+    foreach ($plan->qualifiedFnRuntimeArity as $symbol => $runtimeArity) {
+        $functionArity[$symbol] ??= $runtimeArity;
+    }
     foreach ($functionArity as $name => $arity) {
         foreach (qualifiedNameSpellings($name) as $spelling) {
             $functionArity[$spelling] ??= $arity;

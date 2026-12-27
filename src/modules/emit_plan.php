@@ -47,6 +47,7 @@ final class EmitPlan
      * @param list<string> $namespaceUseLines   `use Namespace as Alias` lines
      * @param array<string, string> $externalFns        called name => its resolved symbol
      * @param array<string, int> $externalFnRuntimeArity called name => runtime arity
+     * @param array<string, int> $qualifiedFnRuntimeArity resolved qualified symbol => runtime arity
      * @param array<string, string> $constructorRenames local constructor name => canonical name
      * @param array<string, array<string, mixed>> $importedData the imported data declarations the emitters install
      * @param array<string, true> $requiredModules the modules this plan's require lines name
@@ -62,6 +63,7 @@ final class EmitPlan
         public readonly array $namespaceUseLines = [],
         public readonly array $externalFns = [],
         public readonly array $externalFnRuntimeArity = [],
+        public readonly array $qualifiedFnRuntimeArity = [],
         public readonly array $constructorRenames = [],
         public readonly array $importedData = [],
         public readonly array $requiredModules = [],
@@ -118,6 +120,7 @@ final class EmitPlan
             namespaceUseLines: $this->namespaceUseLines,
             externalFns: $this->externalFns,
             externalFnRuntimeArity: $this->externalFnRuntimeArity,
+            qualifiedFnRuntimeArity: $this->qualifiedFnRuntimeArity,
             constructorRenames: $this->constructorRenames,
             importedData: $this->importedData,
             requiredModules: $this->requiredModules,
@@ -255,17 +258,13 @@ function planEmission(
     ?string $fromOutputRelative = null,
     ?string $absoluteRequireRoot = null,
 ): EmitPlan {
-    $localFnNames = [];
-    foreach ($ir->functions as $fn) {
-        $localFnNames[$fn->name] = true;
-    }
-
     $render = static fn (
         array $requireLines,
         array $functionUseLines,
         array $namespaceUseLines,
         array $externalFns,
         array $externalFnRuntimeArity,
+        array $qualifiedFnRuntimeArity,
         array $moduleAsNames,
         array $requiredModules = [],
     ): EmitPlan => new EmitPlan(
@@ -279,6 +278,7 @@ function planEmission(
         namespaceUseLines: $namespaceUseLines,
         externalFns: $externalFns,
         externalFnRuntimeArity: $externalFnRuntimeArity,
+        qualifiedFnRuntimeArity: $qualifiedFnRuntimeArity,
         constructorRenames: $interface->constructorRenames(),
         importedData: $interface->dataLayout(),
         requiredModules: $requiredModules,
@@ -346,16 +346,32 @@ function planEmission(
             $localEvidenceNames[$method] = true;
         }
     }
+    $localConstructorNames = [];
+    foreach ($ir->data ?? [] as $decl) {
+        foreach ($decl->constructors as $ctor) {
+            $localConstructorNames[$ctor->name] = true;
+        }
+    }
+
+    // A local declaration shadows an import of the same name, and a qualified
+    // import's call sites name the qualified symbol directly. Keep the local
+    // spelling out of the external table so call and partial emission do not
+    // resolve it to the imported function. Imported constructors stay in the
+    // table: a constructor pattern or value may legitimately name one.
+    $externalFns = \array_diff_key(
+        $externalFns,
+        $localFnNames,
+        $localConstructorNames,
+        $localEvidenceNames,
+    );
+    $externalFnRuntimeArity = \array_intersect_key($externalFnRuntimeArity, $externalFns);
+    $qualifiedFnRuntimeArity = $interface->qualifiedFnRuntimeArity();
 
     $functionUseLines = [];
     foreach ($externalFns as $local => $resolved) {
-        if (isConstructorName($local)
-            || isset($localFnNames[$local])
-            || isset($localEvidenceNames[$local])
-        ) {
+        if (isConstructorName($local)) {
             continue;
         }
-
         $functionUseLines[] = functionUseLine($local, $resolved);
     }
 
@@ -365,6 +381,7 @@ function planEmission(
         dedupeUseLines($namespaceUseLines),
         $externalFns,
         $externalFnRuntimeArity,
+        $qualifiedFnRuntimeArity,
         $moduleAsNames,
         $usedModules,
     );

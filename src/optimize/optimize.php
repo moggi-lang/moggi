@@ -139,7 +139,7 @@ function optimize(Module $module, ?Facts $owner = null): Module
             'legalize-callables',
             $module,
             $functions,
-            legalizeCallables(...),
+            static fn (array $fns): array => legalizeCallables($fns, true),
             false,
         );
         $functions = PassCheckpoints\runOnFunctions(

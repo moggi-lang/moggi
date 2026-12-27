@@ -3,16 +3,18 @@
 namespace Moggi\Semantics\StrictIoNormalize;
 
 use Moggi\Syntax\Ast;
+use Moggi\Semantics\TypeExpr\TArrow;
 
 use function Moggi\Semantics\IntrinsicRegistry\ioPrimopRole;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
-use function Moggi\Semantics\IoBoundary\hasLeadingArrow;
 use function Moggi\Semantics\IoBoundary\ioBindParts;
 use function Moggi\Semantics\IoBoundary\ioThenParts;
 use function Moggi\Semantics\IoBoundary\isIoMethodWithRole;
 use function Moggi\Semantics\IoBoundary\isIoCheckedType;
 use function Moggi\Semantics\IoBoundary\stripConstraints;
 use function Moggi\Semantics\Kernel\pureRole;
+use function Moggi\Semantics\Types\internalTypeToAstNode;
+use function Moggi\Semantics\Types\peelForalls;
 
 /**
  * Normalize typed IO expressions into explicit strict sequencing before IR.
@@ -53,14 +55,12 @@ function normalize(Ast\Program $program): Ast\Program
  */
 function etaExpandIoBinding(Ast\FunctionDecl $item): void
 {
-    if ($item->params !== []
-        || ! hasLeadingArrow($item->type)
-        || ! functionReturnsIo($item->type)
-    ) {
+    $arity = arrowArity($item->type);
+    if ($arity === 0 || ! functionReturnsIo($item->type) || \count($item->params) >= $arity) {
         return;
     }
 
-    $params = [];
+    $params = $item->params;
     $body = $item->body;
     while ($body instanceof Ast\Lambda) {
         foreach ($body->params as $param) {
@@ -69,18 +69,59 @@ function etaExpandIoBinding(Ast\FunctionDecl $item): void
         $body = $body->body;
     }
 
-    while (\count($params) < arrowArity($item->type)) {
+    while (\count($params) < $arity) {
         $name = '__eta' . (\count($params) + 1);
         $pattern = new Ast\PatVar($name, $item->line, $item->col, $item->endCol);
         $params[] = $pattern;
-        $body = new Ast\Apply(
+        $body = applyEtaArgument(
             $body,
             new Ast\Variable($name, $item->line, $item->col, $item->endCol),
+            $item,
         );
     }
 
     $item->params = $params;
     $item->body = $body;
+}
+
+/**
+ * Apply an eta-expansion argument below the scopes that bind names.
+ *
+ * `f x = body where ...` expands to `f x __eta = (body __eta) where ...`,
+ * not `(body where ...) __eta`: the latter hides the `where` from IO
+ * normalization, so action bindings in it lower as eager pure lets.
+ */
+function applyEtaArgument(
+    Ast\AstNode $body,
+    Ast\AstNode $argument,
+    Ast\AstNode $location,
+): Ast\AstNode {
+    if ($body instanceof Ast\Where) {
+        $body->expr = applyEtaArgument($body->expr, $argument, $location);
+
+        return $body;
+    }
+
+    if ($body instanceof Ast\LetExpr) {
+        $body->body = applyEtaArgument($body->body, $argument, $location);
+
+        return $body;
+    }
+
+    $apply = new Ast\Apply(
+        $body,
+        $argument,
+        $location->line,
+        $location->col,
+        $location->endCol,
+    );
+    $type = $body->inferredInternalType;
+    if ($type !== null && ($type = peelForalls($type)) instanceof TArrow) {
+        $apply->inferredInternalType = $type->to;
+        $apply->inferredType = internalTypeToAstNode($type->to);
+    }
+
+    return $apply;
 }
 
 /** Number of leading arrows in a type, ignoring its constraints. */

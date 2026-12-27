@@ -7,6 +7,7 @@ use Moggi\Syntax\Ast;
 
 use Moggi\IR\Callables\CallableTable;
 use function Moggi\IR\Callables\table;
+use function Moggi\IR\Visit\freeLocalsInBlock;
 use function Moggi\IR\Visit\mapGuards;
 use function Moggi\IR\Visit\mapOperandChildren;
 use function Moggi\IR\Visit\stmtDirectOperands;
@@ -37,8 +38,21 @@ use function Moggi\Optimize\Support\tempUseCountsInItems;
  *
  * @param list<IR\FunctionDecl> $functions
  */
-function legalizeCallables(array $functions): array
+function legalizeCallables(array $functions, bool $normalizeCaptures = false): array
 {
+    if ($normalizeCaptures) {
+        $functions = \array_map(
+            static fn (IR\FunctionDecl $function): IR\FunctionDecl => $function->shape->kind->takesCaptures()
+                ? $function->with([
+                    'captures' => freeLocalsInBlock(
+                        $function->body,
+                        \array_fill_keys($function->params, true),
+                    ),
+                ])
+                : $function,
+            $functions,
+        );
+    }
     $table = table($functions);
     for ($round = 0, $limit = 2 * \count($functions) + 4; $round < $limit; ++$round) {
         $rewritten = \array_map(
@@ -125,6 +139,25 @@ function underapplied(IR\Call $call, array $args, ?array $layout): ?IR\Partial
 }
 
 /**
+ * Prepend the capture slots a direct call passes before its declared arguments.
+ *
+ * @param list<IR\Operand> $args
+ * @param array{sig: \Moggi\IR\Callables\CallableSig, captures: list<string>}|null $layout
+ * @return list<IR\Operand>
+ */
+function prependPublishedCaptures(array $args, ?array $layout): array
+{
+    if ($layout === null || $layout['captures'] === [] || \count($args) !== \count($layout['sig']->params)) {
+        return $args;
+    }
+
+    return [
+        ...\array_map(static fn (string $capture): IR\Operand => new IR\Local($capture), $layout['captures']),
+        ...$args,
+    ];
+}
+
+/**
  * @param list<IR\Stmt> $items
  * @return list<IR\Stmt>
  */
@@ -140,6 +173,16 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
 {
     if ($stmt instanceof IR\Call) {
         return legalizeCall($stmt, $table);
+    }
+
+    if ($stmt instanceof IR\IoCall) {
+        $args = \array_map(
+            static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table),
+            $stmt->args,
+        );
+        $args = prependPublishedCaptures($args, publishedLayout($table, $stmt->callee));
+
+        return new IR\IoCall($stmt->callee, $args, $stmt->dest, $stmt->op, $stmt->srcLoc);
     }
 
     if ($stmt instanceof IR\IoAssignAction) {
@@ -239,12 +282,7 @@ function legalizeCall(IR\Call $call, CallableTable $table): IR\Stmt
         $call->args,
     );
     $layout = publishedLayout($table, $call->callee);
-    if ($layout !== null && $layout['captures'] !== [] && \count($args) === \count($layout['sig']->params)) {
-        $args = [
-            ...\array_map(static fn (string $capture): IR\Operand => new IR\Local($capture), $layout['captures']),
-            ...$args,
-        ];
-    }
+    $args = prependPublishedCaptures($args, $layout);
 
     $partial = underapplied($call, $args, $layout);
     if ($partial !== null) {

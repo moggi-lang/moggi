@@ -845,7 +845,7 @@ function lambdaNamesReferencedInStmt(IR\Stmt $stmt, callable $captured): array
     $names = [];
 
     $visitStmt = static function (IR\Stmt $s) use (&$names, $captured): void {
-        if ($s instanceof IR\Call && $captured($s->callee)) {
+        if (($s instanceof IR\Call || $s instanceof IR\IoCall) && $captured($s->callee)) {
             $names[] = $s->callee;
         }
     };

@@ -73,6 +73,12 @@ function lower(Ast\Program $program, array $importedData = [], string $sourceFil
         }
     }
 
+    // A local declaration shadows an unqualified import of the same name. A
+    // qualified import still records its symbol in the interface's external
+    // table, so strip every local name from that table before it can name a
+    // constructor's module or a call target.
+    $externalFns = \array_diff_key($externalFns, $localBindings);
+
     $actionReturningEntries = actionEntryFacts($program->items)['actionReturn'] + $interface->actionReturn();
     $workers = workerEntries($program->items) + importedWorkerEntries($interface, $localBindings);
     $workerEntries = executingEntryNames($program->items, $interface->env(), $interface->actionReturn());

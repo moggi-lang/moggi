@@ -303,12 +303,36 @@ function parseLetItem(ParserState $state): array
     ];
 }
 
+function looksLikeGuardedPatternBinding(ParserState $state): bool
+{
+    if (looksLikeLocalSignature($state) || looksLikeFunEquation($state)) {
+        return false;
+    }
+
+    if (! startsPattern($state)) {
+        return false;
+    }
+
+    $saved = $state->pos;
+
+    try {
+        parsePattern($state);
+
+        return isAt($state, TokenKind::Pipe);
+    } catch (ParseError) {
+        return false;
+    } finally {
+        $state->pos = $saved;
+    }
+}
+
 function looksLikeLetItem(ParserState $state): bool
 {
     return looksLikeLocalSignature($state)
         || looksLikeFunEquation($state)
         || looksLikeInfixPatternClause($state)
-        || looksLikePatternBinding($state);
+        || looksLikePatternBinding($state)
+        || looksLikeGuardedPatternBinding($state);
 }
 
 /**
@@ -447,6 +471,9 @@ function parseLambdaParam(ParserState $state): Ast\LambdaParam
     if (isAt($state, TokenKind::Op, 0, '::')) {
         advance($state);
         $type = parseTypeAtom($state);
+    } elseif ($pattern->patternType !== null) {
+        $type = $pattern->patternType;
+        $pattern->patternType = null;
     }
 
     return spannedRange(new Ast\LambdaParam($pattern, $type), $pattern, $type ?? $pattern);
@@ -1083,7 +1110,7 @@ function parseApplication(ParserState $state): Ast\AstNode
 
     while (true) {
         while (isArgumentStart($state) || skipDocCommentsBefore($state, isArgumentStart(...))) {
-            if ($state->parsingCaseScrutinee && startsCaseAlt($state)) {
+            if ($state->parsingCaseScrutinee && ! insideBrackets($state) && startsCaseAlt($state)) {
                 break 2;
             }
 
@@ -1134,7 +1161,8 @@ function parseApplication(ParserState $state): Ast\AstNode
                     || looksLikeParenOperatorMethodDecl($state)
                     || looksLikeParenOperatorTypedDecl($state)
                     || looksLikeInfixPatternClause($state)
-                    || looksLikePatternBinding($state))) {
+                    || looksLikePatternBinding($state)
+                    || looksLikeGuardedPatternBinding($state))) {
                 break 2;
             }
 
@@ -1602,6 +1630,9 @@ function spliceSectionVar(ParserState $state, int $at): bool
         0,
         [new Token(TokenKind::VarId, '__section', $anchor->line, $anchor->col, syntheticSection: true)],
     );
+    // The splice shifts every later token index, so a depth table cached
+    // before it no longer lines up with the token stream.
+    $state->bracketDepthBefore = null;
 
     // The token list changed, so the cached per-index bracket depths no longer
     // line up with it: every index after $at now sits one token further along.

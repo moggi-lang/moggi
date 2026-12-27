@@ -496,7 +496,17 @@ function lowerIoReturnOrAction(
             throw new \RuntimeException('a statement published as a sequence is a `' . $expr::class . '`');
         }
         if ($ctx->inActionBox) {
-            return lowerIoSequence($expr->stmts, $ctx) ? new Unit() : null;
+            if (! lowerIoSequence($expr->stmts, $ctx)) {
+                return null;
+            }
+            $last = $ctx->items === [] ? null : $ctx->items[\count($ctx->items) - 1];
+            if ($last instanceof Ret) {
+                \array_pop($ctx->items);
+
+                return $asStatement || ! $isTail ? new Unit() : $last->value;
+            }
+
+            return new Unit();
         }
 
         $dest = $asStatement ? null : freshTemp($ctx);
@@ -1088,11 +1098,22 @@ function resolveIoActionCalleeName(Ast\AstNode $fnExpr, LowerCtx $ctx): ?string
             return $letFn;
         }
 
-        $binding = $ctx->env[$base->name] ?? $ctx->entries[$base->name] ?? null;
-        if ($binding instanceof FnRef) {
-            return $binding->name;
+        $term = siteTerm($base, $ctx);
+        if ($term instanceof \Moggi\Modules\CheckedVariable && $term->binder !== null) {
+            $bound = $ctx->binders[$term->binder] ?? null;
+            if ($bound instanceof FnRef) {
+                return $bound->name;
+            }
+            if ($bound instanceof Local || $bound instanceof Temp) {
+                return null;
+            }
         }
-        if ($binding instanceof Local || $binding instanceof Temp) {
+
+        $envRef = $ctx->env[$base->name] ?? $ctx->entries[$base->name] ?? null;
+        if ($envRef instanceof FnRef) {
+            return $envRef->name;
+        }
+        if ($envRef instanceof Local || $envRef instanceof Temp) {
             return null;
         }
 
@@ -1121,12 +1142,21 @@ function resolveLetBoundFnName(string $name, LowerCtx $ctx): ?string
 
 function ioActionEmitCalleeName(Ast\AstNode $fnExpr, LowerCtx $ctx): ?string
 {
-    // Only a qualified reference emits a name of its own. A bare variable is
-    // emitted under the name the scope resolved it to, which is not always the
-    // spelling on the node (a recursive local function has a compiler name).
-    return $fnExpr instanceof Ast\QualifiedRef
-        ? ($fnExpr->backendResolved ?? $fnExpr->name)
-        : null;
+    if ($fnExpr instanceof Ast\Variable) {
+        return resolveIoActionCalleeName($fnExpr, $ctx);
+    }
+
+    $name = calleeName($fnExpr);
+    if ($name !== null) {
+        return $name;
+    }
+
+    $base = $fnExpr;
+    while ($base instanceof Ast\Apply) {
+        $base = $base->function;
+    }
+
+    return $base instanceof Ast\Variable ? $base->name : null;
 }
 
 /** @return array{function: Ast\AstNode, args: list<Ast\AstNode>} */

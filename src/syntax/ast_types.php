@@ -469,6 +469,8 @@ final class ImportItem extends AstNode
         public array|string|null $methods = null,
         /** Written `pattern P`: the item names a pattern synonym, not a value. */
         public bool $pattern = false,
+        /** Written `type T`: the item names a type-level entity, not a value. */
+        public bool $typeNamespace = false,
     ) {
         parent::__construct($line, $col, $endCol);
     }
@@ -1634,6 +1636,16 @@ final class CaseExpr extends AstNode
     }
 }
 
+/**
+ * Placeholder for the fallback of a case alternative's pattern guard chain.
+ *
+ * The parser resolves it to the remaining case alternatives after the whole
+ * `case` has been read; it never reaches the type checker.
+ */
+final class GuardFallback extends AstNode
+{
+}
+
 final class GuardsExpr extends AstNode
 {
     /** @param array<int, Guarded> $clauses */
@@ -1711,6 +1723,20 @@ final class QualGuard extends AstNode
 {
     public function __construct(public AstNode $expr, int $line = 0, int $col = 0, int $endCol = 0)
     {
+        parent::__construct($line, $col, $endCol);
+    }
+}
+
+/** A `let …` qualifier in a list comprehension. */
+final class QualLet extends AstNode
+{
+    /** @param array<int, Binding> $bindings */
+    public function __construct(
+        public array $bindings,
+        int $line = 0,
+        int $col = 0,
+        int $endCol = 0,
+    ) {
         parent::__construct($line, $col, $endCol);
     }
 }

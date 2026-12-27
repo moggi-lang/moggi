@@ -1071,7 +1071,7 @@ function mergeClassScopeRefs(
     return $importContext->withInterface(
         $dataRefs === []
             ? $interface
-            : $interface->withExtraTypes(['data' => $dataRefs]),
+            : $interface->withSupportTypes($dataRefs),
     );
 }
 

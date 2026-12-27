@@ -4,7 +4,7 @@ program
     constructor Blue
     constructor Green
     deriving (Generic, Eq)
-  function __ev_Generic_Color__m_b0000ec1c8_from :: Color -> Rep Color t2
+  function __ev_Generic_Color__m_b0000ec1c8_from :: Color -> Rep Color t5
     pat_var __x
     case
       variable __x
@@ -39,7 +39,7 @@ program
               apply
                 constructor_ref M1
                 constructor_ref U1
-  function __ev_Generic_Color__m_b0000ec1c8_to :: Rep Color t93 -> Color
+  function __ev_Generic_Color__m_b0000ec1c8_to :: Rep Color t97 -> Color
     pat_var __r
     case
       variable __r
@@ -204,7 +204,7 @@ program
       field  :: a
       field  :: b
     deriving (Generic)
-  function __ev_Generic_Pair_2__m_b0000ec1c8_from :: Pair t122 t123 -> Rep Pair t122 t123 t130
+  function __ev_Generic_Pair_2__m_b0000ec1c8_from :: Pair t126 t127 -> Rep Pair t126 t127 t137
     pat_var __x
     case
       variable __x
@@ -227,7 +227,7 @@ program
                 apply
                   constructor_ref K1
                   variable __f1
-  function __ev_Generic_Pair_2__m_b0000ec1c8_to :: Rep Pair t122 t123 t185 -> Pair t122 t123
+  function __ev_Generic_Pair_2__m_b0000ec1c8_to :: Rep Pair t126 t127 t193 -> Pair t126 t127
     pat_var __r
     case
       variable __r
@@ -276,7 +276,7 @@ program
   function __ev_Selector_h_267033c39ff05e23__m_b0000ec1c8_selName :: MetaProxy MetaSel Nothing 'NoSourceUnpackedness 'NoSourceStrictness 'DecidedLazy -> String
     pat_var _s
     string ""
-  function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t189 -> __Dict_Typeable t190 -> TypeRep Pair t189 t190
+  function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t197 -> __Dict_Typeable t198 -> TypeRep Pair t197 t198
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -335,7 +335,7 @@ program
           pat_wild _
           pat_var __value
         variable __value
-  function __ev_Generic_Person__m_b0000ec1c8_from :: Person -> Rep Person t217
+  function __ev_Generic_Person__m_b0000ec1c8_from :: Person -> Rep Person t228
     pat_var __x
     case
       variable __x
@@ -358,7 +358,7 @@ program
                 apply
                   constructor_ref K1
                   variable __f1
-  function __ev_Generic_Person__m_b0000ec1c8_to :: Rep Person t270 -> Person
+  function __ev_Generic_Person__m_b0000ec1c8_to :: Rep Person t282 -> Person
     pat_var __r
     case
       variable __r
@@ -428,7 +428,7 @@ program
     constructor Age
       field  :: Int
     deriving (Generic)
-  function __ev_Generic_Age__m_b0000ec1c8_from :: Age -> Rep Age t281
+  function __ev_Generic_Age__m_b0000ec1c8_from :: Age -> Rep Age t296
     pat_var __x
     case
       variable __x
@@ -444,7 +444,7 @@ program
               apply
                 constructor_ref K1
                 variable __f0
-  function __ev_Generic_Age__m_b0000ec1c8_to :: Rep Age t314 -> Age
+  function __ev_Generic_Age__m_b0000ec1c8_to :: Rep Age t330 -> Age
     pat_var __r
     case
       variable __r
@@ -500,13 +500,13 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   data Empty
     deriving (Generic)
-  function __ev_Generic_Empty__m_b0000ec1c8_from :: Empty -> Rep Empty t325
+  function __ev_Generic_Empty__m_b0000ec1c8_from :: Empty -> Rep Empty t344
     pat_var __x
     apply
       evidence_method Generic.from evidence= nullary=0
         instance Empty module=Main
       variable __x
-  function __ev_Generic_Empty__m_b0000ec1c8_to :: Rep Empty t328 -> Empty
+  function __ev_Generic_Empty__m_b0000ec1c8_to :: Rep Empty t348 -> Empty
     pat_var __r
     apply
       evidence_method Generic.to evidence= nullary=0
@@ -549,7 +549,7 @@ program
       field  :: a
       field  :: b
     deriving (Generic)
-  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_from :: t340 :|| t341 -> Rep t340 :|| t341 t348
+  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_from :: t360 :|| t361 -> Rep t360 :|| t361 t371
     pat_var __x
     case
       variable __x
@@ -572,7 +572,7 @@ program
                 apply
                   constructor_ref K1
                   variable __f1
-  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_to :: Rep t340 :|| t341 t403 -> t340 :|| t341
+  function __ev_Generic_h_b8548481df989cca__m_b0000ec1c8_to :: Rep t360 :|| t361 t427 -> t360 :|| t361
     pat_var __r
     case
       variable __r
@@ -616,7 +616,7 @@ program
   function __ev_Constructor_h_7bfdbba6bd92c825__m_b0000ec1c8_conArity :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Int
     pat_var _c
     integer 2
-  function __ev_Typeable_h_0c0263f3315fd2bd__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t407 -> __Dict_Typeable t408 -> TypeRep t407 :|| t408
+  function __ev_Typeable_h_0c0263f3315fd2bd__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t431 -> __Dict_Typeable t432 -> TypeRep t431 :|| t432
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

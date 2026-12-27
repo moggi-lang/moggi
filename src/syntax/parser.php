@@ -219,6 +219,10 @@ function parseOnce(
             throw lateImportError($state, $items);
         }
 
+        while (isAt($state, TokenKind::Pragma) && isSkippableDeclarationPragma(peek($state))) {
+            advance($state);
+        }
+
         skipDocSections($state);
         $leadingDoc = consumeLeadingDoc($state);
 

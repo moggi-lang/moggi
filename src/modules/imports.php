@@ -12,6 +12,7 @@ use Moggi\Syntax\Ast;
 
 use function Moggi\Backend\backendById;
 use function Moggi\Backend\Php\Naming\basePhpFunctionName;
+use function Moggi\Backend\Php\Naming\phpSafeNamespaceAliases;
 use function Moggi\Errors\appendDidYouMean;
 use function Moggi\Semantics\Exhaustiveness\trueBindingOrigins;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
@@ -1207,6 +1208,9 @@ function buildImportContext(
         }
 
         foreach ($selected['data'] as $name => $info) {
+            if (($info['hidden'] ?? false) === true) {
+                continue;
+            }
             if ((! isset($info['declaringModule']) || $info['declaringModule'] === '')
                 && isset($info['result'])
                 && \is_object($info['result'])
@@ -1229,6 +1233,9 @@ function buildImportContext(
         }
 
         foreach ($selected['data'] as $name => $info) {
+            if (($info['hidden'] ?? false) === true) {
+                $supportData[$name] ??= $info;
+            }
             collectImportedSupportData($info, $units, $supportData);
         }
         foreach ($selected['hiddenData'] ?? [] as $name => $info) {
@@ -1416,6 +1423,9 @@ function buildImportContext(
         }
 
         foreach ($selected['data'] as $name => $info) {
+            if (($info['hidden'] ?? false) === true) {
+                continue;
+            }
             $existing = $symbols[$name] ?? null;
             if ($import->qualifiedOnly && $existing !== null
                 && ($existing->data !== null || $existing->typeSynonym !== null)
@@ -1442,6 +1452,10 @@ function buildImportContext(
         if ($planPhpImports && $import->asName !== null) {
             $moduleAsNames[$namespace] = $import->asName;
         }
+    }
+
+    if ($planPhpImports) {
+        $moduleAsNames = phpSafeNamespaceAliases($moduleAsNames);
     }
 
     foreach ($units as $unitName => $unit) {

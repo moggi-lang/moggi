@@ -445,9 +445,13 @@ function parseImportItems(ParserState $state): array
 function parseImportItem(ParserState $state): Ast\ImportItem
 {
     $pattern = false;
+    $typeNamespace = false;
     if (isAt($state, TokenKind::KwPattern)) {
         advance($state);
         $pattern = true;
+    } elseif (isAt($state, TokenKind::KwType)) {
+        advance($state);
+        $typeNamespace = true;
     }
 
     $name = parseImportNameOnly($state);
@@ -477,7 +481,13 @@ function parseImportItem(ParserState $state): Ast\ImportItem
         $asName = expectImportName($state);
     }
 
-    return new Ast\ImportItem($name, $asName, methods: $methods, pattern: $pattern);
+    return new Ast\ImportItem(
+        $name,
+        $asName,
+        methods: $methods,
+        pattern: $pattern,
+        typeNamespace: $typeNamespace,
+    );
 }
 
 /**

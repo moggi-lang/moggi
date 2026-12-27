@@ -212,12 +212,22 @@ function fieldCandidates(TypeCheckState $state, string $fieldName): array
 
 function lookupConstructorMeta(TypeCheckState $state, string $ctorName): ?array
 {
+    $importedMatch = null;
     foreach ($state->data as $dataName => $data) {
         if (! isset($data['constructors'][$ctorName])) {
             continue;
         }
 
-        return ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        $match = ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        if (empty($data['imported'])) {
+            return $match;
+        }
+
+        $importedMatch ??= $match;
+    }
+
+    if ($importedMatch !== null) {
+        return $importedMatch;
     }
 
     foreach ($state->moduleData as $types) {

@@ -582,7 +582,7 @@ function inferRecursiveBindings(TypeCheckState $state, array $bindings, array $e
                 : astType($state, $annot);
             $valueType = checkAgainstSignatureSkolems(
                 $state,
-                static function (Type $expectedType) use ($state, $rhs, $local, $binding): Type {
+                static function (Type $expectedType) use ($state, &$rhs, $local, $binding): Type {
                     $bodyType = inferExpr($state, $rhs, $local, $expectedType);
                     unify($state, $bodyType, $expectedType, $binding->value);
 
@@ -593,6 +593,12 @@ function inferRecursiveBindings(TypeCheckState $state, array $bindings, array $e
             );
         } else {
             $valueType = inferExpr($state, $rhs, $local);
+        }
+
+        if ($binding->value instanceof Ast\TypeAsc) {
+            $binding->value->expr = $rhs;
+        } else {
+            $binding->value = $rhs;
         }
 
         if ($generalize) {
@@ -688,8 +694,14 @@ function inferRecursiveBindings(TypeCheckState $state, array $bindings, array $e
             }
             $quantify = $isAnnotated || $generalize;
             $schemeConstraints = $groupAbstracted ? $groupConstraints : $constraints;
+            if ($quantify) {
+                $candidateBound = schemeBoundVars($pruned, $schemeEnv, $schemeConstraints);
+                defaultDeferredPatternsForNames($state, $candidateBound);
+                $pruned = prune($state, $expected[$binder]);
+                $schemeConstraints = refreshConstraintArgs($state, $schemeConstraints);
+            }
             if ($groupAbstracted) {
-                $schemeDicts = $groupDictConstraints;
+                $schemeDicts = refreshConstraintArgs($state, $groupDictConstraints);
             } elseif ($quantify && $schemeConstraints !== []) {
                 $schemeDicts = solveConstraints($state, $schemeConstraints)->dicts;
             } else {

@@ -554,16 +554,18 @@ final class ImportInterface
     public function dataLayout(): array
     {
         $layout = $this->data();
-        foreach ($this->hiddenData as $name => $info) {
-            $key = $name;
-            if (isset($layout[$key])) {
-                if ($layout[$key] === $info) {
-                    continue;
+        foreach ([$this->hiddenData, $this->supportData] as $extra) {
+            foreach ($extra as $name => $info) {
+                $key = $name;
+                if (isset($layout[$key])) {
+                    if ($layout[$key] === $info) {
+                        continue;
+                    }
+                    $key = $name . '#hidden';
+                    $info['name'] = $name;
                 }
-                $key = $name . '#hidden';
-                $info['name'] = $name;
+                $layout[$key] = $info;
             }
-            $layout[$key] = $info;
         }
 
         return $layout;
@@ -792,33 +794,28 @@ final class ImportInterface
     }
 
     /**
-     * Add the facade's own types to the interface. A facade publishes the types
-     * of the module it stands for, and its importers must see them.
+     * Add data declarations reached through class-scope references to the
+     * hidden support table. They are not visible imports, but layout consumers
+     * still need their declarations.
      *
-     * @param array<string, array<string, array<string, mixed>>> $extra keyed by fact (`data`, `typeSynonyms`)
+     * @param array<string, array<string, mixed>> $types data name => declaration
      */
-    public function withExtraTypes(array $extra): self
+    public function withSupportTypes(array $types): self
     {
-        $symbols = $this->symbols;
-        foreach ($extra['data'] ?? [] as $name => $info) {
-            $existing = $symbols[$name] ?? null;
-            if ($existing?->data === null) {
-                $symbols[$name] = ($existing ?? new ImportSymbol())->withData($info);
+        $supportData = $this->supportData;
+        foreach ($types as $name => $info) {
+            if (isset($supportData[$name]) || ! \is_array($info)) {
+                continue;
             }
+            $info['hidden'] = true;
+            $supportData[$name] = $info;
         }
 
-        foreach ($extra['typeSynonyms'] ?? [] as $name => $type) {
-            $existing = $symbols[$name] ?? null;
-            if ($existing?->typeSynonym === null) {
-                $symbols[$name] = ($existing ?? new ImportSymbol())->withTypeSynonym($type);
-            }
-        }
-
-        return $this->withSymbols($symbols);
+        return $this->withSymbols($this->symbols, null, $supportData);
     }
 
     /** Copy with the one table replaced; every other region is carried unchanged. */
-    private function withSymbols(array $symbols, ?array $classScopeArity = null): self
+    private function withSymbols(array $symbols, ?array $classScopeArity = null, ?array $supportData = null): self
     {
         return new self(
             module: $this->module,
@@ -831,7 +828,7 @@ final class ImportInterface
             qualifiedTypeSynonyms: $this->qualifiedTypeSynonyms,
             importedKinds: $this->importedKinds,
             hiddenData: $this->hiddenData,
-            supportData: $this->supportData,
+            supportData: $supportData ?? $this->supportData,
         );
     }
 }

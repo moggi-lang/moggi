@@ -88,6 +88,11 @@ function managedModuleFacts(
             $functionArity[$name] = $arity;
         }
     }
+    foreach ($options['programConstructorArity'] ?? [] as $name => $arity) {
+        if (! isset($functionArity[$name])) {
+            $functionArity[$name] = $arity;
+        }
+    }
     foreach ($plan->externalFnRuntimeArity as $name => $arity) {
         if (! isset($localBindings[$name])) {
             $functionArity[$name] = $arity;

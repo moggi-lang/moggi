@@ -120,6 +120,17 @@ function parseTopLevelDecl(ParserState $state): ?Ast\AstNode
 }
 
 /**
+ * Code-generation pragmas that carry no semantics in Moggi. The parser skips
+ * them between declarations; all other pragmas are still rejected.
+ */
+function isSkippableDeclarationPragma(Token $token): bool
+{
+    $body = \strtoupper(\trim($token->lexeme));
+
+    return \preg_match('/^(?:INLINE|NOINLINE|INLINABLE|SPECIALI[ZS]E)\b/', $body) === 1;
+}
+
+/**
  * @return Ast\AstNode
  */
 function parseTopLevel(ParserState $state): Ast\AstNode
@@ -1264,9 +1275,10 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
         }
     }
 
+    $trailingBeforeDeriving = consumeDocTrailingBeforeInlineDeriving($state);
     $derivingClasses = parseDerivingClause($state);
 
-    return new Ast\DataDecl(
+    $decl = new Ast\DataDecl(
         $name,
         $params,
         $constructors,
@@ -1275,6 +1287,39 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
         $nameToken->col + \max(0, \strlen($name) - 1),
         derivingClasses: $derivingClasses,
     );
+    if ($trailingBeforeDeriving !== null) {
+        attachDoc($decl, null, $trailingBeforeDeriving);
+    }
+
+    return $decl;
+}
+
+/**
+ * Consume an end-of-line `-- ^` that stands before an inline `deriving`
+ * clause. Without this, the doc token hides the `deriving` from
+ * {@see parseDerivingClause()}, and the top-level loop then sees `deriving` as
+ * the start of an expression. A doc before a standalone deriving declaration
+ * stays in place for the enclosing declaration.
+ */
+function consumeDocTrailingBeforeInlineDeriving(ParserState $state): ?string
+{
+    if (! isAt($state, TokenKind::DocTrailing)) {
+        return null;
+    }
+
+    $saved = $state->pos;
+    $parts = [];
+    while (isAt($state, TokenKind::DocTrailing)) {
+        $parts[] = advance($state)->lexeme;
+    }
+
+    if (isAt($state, TokenKind::KwDeriving) && ! looksLikeStandaloneDeriving($state)) {
+        return \implode("\n", $parts);
+    }
+
+    $state->pos = $saved;
+
+    return null;
 }
 
 /**
@@ -1622,9 +1667,10 @@ function parseNewtypeDecl(ParserState $state): Ast\DataDecl
         }
     }
 
+    $trailingBeforeDeriving = consumeDocTrailingBeforeInlineDeriving($state);
     $derivingClasses = parseDerivingClause($state);
 
-    return new Ast\DataDecl(
+    $decl = new Ast\DataDecl(
         $name,
         $params,
         $constructors,
@@ -1634,6 +1680,11 @@ function parseNewtypeDecl(ParserState $state): Ast\DataDecl
         isNewtype: true,
         derivingClasses: $derivingClasses,
     );
+    if ($trailingBeforeDeriving !== null) {
+        attachDoc($decl, null, $trailingBeforeDeriving);
+    }
+
+    return $decl;
 }
 
 /**

@@ -180,7 +180,7 @@ $ir = pipelineRun(new PipelineRequest(
 $check($ir !== null, 'the prepared module lowered no IR');
 $planned = planEmission($main, $layout, $ir, collectIrCodegenUsage($ir)['callees']);
 $check(
-    $planned->importedData === $main->data(),
+    $planned->importedData === $main->dataLayout(),
     'the plan dropped an imported type fact; constructor renames and data travel whole because a '
         . 'match arm names a constructor that is not a callee',
 );

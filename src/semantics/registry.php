@@ -127,10 +127,30 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         Kinds\installPromotedFromDataInfo($state, $name, $info);
     }
 
+    // Imported class associated types are visible names, while support data is
+    // private to an exported representation. A support declaration must not
+    // shadow a visible associated family of the same spelling.
+    $associatedTypeNames = [];
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\ClassDecl) {
+            foreach ($item->associatedTypes as $assoc) {
+                $associatedTypeNames[$assoc->name] = true;
+            }
+        }
+    }
+    foreach ($importContext->classes as $classInfo) {
+        if (\is_array($classInfo)) {
+            foreach (\array_keys($classInfo['associatedTypes'] ?? []) as $associatedName) {
+                $associatedTypeNames[(string) $associatedName] = true;
+            }
+        }
+    }
+
     foreach ($interface->supportData() as $name => $info) {
         if (isset($state->data[$name])
             || isset($state->typeSynonyms[$name])
             || isset($state->supportTypes[$name])
+            || isset($associatedTypeNames[$name])
         ) {
             continue;
         }
@@ -234,11 +254,16 @@ function registerTypeDeclarations(TypeCheckState $state, Ast\Program $program): 
     // A field may name a record declared further down the module. The heads are
     // registered in source order, so the kind of a name that is not registered
     // yet is answered from its declaration when the field asks for it.
+    $seenTypeSynonymNames = [];
     foreach ($program->items as $item) {
         if ($item instanceof Ast\DataDecl) {
             $state->pendingDataDecls[Kinds\canonicalTypeConName($item->name)] = $item;
         }
         if ($item instanceof Ast\TypeSynonymDecl && ! $item->isFamily) {
+            if (isset($seenTypeSynonymNames[$item->name])) {
+                throw typeFail($state, "duplicate type synonym `{$item->name}`", $item);
+            }
+            $seenTypeSynonymNames[$item->name] = true;
             $state->pendingTypeSynonymDecls[$item->name] = $item;
         }
     }

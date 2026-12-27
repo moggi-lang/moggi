@@ -68,6 +68,14 @@ function typeSchemes(): array
         'stringHead#' => scheme(new TArrow($str, $char), []),
         'stringTail#' => scheme(new TArrow($str, $str), []),
         'stringCons#' => scheme(new TArrow($char, new TArrow($str, $str)), []),
+        // Opaque cursor access over a backend-native String. A cursor starts at
+        // 0 and moves with stringCursorNext# to stringCursorEnd#; it is never
+        // interpreted as a scalar count. These operations let the library scan
+        // a String in O(n) without unpacking it to [Char].
+        'stringCursorEnd#' => scheme(new TArrow($str, $int), []),
+        'stringCursorChar#' => scheme(new TArrow($str, new TArrow($int, $char)), []),
+        'stringCursorNext#' => scheme(new TArrow($str, new TArrow($int, $int)), []),
+        'stringSliceCursor#' => scheme(new TArrow($str, new TArrow($int, new TArrow($int, $str))), []),
         'bytesEq#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),
         'bytesNe#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),
         'bytesCompare#' => scheme(new TArrow($bytes, new TArrow($bytes, $ordering)), []),

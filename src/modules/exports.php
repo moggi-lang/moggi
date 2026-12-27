@@ -587,6 +587,9 @@ function mergePatternSynonymSupport(array &$selected, array $definition): void
 {
     foreach ($definition['support'] ?? [] as $fact => $entries) {
         foreach ($entries as $name => $value) {
+            if ($fact === 'data' && \is_array($value)) {
+                $value['hidden'] = true;
+            }
             if (! isset($selected[$fact][$name])) {
                 $selected[$fact][$name] = $value;
             }
@@ -715,7 +718,7 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
 
     // An export list may name an entity through the module it comes from:
     // `module M (Util.formatException)`, or with the defining module's own path
-    // (`Test.Hspec.Core.Spec.Monad.Spec`). The qualifier says where the name
+    // (`Test.MSpec.Core.Spec.Monad.Spec`). The qualifier says where the name
     // comes from, not what it is called, so the entity is resolved through the
     // matching import and exported under its own name.
     if ($program->exports !== null) {
@@ -2038,7 +2041,7 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
 
             $matched = false;
 
-            if (isset($exports['env'][$name])) {
+            if (! $item->typeNamespace && isset($exports['env'][$name])) {
                 $selected['env'][$localName] = $exports['env'][$name];
                 if (isset($exports['origins'][$name])) {
                     $selected['origins'][$localName] = $exports['origins'][$name];
@@ -2067,7 +2070,7 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
                 $matched = true;
             }
 
-            if (isset($exports['patternSynonyms'][$name])) {
+            if (! $item->typeNamespace && isset($exports['patternSynonyms'][$name])) {
                 $selected['patternSynonyms'][$localName] = $exports['patternSynonyms'][$name];
                 mergePatternSynonymSupport($selected, $exports['patternSynonyms'][$name]);
                 $matched = true;

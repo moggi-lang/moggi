@@ -2,6 +2,16 @@
 
 namespace Moggi;
 
+if (!\defined('STDIN')) {
+    \define('STDIN', \fopen('php://stdin', 'rb'));
+}
+if (!\defined('STDOUT')) {
+    \define('STDOUT', \fopen('php://stdout', 'wb'));
+}
+if (!\defined('STDERR')) {
+    \define('STDERR', \fopen('php://stderr', 'wb'));
+}
+
 /**
  * Apply one or more arguments to a partial application or a PHP callable.
  *
@@ -689,6 +699,58 @@ function stringHead(mixed $string): int
 function stringTail(mixed $string): string
 {
     return \mb_substr((string) $string, 1, null, 'UTF-8');
+}
+
+/** The end cursor of a `String` in the PHP backend's byte-offset cursor model. */
+function stringCursorEnd(mixed $string): int
+{
+    return \strlen((string) $string);
+}
+
+/** The Unicode scalar at a UTF-8 byte cursor. */
+function stringCursorChar(mixed $string, int $offset): int
+{
+    $s = (string) $string;
+    $b0 = \ord($s[$offset]);
+    if ($b0 < 0x80) {
+        return $b0;
+    }
+    if (($b0 & 0xE0) === 0xC0) {
+        return (($b0 & 0x1F) << 6) | (\ord($s[$offset + 1]) & 0x3F);
+    }
+    if (($b0 & 0xF0) === 0xE0) {
+        return (($b0 & 0x0F) << 12)
+            | ((\ord($s[$offset + 1]) & 0x3F) << 6)
+            | (\ord($s[$offset + 2]) & 0x3F);
+    }
+
+    return (($b0 & 0x07) << 18)
+        | ((\ord($s[$offset + 1]) & 0x3F) << 12)
+        | ((\ord($s[$offset + 2]) & 0x3F) << 6)
+        | (\ord($s[$offset + 3]) & 0x3F);
+}
+
+/** The next UTF-8 byte cursor after the scalar at @offset. */
+function stringCursorNext(mixed $string, int $offset): int
+{
+    $b = \ord(((string) $string)[$offset]);
+    if ($b < 0x80) {
+        return $offset + 1;
+    }
+    if (($b & 0xE0) === 0xC0) {
+        return $offset + 2;
+    }
+    if (($b & 0xF0) === 0xE0) {
+        return $offset + 3;
+    }
+
+    return $offset + 4;
+}
+
+/** The substring from one UTF-8 byte cursor to another. */
+function stringSliceCursor(mixed $string, int $start, int $end): string
+{
+    return \substr((string) $string, $start, $end - $start);
 }
 
 function listCons(mixed $head, mixed $tail): ListCell

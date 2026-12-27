@@ -31,6 +31,41 @@ function isPhpKeyword(string $name): bool
     return isset(phpKeywords()[\strtolower($name)]);
 }
 
+/**
+ * Safe PHP namespace aliases for `use Foo as Alias;` lines.
+ *
+ * PHP rejects reserved keywords as namespace aliases and resolves aliases
+ * case-insensitively, so a keyword alias or a case-insensitive duplicate is
+ * renamed while the mapping stays consistent for call-site formatting.
+ *
+ * @param array<string, string> $aliases namespace => alias
+ * @return array<string, string>
+ */
+function phpSafeNamespaceAliases(array $aliases): array
+{
+    $used = [];
+    $safe = [];
+    foreach ($aliases as $namespace => $alias) {
+        if (!isSafeName($alias) || isPhpKeyword($alias)) {
+            $base = '__ns_' . \bin2hex($alias);
+        } else {
+            $base = $alias;
+        }
+
+        $candidate = $base;
+        $suffix = 2;
+        while (isset($used[\strtolower($candidate)])) {
+            $candidate = $base . '_' . $suffix;
+            ++$suffix;
+        }
+
+        $used[\strtolower($candidate)] = true;
+        $safe[$namespace] = $candidate;
+    }
+
+    return $safe;
+}
+
 function isPhpBuiltin(string $name): bool
 {
     static $builtins = [

@@ -51,7 +51,7 @@ function emitForeignConst(IR\ForeignCall $foreign): string
     }
 
     if (($info['classPath'] ?? '') === 'PHP') {
-        $expr = (string) $info['hostMember'];
+        $expr = '\\' . (string) $info['hostMember'];
 
         return $foreign->handleBox ? emitHandleBox($expr) : $expr;
     }

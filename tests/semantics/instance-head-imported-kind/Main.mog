@@ -15,5 +15,5 @@ instance Arb Int where
 
 main :: IO ()
 main = do
-  _ <- return (L.arb (0 :: Int))
+  _ <- pure (L.arb (0 :: Int))
   putStrLn (show (1 :: Int))

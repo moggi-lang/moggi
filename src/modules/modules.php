@@ -19,6 +19,7 @@ use Moggi\Syntax\Ast;
 use Moggi\Syntax\Parser\ParseError;
 
 use function Moggi\Backend\codegenWith;
+use function Moggi\Backend\Meta\constructorArityMap;
 use function Moggi\Backend\Jvm\Foreign\jvmInterfaceNamesFromPrograms;
 use function Moggi\IR\Callables\table;
 use function Moggi\IR\Dump\dump as dumpIr;
@@ -328,8 +329,15 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
         : [];
 
     $callableTables = [];
+    $programConstructorArity = [];
     foreach ($optByModule as $moduleName => $optimizedIr) {
         $callableTables[(string) $moduleName] = table($optimizedIr->functions, (string) $moduleName);
+        foreach (constructorArityMap($optimizedIr->data) as $name => $arity) {
+            $programConstructorArity[resolvedSymbol((string) $moduleName, $name)] = $arity;
+            if (! isset($programConstructorArity[$name])) {
+                $programConstructorArity[$name] = $arity;
+            }
+        }
     }
 
     $emitOutputs = [];
@@ -444,6 +452,7 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             'irUsage' => $irUsage,
             'artifactModuleName' => $moduleName,
             'callableTables' => $callableTables,
+            'programConstructorArity' => $programConstructorArity,
             'foreignInterfaces' => $foreignInterfaces,
         ]);
 

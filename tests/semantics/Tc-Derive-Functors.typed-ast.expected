@@ -3,7 +3,7 @@ program
     constructor Box
       field  :: a
     deriving (Functor, Foldable, Traversable, Eq)
-  function __ev_Functor_Box__m_b0000ec1c8_map :: t5 -> t3 -> Box t5 -> Box t3
+  function __ev_Functor_Box__m_b0000ec1c8_map :: t9 -> t7 -> Box t9 -> Box t7
     pat_var __f
     pat_var __x
     case
@@ -16,7 +16,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Foldable_Box__m_b0000ec1c8_foldr :: t27 -> t25 -> t25 -> t25 -> Box t27 -> t25
+  function __ev_Foldable_Box__m_b0000ec1c8_foldr :: t35 -> t33 -> t33 -> t33 -> Box t35 -> t33
     pat_var __f
     pat_var __z
     pat_var __x
@@ -30,7 +30,7 @@ program
             variable __f
             variable __v0
           variable __z
-  function __ev_Foldable_Box__m_b0000ec1c8_fold :: __Dict_Semigroup t28 -> __Dict_Monoid t28 -> Box t28 -> t28
+  function __ev_Foldable_Box__m_b0000ec1c8_fold :: __Dict_Semigroup t37 -> __Dict_Monoid t37 -> Box t37 -> t37
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -46,7 +46,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_foldMap :: __Dict_Semigroup t54 -> __Dict_Monoid t54 -> t50 -> t54 -> Box t50 -> t54
+  function __ev_Foldable_Box__m_b0000ec1c8_foldMap :: __Dict_Semigroup t65 -> __Dict_Monoid t65 -> t61 -> t65 -> Box t61 -> t65
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -68,7 +68,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_foldl :: t63 -> t59 -> t63 -> t63 -> Box t59 -> t63
+  function __ev_Foldable_Box__m_b0000ec1c8_foldl :: t76 -> t72 -> t76 -> t76 -> Box t72 -> t76
     pat_var f
     pat_var z
     pat_var t
@@ -100,7 +100,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Box__m_b0000ec1c8_toList :: Box t64 -> [t64]
+  function __ev_Foldable_Box__m_b0000ec1c8_toList :: Box t78 -> [t78]
     pat_var t
     apply
       apply
@@ -115,7 +115,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_null :: Box t70 -> Bool
+  function __ev_Foldable_Box__m_b0000ec1c8_null :: Box t85 -> Bool
     pat_var t
     apply
       apply
@@ -128,7 +128,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_length :: Box t74 -> Int
+  function __ev_Foldable_Box__m_b0000ec1c8_length :: Box t90 -> Int
     pat_var t
     apply
       apply
@@ -143,7 +143,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_elem :: __Dict_Eq t85 -> t85 -> Box t85 -> Bool
+  function __ev_Foldable_Box__m_b0000ec1c8_elem :: __Dict_Eq t102 -> t102 -> Box t102 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -160,7 +160,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_maximum :: __Dict_Eq t103 -> __Dict_Ord t103 -> Box t103 -> t103
+  function __ev_Foldable_Box__m_b0000ec1c8_maximum :: __Dict_Eq t121 -> __Dict_Ord t121 -> Box t121 -> t121
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -207,7 +207,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Box__m_b0000ec1c8_minimum :: __Dict_Eq t133 -> __Dict_Ord t133 -> Box t133 -> t133
+  function __ev_Foldable_Box__m_b0000ec1c8_minimum :: __Dict_Eq t152 -> __Dict_Ord t152 -> Box t152 -> t152
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -254,7 +254,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Box__m_b0000ec1c8_sum :: __Dict_Num t148 -> Box t148 -> t148
+  function __ev_Foldable_Box__m_b0000ec1c8_sum :: __Dict_Num t168 -> Box t168 -> t168
     pat_var __ev_Num
     pat_var t
     apply
@@ -275,7 +275,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_product :: __Dict_Num t161 -> Box t161 -> t161
+  function __ev_Foldable_Box__m_b0000ec1c8_product :: __Dict_Num t182 -> Box t182 -> t182
     pat_var __ev_Num
     pat_var t
     apply
@@ -296,7 +296,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_foldr1 :: t176 -> t176 -> t176 -> Box t176 -> t176
+  function __ev_Foldable_Box__m_b0000ec1c8_foldr1 :: t209 -> t209 -> t209 -> Box t209 -> t209
     pat_var f
     pat_var t
     let
@@ -333,7 +333,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Box module=Main
           variable t
-  function __ev_Foldable_Box__m_b0000ec1c8_foldl1 :: t200 -> t200 -> t200 -> Box t200 -> t200
+  function __ev_Foldable_Box__m_b0000ec1c8_foldl1 :: t232 -> t232 -> t232 -> Box t232 -> t232
     pat_var f
     pat_var t
     case
@@ -379,7 +379,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Box__m_b0000ec1c8_traverse :: __Dict_Functor t221 -> __Dict_Applicative t221 -> t267 -> t221 t223 -> Box t267 -> t221 Box t223
+  function __ev_Traversable_Box__m_b0000ec1c8_traverse :: __Dict_Functor t250 -> __Dict_Applicative t250 -> t296 -> t250 t252 -> Box t296 -> t250 Box t252
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -398,7 +398,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Traversable_Box__m_b0000ec1c8_sequenceA :: __Dict_Functor t274 -> __Dict_Applicative t274 -> Box t274 t275 -> t274 Box t275
+  function __ev_Traversable_Box__m_b0000ec1c8_sequenceA :: __Dict_Functor t305 -> __Dict_Applicative t305 -> Box t305 t306 -> t305 Box t306
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -414,7 +414,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Box__m_b0000ec1c8_mapM :: __Dict_Functor t322 -> __Dict_Applicative t322 -> __Dict_Monad t322 -> t323 -> t322 t324 -> Box t323 -> t322 Box t324
+  function __ev_Traversable_Box__m_b0000ec1c8_mapM :: __Dict_Functor t356 -> __Dict_Applicative t356 -> __Dict_Monad t356 -> t357 -> t356 t358 -> Box t357 -> t356 Box t358
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -430,7 +430,7 @@ program
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Box__m_b0000ec1c8_sequence :: __Dict_Functor t385 -> __Dict_Applicative t385 -> __Dict_Monad t385 -> Box t385 t386 -> t385 Box t386
+  function __ev_Traversable_Box__m_b0000ec1c8_sequence :: __Dict_Functor t421 -> __Dict_Applicative t421 -> __Dict_Monad t421 -> Box t421 t422 -> t421 Box t422
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -443,7 +443,7 @@ program
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Eq_Box_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t447 -> Box t447 -> Box t447 -> Bool
+  function __ev_Eq_Box_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t483 -> Box t483 -> Box t483 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -465,7 +465,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Box_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t447 -> Box t447 -> Box t447 -> Bool
+  function __ev_Eq_Box_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t483 -> Box t483 -> Box t483 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -494,7 +494,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Typeable_Box_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t468 -> TypeRep Box t468
+  function __ev_Typeable_Box_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t504 -> TypeRep Box t504
     pat_var __ev_Typeable
     apply
       apply
@@ -524,7 +524,7 @@ program
       field  :: a
       field  :: b
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Pair_1__m_b0000ec1c8_map :: t486 -> t483 -> Pair t478 t486 -> Pair t478 t483
+  function __ev_Functor_Pair_1__m_b0000ec1c8_map :: t526 -> t523 -> Pair t514 t526 -> Pair t514 t523
     pat_var __f
     pat_var __x
     case
@@ -540,7 +540,7 @@ program
           apply
             variable __f
             variable __v1
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr :: t513 -> t510 -> t510 -> t510 -> Pair t490 t513 -> t510
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr :: t557 -> t554 -> t554 -> t554 -> Pair t530 t557 -> t554
     pat_var __f
     pat_var __z
     pat_var __x
@@ -555,7 +555,7 @@ program
             variable __f
             variable __v1
           variable __z
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_fold :: __Dict_Semigroup t514 -> __Dict_Monoid t514 -> Pair t490 t514 -> t514
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_fold :: __Dict_Semigroup t559 -> __Dict_Monoid t559 -> Pair t530 t559 -> t559
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -571,7 +571,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t540 -> __Dict_Monoid t540 -> t536 -> t540 -> Pair t490 t536 -> t540
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t587 -> __Dict_Monoid t587 -> t583 -> t587 -> Pair t530 t583 -> t587
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -593,7 +593,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl :: t549 -> t545 -> t549 -> t549 -> Pair t490 t545 -> t549
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl :: t598 -> t594 -> t598 -> t598 -> Pair t530 t594 -> t598
     pat_var f
     pat_var z
     pat_var t
@@ -625,7 +625,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_toList :: Pair t490 t550 -> [t550]
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_toList :: Pair t530 t600 -> [t600]
     pat_var t
     apply
       apply
@@ -640,7 +640,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_null :: Pair t490 t556 -> Bool
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_null :: Pair t530 t607 -> Bool
     pat_var t
     apply
       apply
@@ -653,7 +653,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_length :: Pair t490 t560 -> Int
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_length :: Pair t530 t612 -> Int
     pat_var t
     apply
       apply
@@ -668,7 +668,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_elem :: __Dict_Eq t571 -> t571 -> Pair t490 t571 -> Bool
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_elem :: __Dict_Eq t624 -> t624 -> Pair t530 t624 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -685,7 +685,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_maximum :: __Dict_Eq t589 -> __Dict_Ord t589 -> Pair t490 t589 -> t589
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_maximum :: __Dict_Eq t643 -> __Dict_Ord t643 -> Pair t530 t643 -> t643
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -732,7 +732,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_minimum :: __Dict_Eq t619 -> __Dict_Ord t619 -> Pair t490 t619 -> t619
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_minimum :: __Dict_Eq t674 -> __Dict_Ord t674 -> Pair t530 t674 -> t674
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -779,7 +779,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_sum :: __Dict_Num t634 -> Pair t490 t634 -> t634
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_sum :: __Dict_Num t690 -> Pair t530 t690 -> t690
     pat_var __ev_Num
     pat_var t
     apply
@@ -800,7 +800,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_product :: __Dict_Num t647 -> Pair t490 t647 -> t647
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_product :: __Dict_Num t704 -> Pair t530 t704 -> t704
     pat_var __ev_Num
     pat_var t
     apply
@@ -821,7 +821,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr1 :: t662 -> t662 -> t662 -> Pair t490 t662 -> t662
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldr1 :: t731 -> t731 -> t731 -> Pair t530 t731 -> t731
     pat_var f
     pat_var t
     let
@@ -858,7 +858,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Pair a module=Main
           variable t
-  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl1 :: t686 -> t686 -> t686 -> Pair t490 t686 -> t686
+  function __ev_Foldable_Pair_1__m_b0000ec1c8_foldl1 :: t754 -> t754 -> t754 -> Pair t530 t754 -> t754
     pat_var f
     pat_var t
     case
@@ -904,7 +904,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Pair_1__m_b0000ec1c8_traverse :: __Dict_Functor t710 -> __Dict_Applicative t710 -> t757 -> t710 t712 -> Pair t698 t757 -> t710 Pair t698 t712
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_traverse :: __Dict_Functor t775 -> __Dict_Applicative t775 -> t822 -> t775 t777 -> Pair t757 t822 -> t775 Pair t757 t777
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -930,7 +930,7 @@ program
           apply
             variable __f
             variable __v1
-  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t770 -> __Dict_Applicative t770 -> Pair t698 t770 t771 -> t770 Pair t698 t771
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t837 -> __Dict_Applicative t837 -> Pair t757 t837 t838 -> t837 Pair t757 t838
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -946,7 +946,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Pair_1__m_b0000ec1c8_mapM :: __Dict_Functor t818 -> __Dict_Applicative t818 -> __Dict_Monad t818 -> t819 -> t818 t820 -> Pair t698 t819 -> t818 Pair t698 t820
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_mapM :: __Dict_Functor t888 -> __Dict_Applicative t888 -> __Dict_Monad t888 -> t889 -> t888 t890 -> Pair t757 t889 -> t888 Pair t757 t890
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -962,7 +962,7 @@ program
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequence :: __Dict_Functor t881 -> __Dict_Applicative t881 -> __Dict_Monad t881 -> Pair t698 t881 t882 -> t881 Pair t698 t882
+  function __ev_Traversable_Pair_1__m_b0000ec1c8_sequence :: __Dict_Functor t953 -> __Dict_Applicative t953 -> __Dict_Monad t953 -> Pair t757 t953 t954 -> t953 Pair t757 t954
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -975,7 +975,7 @@ program
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t942 -> __Dict_Typeable t943 -> TypeRep Pair t942 t943
+  function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1014 -> __Dict_Typeable t1015 -> TypeRep Pair t1014 t1015
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -1018,7 +1018,7 @@ program
       field  :: Tree a
       field  :: Tree a
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Tree__m_b0000ec1c8_map :: t967 -> t963 -> Tree t967 -> Tree t963
+  function __ev_Functor_Tree__m_b0000ec1c8_map :: t1043 -> t1039 -> Tree t1043 -> Tree t1039
     pat_var __f
     pat_var __x
     case
@@ -1050,7 +1050,7 @@ program
                 instance Tree module=Main
               variable __f
             variable __v1
-  function __ev_Foldable_Tree__m_b0000ec1c8_foldr :: t1000 -> t996 -> t996 -> t996 -> Tree t1000 -> t996
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldr :: t1080 -> t1076 -> t1076 -> t1076 -> Tree t1080 -> t1076
     pat_var __f
     pat_var __z
     pat_var __x
@@ -1083,7 +1083,7 @@ program
                 variable __z
               variable __v1
           variable __v0
-  function __ev_Foldable_Tree__m_b0000ec1c8_fold :: __Dict_Semigroup t1007 -> __Dict_Monoid t1007 -> Tree t1007 -> t1007
+  function __ev_Foldable_Tree__m_b0000ec1c8_fold :: __Dict_Semigroup t1088 -> __Dict_Monoid t1088 -> Tree t1088 -> t1088
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -1099,7 +1099,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1033 -> __Dict_Monoid t1033 -> t1029 -> t1033 -> Tree t1029 -> t1033
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1116 -> __Dict_Monoid t1116 -> t1112 -> t1116 -> Tree t1112 -> t1116
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -1121,7 +1121,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_foldl :: t1042 -> t1038 -> t1042 -> t1042 -> Tree t1038 -> t1042
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldl :: t1127 -> t1123 -> t1127 -> t1127 -> Tree t1123 -> t1127
     pat_var f
     pat_var z
     pat_var t
@@ -1153,7 +1153,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Tree__m_b0000ec1c8_toList :: Tree t1043 -> [t1043]
+  function __ev_Foldable_Tree__m_b0000ec1c8_toList :: Tree t1129 -> [t1129]
     pat_var t
     apply
       apply
@@ -1168,7 +1168,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_null :: Tree t1049 -> Bool
+  function __ev_Foldable_Tree__m_b0000ec1c8_null :: Tree t1136 -> Bool
     pat_var t
     apply
       apply
@@ -1181,7 +1181,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_length :: Tree t1053 -> Int
+  function __ev_Foldable_Tree__m_b0000ec1c8_length :: Tree t1141 -> Int
     pat_var t
     apply
       apply
@@ -1196,7 +1196,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_elem :: __Dict_Eq t1064 -> t1064 -> Tree t1064 -> Bool
+  function __ev_Foldable_Tree__m_b0000ec1c8_elem :: __Dict_Eq t1153 -> t1153 -> Tree t1153 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -1213,7 +1213,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_maximum :: __Dict_Eq t1082 -> __Dict_Ord t1082 -> Tree t1082 -> t1082
+  function __ev_Foldable_Tree__m_b0000ec1c8_maximum :: __Dict_Eq t1172 -> __Dict_Ord t1172 -> Tree t1172 -> t1172
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -1260,7 +1260,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Tree__m_b0000ec1c8_minimum :: __Dict_Eq t1112 -> __Dict_Ord t1112 -> Tree t1112 -> t1112
+  function __ev_Foldable_Tree__m_b0000ec1c8_minimum :: __Dict_Eq t1203 -> __Dict_Ord t1203 -> Tree t1203 -> t1203
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -1307,7 +1307,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Tree__m_b0000ec1c8_sum :: __Dict_Num t1127 -> Tree t1127 -> t1127
+  function __ev_Foldable_Tree__m_b0000ec1c8_sum :: __Dict_Num t1219 -> Tree t1219 -> t1219
     pat_var __ev_Num
     pat_var t
     apply
@@ -1328,7 +1328,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_product :: __Dict_Num t1140 -> Tree t1140 -> t1140
+  function __ev_Foldable_Tree__m_b0000ec1c8_product :: __Dict_Num t1233 -> Tree t1233 -> t1233
     pat_var __ev_Num
     pat_var t
     apply
@@ -1349,7 +1349,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_foldr1 :: t1155 -> t1155 -> t1155 -> Tree t1155 -> t1155
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldr1 :: t1260 -> t1260 -> t1260 -> Tree t1260 -> t1260
     pat_var f
     pat_var t
     let
@@ -1386,7 +1386,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Tree module=Main
           variable t
-  function __ev_Foldable_Tree__m_b0000ec1c8_foldl1 :: t1179 -> t1179 -> t1179 -> Tree t1179 -> t1179
+  function __ev_Foldable_Tree__m_b0000ec1c8_foldl1 :: t1283 -> t1283 -> t1283 -> Tree t1283 -> t1283
     pat_var f
     pat_var t
     case
@@ -1432,7 +1432,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Tree__m_b0000ec1c8_traverse :: __Dict_Functor t1202 -> __Dict_Applicative t1202 -> t1250 -> t1202 t1204 -> Tree t1250 -> t1202 Tree t1204
+  function __ev_Traversable_Tree__m_b0000ec1c8_traverse :: __Dict_Functor t1303 -> __Dict_Applicative t1303 -> t1351 -> t1303 t1305 -> Tree t1351 -> t1303 Tree t1305
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -1484,7 +1484,7 @@ program
                 variable __ev_Applicative_1
               variable __f
             variable __v1
-  function __ev_Traversable_Tree__m_b0000ec1c8_sequenceA :: __Dict_Functor t1274 -> __Dict_Applicative t1274 -> Tree t1274 t1275 -> t1274 Tree t1275
+  function __ev_Traversable_Tree__m_b0000ec1c8_sequenceA :: __Dict_Functor t1377 -> __Dict_Applicative t1377 -> Tree t1377 t1378 -> t1377 Tree t1378
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -1500,7 +1500,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Tree__m_b0000ec1c8_mapM :: __Dict_Functor t1322 -> __Dict_Applicative t1322 -> __Dict_Monad t1322 -> t1323 -> t1322 t1324 -> Tree t1323 -> t1322 Tree t1324
+  function __ev_Traversable_Tree__m_b0000ec1c8_mapM :: __Dict_Functor t1428 -> __Dict_Applicative t1428 -> __Dict_Monad t1428 -> t1429 -> t1428 t1430 -> Tree t1429 -> t1428 Tree t1430
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1516,7 +1516,7 @@ program
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Tree__m_b0000ec1c8_sequence :: __Dict_Functor t1385 -> __Dict_Applicative t1385 -> __Dict_Monad t1385 -> Tree t1385 t1386 -> t1385 Tree t1386
+  function __ev_Traversable_Tree__m_b0000ec1c8_sequence :: __Dict_Functor t1493 -> __Dict_Applicative t1493 -> __Dict_Monad t1493 -> Tree t1493 t1494 -> t1493 Tree t1494
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1529,7 +1529,7 @@ program
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_Tree_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1446 -> TypeRep Tree t1446
+  function __ev_Typeable_Tree_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1554 -> TypeRep Tree t1554
     pat_var __ev_Typeable
     apply
       apply
@@ -1558,7 +1558,7 @@ program
     constructor Phantom
       field  :: a
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Phantom_1__m_b0000ec1c8_map :: t1466 -> t1463 -> Phantom t1458 t1466 -> Phantom t1458 t1463
+  function __ev_Functor_Phantom_1__m_b0000ec1c8_map :: t1578 -> t1575 -> Phantom t1566 t1578 -> Phantom t1566 t1575
     pat_var __f
     pat_var __x
     case
@@ -1569,7 +1569,7 @@ program
         apply
           constructor_ref Phantom
           variable __v0
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr :: t1495 -> t1492 -> t1492 -> t1492 -> Phantom t1472 t1495 -> t1492
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr :: t1611 -> t1608 -> t1608 -> t1608 -> Phantom t1584 t1611 -> t1608
     pat_var __f
     pat_var __z
     pat_var __x
@@ -1579,7 +1579,7 @@ program
         pat_con Phantom
           pat_var __v0
         variable __z
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_fold :: __Dict_Semigroup t1496 -> __Dict_Monoid t1496 -> Phantom t1472 t1496 -> t1496
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_fold :: __Dict_Semigroup t1613 -> __Dict_Monoid t1613 -> Phantom t1584 t1613 -> t1613
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -1595,7 +1595,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1522 -> __Dict_Monoid t1522 -> t1518 -> t1522 -> Phantom t1472 t1518 -> t1522
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldMap :: __Dict_Semigroup t1641 -> __Dict_Monoid t1641 -> t1637 -> t1641 -> Phantom t1584 t1637 -> t1641
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -1617,7 +1617,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl :: t1531 -> t1527 -> t1531 -> t1531 -> Phantom t1472 t1527 -> t1531
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl :: t1652 -> t1648 -> t1652 -> t1652 -> Phantom t1584 t1648 -> t1652
     pat_var f
     pat_var z
     pat_var t
@@ -1649,7 +1649,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_toList :: Phantom t1472 t1532 -> [t1532]
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_toList :: Phantom t1584 t1654 -> [t1654]
     pat_var t
     apply
       apply
@@ -1664,7 +1664,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_null :: Phantom t1472 t1538 -> Bool
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_null :: Phantom t1584 t1661 -> Bool
     pat_var t
     apply
       apply
@@ -1677,7 +1677,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_length :: Phantom t1472 t1542 -> Int
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_length :: Phantom t1584 t1666 -> Int
     pat_var t
     apply
       apply
@@ -1692,7 +1692,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_elem :: __Dict_Eq t1553 -> t1553 -> Phantom t1472 t1553 -> Bool
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_elem :: __Dict_Eq t1678 -> t1678 -> Phantom t1584 t1678 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -1709,7 +1709,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_maximum :: __Dict_Eq t1571 -> __Dict_Ord t1571 -> Phantom t1472 t1571 -> t1571
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_maximum :: __Dict_Eq t1697 -> __Dict_Ord t1697 -> Phantom t1584 t1697 -> t1697
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -1756,7 +1756,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_minimum :: __Dict_Eq t1601 -> __Dict_Ord t1601 -> Phantom t1472 t1601 -> t1601
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_minimum :: __Dict_Eq t1728 -> __Dict_Ord t1728 -> Phantom t1584 t1728 -> t1728
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -1803,7 +1803,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_sum :: __Dict_Num t1616 -> Phantom t1472 t1616 -> t1616
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_sum :: __Dict_Num t1744 -> Phantom t1584 t1744 -> t1744
     pat_var __ev_Num
     pat_var t
     apply
@@ -1824,7 +1824,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_product :: __Dict_Num t1629 -> Phantom t1472 t1629 -> t1629
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_product :: __Dict_Num t1758 -> Phantom t1584 t1758 -> t1758
     pat_var __ev_Num
     pat_var t
     apply
@@ -1845,7 +1845,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr1 :: t1644 -> t1644 -> t1644 -> Phantom t1472 t1644 -> t1644
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldr1 :: t1785 -> t1785 -> t1785 -> Phantom t1584 t1785 -> t1785
     pat_var f
     pat_var t
     let
@@ -1882,7 +1882,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Phantom a module=Main
           variable t
-  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl1 :: t1668 -> t1668 -> t1668 -> Phantom t1472 t1668 -> t1668
+  function __ev_Foldable_Phantom_1__m_b0000ec1c8_foldl1 :: t1808 -> t1808 -> t1808 -> Phantom t1584 t1808 -> t1808
     pat_var f
     pat_var t
     case
@@ -1928,7 +1928,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Phantom_1__m_b0000ec1c8_traverse :: __Dict_Functor t1694 -> __Dict_Applicative t1694 -> t1741 -> t1694 t1696 -> Phantom t1682 t1741 -> t1694 Phantom t1682 t1696
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_traverse :: __Dict_Functor t1831 -> __Dict_Applicative t1831 -> t1878 -> t1831 t1833 -> Phantom t1813 t1878 -> t1831 Phantom t1813 t1833
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -1947,7 +1947,7 @@ program
           apply
             evidence_method Applicative.pure evidence=__ev_Applicative_1 nullary=0
             variable __v0
-  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t1751 -> __Dict_Applicative t1751 -> Phantom t1682 t1751 t1752 -> t1751 Phantom t1682 t1752
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequenceA :: __Dict_Functor t1890 -> __Dict_Applicative t1890 -> Phantom t1813 t1890 t1891 -> t1890 Phantom t1813 t1891
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -1963,7 +1963,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Phantom_1__m_b0000ec1c8_mapM :: __Dict_Functor t1799 -> __Dict_Applicative t1799 -> __Dict_Monad t1799 -> t1800 -> t1799 t1801 -> Phantom t1682 t1800 -> t1799 Phantom t1682 t1801
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_mapM :: __Dict_Functor t1941 -> __Dict_Applicative t1941 -> __Dict_Monad t1941 -> t1942 -> t1941 t1943 -> Phantom t1813 t1942 -> t1941 Phantom t1813 t1943
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1979,7 +1979,7 @@ program
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequence :: __Dict_Functor t1862 -> __Dict_Applicative t1862 -> __Dict_Monad t1862 -> Phantom t1682 t1862 t1863 -> t1862 Phantom t1682 t1863
+  function __ev_Traversable_Phantom_1__m_b0000ec1c8_sequence :: __Dict_Functor t2006 -> __Dict_Applicative t2006 -> __Dict_Monad t2006 -> Phantom t1813 t2006 t2007 -> t2006 Phantom t1813 t2007
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -1992,7 +1992,7 @@ program
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_h_dca52348ab3f896c__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1923 -> __Dict_Typeable t1924 -> TypeRep Phantom t1923 t1924
+  function __ev_Typeable_h_dca52348ab3f896c__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2067 -> __Dict_Typeable t2068 -> TypeRep Phantom t2067 t2068
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -2034,7 +2034,7 @@ program
       field  :: a
       field  :: Int
     deriving (Functor, Foldable, Traversable)
-  function __ev_Functor_Multi__m_b0000ec1c8_map :: t1948 -> t1946 -> Multi t1948 -> Multi t1946
+  function __ev_Functor_Multi__m_b0000ec1c8_map :: t2096 -> t2094 -> Multi t2096 -> Multi t2094
     pat_var __f
     pat_var __x
     case
@@ -2055,7 +2055,7 @@ program
               variable __f
               variable __v1
           variable __v2
-  function __ev_Foldable_Multi__m_b0000ec1c8_foldr :: t1974 -> t1972 -> t1972 -> t1972 -> Multi t1974 -> t1972
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldr :: t2126 -> t2124 -> t2124 -> t2124 -> Multi t2126 -> t2124
     pat_var __f
     pat_var __z
     pat_var __x
@@ -2075,7 +2075,7 @@ program
               variable __f
               variable __v1
             variable __z
-  function __ev_Foldable_Multi__m_b0000ec1c8_fold :: __Dict_Semigroup t1975 -> __Dict_Monoid t1975 -> Multi t1975 -> t1975
+  function __ev_Foldable_Multi__m_b0000ec1c8_fold :: __Dict_Semigroup t2128 -> __Dict_Monoid t2128 -> Multi t2128 -> t2128
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -2091,7 +2091,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2001 -> __Dict_Monoid t2001 -> t1997 -> t2001 -> Multi t1997 -> t2001
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2156 -> __Dict_Monoid t2156 -> t2152 -> t2156 -> Multi t2152 -> t2156
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -2113,7 +2113,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_foldl :: t2010 -> t2006 -> t2010 -> t2010 -> Multi t2006 -> t2010
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldl :: t2167 -> t2163 -> t2167 -> t2167 -> Multi t2163 -> t2167
     pat_var f
     pat_var z
     pat_var t
@@ -2145,7 +2145,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Multi__m_b0000ec1c8_toList :: Multi t2011 -> [t2011]
+  function __ev_Foldable_Multi__m_b0000ec1c8_toList :: Multi t2169 -> [t2169]
     pat_var t
     apply
       apply
@@ -2160,7 +2160,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_null :: Multi t2017 -> Bool
+  function __ev_Foldable_Multi__m_b0000ec1c8_null :: Multi t2176 -> Bool
     pat_var t
     apply
       apply
@@ -2173,7 +2173,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_length :: Multi t2021 -> Int
+  function __ev_Foldable_Multi__m_b0000ec1c8_length :: Multi t2181 -> Int
     pat_var t
     apply
       apply
@@ -2188,7 +2188,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_elem :: __Dict_Eq t2032 -> t2032 -> Multi t2032 -> Bool
+  function __ev_Foldable_Multi__m_b0000ec1c8_elem :: __Dict_Eq t2193 -> t2193 -> Multi t2193 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -2205,7 +2205,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_maximum :: __Dict_Eq t2050 -> __Dict_Ord t2050 -> Multi t2050 -> t2050
+  function __ev_Foldable_Multi__m_b0000ec1c8_maximum :: __Dict_Eq t2212 -> __Dict_Ord t2212 -> Multi t2212 -> t2212
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -2252,7 +2252,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Multi__m_b0000ec1c8_minimum :: __Dict_Eq t2080 -> __Dict_Ord t2080 -> Multi t2080 -> t2080
+  function __ev_Foldable_Multi__m_b0000ec1c8_minimum :: __Dict_Eq t2243 -> __Dict_Ord t2243 -> Multi t2243 -> t2243
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -2299,7 +2299,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Multi__m_b0000ec1c8_sum :: __Dict_Num t2095 -> Multi t2095 -> t2095
+  function __ev_Foldable_Multi__m_b0000ec1c8_sum :: __Dict_Num t2259 -> Multi t2259 -> t2259
     pat_var __ev_Num
     pat_var t
     apply
@@ -2320,7 +2320,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_product :: __Dict_Num t2108 -> Multi t2108 -> t2108
+  function __ev_Foldable_Multi__m_b0000ec1c8_product :: __Dict_Num t2273 -> Multi t2273 -> t2273
     pat_var __ev_Num
     pat_var t
     apply
@@ -2341,7 +2341,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_foldr1 :: t2123 -> t2123 -> t2123 -> Multi t2123 -> t2123
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldr1 :: t2300 -> t2300 -> t2300 -> Multi t2300 -> t2300
     pat_var f
     pat_var t
     let
@@ -2378,7 +2378,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Multi module=Main
           variable t
-  function __ev_Foldable_Multi__m_b0000ec1c8_foldl1 :: t2147 -> t2147 -> t2147 -> Multi t2147 -> t2147
+  function __ev_Foldable_Multi__m_b0000ec1c8_foldl1 :: t2323 -> t2323 -> t2323 -> Multi t2323 -> t2323
     pat_var f
     pat_var t
     case
@@ -2424,7 +2424,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Traversable_Multi__m_b0000ec1c8_traverse :: __Dict_Functor t2232 -> __Dict_Applicative t2232 -> t2218 -> t2232 t2174 -> Multi t2218 -> t2232 Multi t2174
+  function __ev_Traversable_Multi__m_b0000ec1c8_traverse :: __Dict_Functor t2405 -> __Dict_Applicative t2405 -> t2391 -> t2405 t2347 -> Multi t2391 -> t2405 Multi t2347
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __f
@@ -2457,7 +2457,7 @@ program
           apply
             evidence_method Applicative.pure evidence=__ev_Applicative_1 nullary=0
             variable __v2
-  function __ev_Traversable_Multi__m_b0000ec1c8_sequenceA :: __Dict_Functor t2233 -> __Dict_Applicative t2233 -> Multi t2233 t2234 -> t2233 Multi t2234
+  function __ev_Traversable_Multi__m_b0000ec1c8_sequenceA :: __Dict_Functor t2408 -> __Dict_Applicative t2408 -> Multi t2408 t2409 -> t2408 Multi t2409
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var t
@@ -2473,7 +2473,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Traversable_Multi__m_b0000ec1c8_mapM :: __Dict_Functor t2281 -> __Dict_Applicative t2281 -> __Dict_Monad t2281 -> t2282 -> t2281 t2283 -> Multi t2282 -> t2281 Multi t2283
+  function __ev_Traversable_Multi__m_b0000ec1c8_mapM :: __Dict_Functor t2459 -> __Dict_Applicative t2459 -> __Dict_Monad t2459 -> t2460 -> t2459 t2461 -> Multi t2460 -> t2459 Multi t2461
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -2489,7 +2489,7 @@ program
           variable __ev_Applicative_1
         variable f
       variable t
-  function __ev_Traversable_Multi__m_b0000ec1c8_sequence :: __Dict_Functor t2344 -> __Dict_Applicative t2344 -> __Dict_Monad t2344 -> Multi t2344 t2345 -> t2344 Multi t2345
+  function __ev_Traversable_Multi__m_b0000ec1c8_sequence :: __Dict_Functor t2524 -> __Dict_Applicative t2524 -> __Dict_Monad t2524 -> Multi t2524 t2525 -> t2524 Multi t2525
     pat_var __ev_Functor
     pat_var __ev_Applicative_1
     pat_var __ev_Monad_2
@@ -2502,7 +2502,7 @@ program
           variable __ev_Functor
         variable __ev_Applicative_1
       variable t
-  function __ev_Typeable_Multi_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2405 -> TypeRep Multi t2405
+  function __ev_Typeable_Multi_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2585 -> TypeRep Multi t2585
     pat_var __ev_Typeable
     apply
       apply
@@ -2531,7 +2531,7 @@ program
     constructor Compose
       field  :: f a
     deriving (Functor)
-  function __ev_Functor_Compose_1__m_b0000ec1c8_map :: __Dict_Functor t2419 -> t2434 -> t2424 -> Compose t2419 t2434 -> Compose t2419 t2424
+  function __ev_Functor_Compose_1__m_b0000ec1c8_map :: __Dict_Functor t2599 -> t2618 -> t2608 -> Compose t2599 t2618 -> Compose t2599 t2608
     pat_var __ev_Functor
     pat_var __f
     pat_var __x
@@ -2547,7 +2547,7 @@ program
               evidence_method Functor.map evidence=__ev_Functor nullary=0
               variable __f
             variable __v0
-  function __ev_Typeable_h_692c496f52cb63da__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2440 -> __Dict_Typeable t2441 -> TypeRep Compose t2440 t2441
+  function __ev_Typeable_h_692c496f52cb63da__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2624 -> __Dict_Typeable t2625 -> TypeRep Compose t2624 t2625
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply
@@ -2587,7 +2587,7 @@ program
     constructor Nest
       field  :: Maybe Maybe a
     deriving (Eq, Show, Functor, Foldable)
-  function __ev_Eq_Nest_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2459 -> Nest t2459 -> Nest t2459 -> Bool
+  function __ev_Eq_Nest_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2643 -> Nest t2643 -> Nest t2643 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -2610,7 +2610,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_Nest_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2459 -> Nest t2459 -> Nest t2459 -> Bool
+  function __ev_Eq_Nest_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2643 -> Nest t2643 -> Nest t2643 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -2640,7 +2640,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function showsPrec :: __Dict_Show t2481 -> Int -> Nest t2481 -> String -> String
+  function showsPrec :: __Dict_Show t2665 -> Int -> Nest t2665 -> String -> String
     pat_var __ev_Show
     pat_var __d
     pat_var __x
@@ -2673,7 +2673,7 @@ program
                     variable __f0
                   variable __r
           variable __s
-  function show :: __Dict_Show t2481 -> Nest t2481 -> String
+  function show :: __Dict_Show t2665 -> Nest t2665 -> String
     pat_var __ev_Show
     pat_var x
     apply
@@ -2683,7 +2683,7 @@ program
           evidence_ref Show Nest a module=Main
         variable x
       string ""
-  function showList :: __Dict_Show t2481 -> [Nest t2481] -> String -> String
+  function showList :: __Dict_Show t2665 -> [Nest t2665] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s
@@ -2696,7 +2696,7 @@ program
             evidence_ref Show Nest a module=Main
         variable ls
       variable s
-  function __ev_Functor_Nest__m_b0000ec1c8_map :: t2512 -> t2510 -> Nest t2512 -> Nest t2510
+  function __ev_Functor_Nest__m_b0000ec1c8_map :: t2700 -> t2698 -> Nest t2700 -> Nest t2698
     pat_var __f
     pat_var __x
     case
@@ -2715,7 +2715,7 @@ program
                   instance Maybe module=Data.Maybe
                 variable __f
             variable __v0
-  function __ev_Foldable_Nest__m_b0000ec1c8_foldr :: t2544 -> t2546 -> t2546 -> t2546 -> Nest t2544 -> t2546
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldr :: t2736 -> t2738 -> t2738 -> t2738 -> Nest t2736 -> t2738
     pat_var __f
     pat_var __z
     pat_var __x
@@ -2742,7 +2742,7 @@ program
                   variable __x
             variable __z
           variable __v0
-  function __ev_Foldable_Nest__m_b0000ec1c8_fold :: __Dict_Semigroup t2551 -> __Dict_Monoid t2551 -> Nest t2551 -> t2551
+  function __ev_Foldable_Nest__m_b0000ec1c8_fold :: __Dict_Semigroup t2744 -> __Dict_Monoid t2744 -> Nest t2744 -> t2744
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var t
@@ -2758,7 +2758,7 @@ program
           pat_var x
           variable x
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2577 -> __Dict_Monoid t2577 -> t2573 -> t2577 -> Nest t2573 -> t2577
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldMap :: __Dict_Semigroup t2772 -> __Dict_Monoid t2772 -> t2768 -> t2772 -> Nest t2768 -> t2772
     pat_var __ev_Semigroup
     pat_var __ev_Monoid_1
     pat_var f
@@ -2780,7 +2780,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_1 nullary=1
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_foldl :: t2586 -> t2582 -> t2586 -> t2586 -> Nest t2582 -> t2586
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldl :: t2783 -> t2779 -> t2783 -> t2783 -> Nest t2779 -> t2783
     pat_var f
     pat_var z
     pat_var t
@@ -2812,7 +2812,7 @@ program
                         variable x
             variable t
       variable z
-  function __ev_Foldable_Nest__m_b0000ec1c8_toList :: Nest t2587 -> [t2587]
+  function __ev_Foldable_Nest__m_b0000ec1c8_toList :: Nest t2785 -> [t2785]
     pat_var t
     apply
       apply
@@ -2827,7 +2827,7 @@ program
               variable xs
         list
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_null :: Nest t2593 -> Bool
+  function __ev_Foldable_Nest__m_b0000ec1c8_null :: Nest t2792 -> Bool
     pat_var t
     apply
       apply
@@ -2840,7 +2840,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_length :: Nest t2597 -> Int
+  function __ev_Foldable_Nest__m_b0000ec1c8_length :: Nest t2797 -> Int
     pat_var t
     apply
       apply
@@ -2855,7 +2855,7 @@ program
               integer 1
         integer 0
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_elem :: __Dict_Eq t2608 -> t2608 -> Nest t2608 -> Bool
+  function __ev_Foldable_Nest__m_b0000ec1c8_elem :: __Dict_Eq t2809 -> t2809 -> Nest t2809 -> Bool
     pat_var __ev_Eq
     pat_var x
     pat_var t
@@ -2872,7 +2872,7 @@ program
               variable x
             variable y
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_maximum :: __Dict_Eq t2626 -> __Dict_Ord t2626 -> Nest t2626 -> t2626
+  function __ev_Foldable_Nest__m_b0000ec1c8_maximum :: __Dict_Eq t2828 -> __Dict_Ord t2828 -> Nest t2828 -> t2828
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -2919,7 +2919,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Nest__m_b0000ec1c8_minimum :: __Dict_Eq t2656 -> __Dict_Ord t2656 -> Nest t2656 -> t2656
+  function __ev_Foldable_Nest__m_b0000ec1c8_minimum :: __Dict_Eq t2859 -> __Dict_Ord t2859 -> Nest t2859 -> t2859
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var t
@@ -2966,7 +2966,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Foldable_Nest__m_b0000ec1c8_sum :: __Dict_Num t2671 -> Nest t2671 -> t2671
+  function __ev_Foldable_Nest__m_b0000ec1c8_sum :: __Dict_Num t2875 -> Nest t2875 -> t2875
     pat_var __ev_Num
     pat_var t
     apply
@@ -2987,7 +2987,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_product :: __Dict_Num t2684 -> Nest t2684 -> t2684
+  function __ev_Foldable_Nest__m_b0000ec1c8_product :: __Dict_Num t2889 -> Nest t2889 -> t2889
     pat_var __ev_Num
     pat_var t
     apply
@@ -3008,7 +3008,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_foldr1 :: t2699 -> t2699 -> t2699 -> Nest t2699 -> t2699
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldr1 :: t2916 -> t2916 -> t2916 -> Nest t2916 -> t2916
     pat_var f
     pat_var t
     let
@@ -3045,7 +3045,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Nest module=Main
           variable t
-  function __ev_Foldable_Nest__m_b0000ec1c8_foldl1 :: t2723 -> t2723 -> t2723 -> Nest t2723 -> t2723
+  function __ev_Foldable_Nest__m_b0000ec1c8_foldl1 :: t2939 -> t2939 -> t2939 -> Nest t2939 -> t2939
     pat_var f
     pat_var t
     case
@@ -3091,7 +3091,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Typeable_Nest_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2734 -> TypeRep Nest t2734
+  function __ev_Typeable_Nest_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2941 -> TypeRep Nest t2941
     pat_var __ev_Typeable
     apply
       apply
@@ -3121,7 +3121,7 @@ program
       field  :: a
       field  :: b
     deriving (Eq, Ord, Bounded)
-  function __ev_Eq_BPair_2__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2749 -> __Dict_Eq t2750 -> BPair t2749 t2750 -> BPair t2749 t2750 -> Bool
+  function __ev_Eq_BPair_2__m_b0000ec1c8_Op3d3d :: __Dict_Eq t2956 -> __Dict_Eq t2957 -> BPair t2956 t2957 -> BPair t2956 t2957 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Eq_1
     pat_var __l
@@ -3152,7 +3152,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_BPair_2__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2749 -> __Dict_Eq t2750 -> BPair t2749 t2750 -> BPair t2749 t2750 -> Bool
+  function __ev_Eq_BPair_2__m_b0000ec1c8_Op2f3d :: __Dict_Eq t2956 -> __Dict_Eq t2957 -> BPair t2956 t2957 -> BPair t2956 t2957 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Eq_1
     pat_var __l
@@ -3190,7 +3190,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function compare :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> Ordering
+  function compare :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> Ordering
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3238,7 +3238,7 @@ program
               alt
                 pat_con GT
                 constructor_ref GT
-  function < :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> Bool
+  function < :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3258,7 +3258,7 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function <= :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> Bool
+  function <= :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3278,7 +3278,7 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function > :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> Bool
+  function > :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3298,7 +3298,7 @@ program
       alt
         pat_wild _
         constructor_ref False
-  function >= :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> Bool
+  function >= :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> Bool
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3318,7 +3318,7 @@ program
       alt
         pat_wild _
         constructor_ref True
-  function max :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> BPair t2781 t2782
+  function max :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> BPair t2988 t2989
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3338,7 +3338,7 @@ program
       alt
         pat_con False
         variable x
-  function min :: __Dict_Eq t2781 -> __Dict_Ord t2781 -> __Dict_Eq t2782 -> __Dict_Ord t2782 -> BPair t2781 t2782 -> BPair t2781 t2782 -> BPair t2781 t2782
+  function min :: __Dict_Eq t2988 -> __Dict_Ord t2988 -> __Dict_Eq t2989 -> __Dict_Ord t2989 -> BPair t2988 t2989 -> BPair t2988 t2989 -> BPair t2988 t2989
     pat_var __ev_Eq
     pat_var __ev_Ord_1
     pat_var __ev_Eq_2
@@ -3358,7 +3358,7 @@ program
       alt
         pat_con False
         variable y
-  function minBound :: __Dict_Bounded t2886 -> __Dict_Bounded t2887 -> BPair t2886 t2887
+  function minBound :: __Dict_Bounded t3093 -> __Dict_Bounded t3094 -> BPair t3093 t3094
     pat_var __ev_Bounded
     pat_var __ev_Bounded_1
     apply
@@ -3366,7 +3366,7 @@ program
         constructor_ref BPair
         evidence_method Bounded.minBound evidence=__ev_Bounded nullary=1
       evidence_method Bounded.minBound evidence=__ev_Bounded_1 nullary=1
-  function maxBound :: __Dict_Bounded t2886 -> __Dict_Bounded t2887 -> BPair t2886 t2887
+  function maxBound :: __Dict_Bounded t3093 -> __Dict_Bounded t3094 -> BPair t3093 t3094
     pat_var __ev_Bounded
     pat_var __ev_Bounded_1
     apply
@@ -3374,7 +3374,7 @@ program
         constructor_ref BPair
         evidence_method Bounded.maxBound evidence=__ev_Bounded nullary=1
       evidence_method Bounded.maxBound evidence=__ev_Bounded_1 nullary=1
-  function __ev_Typeable_h_52faa23fc7e20e10__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t2900 -> __Dict_Typeable t2901 -> TypeRep BPair t2900 t2901
+  function __ev_Typeable_h_52faa23fc7e20e10__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t3107 -> __Dict_Typeable t3108 -> TypeRep BPair t3107 t3108
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

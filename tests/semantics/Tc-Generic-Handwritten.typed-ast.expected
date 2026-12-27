@@ -32,7 +32,7 @@ program
             string "Foo"
         list
       qualified_ref MoggiTypeable.trLiftedRep
-  function from :: Foo -> Rep Foo t15
+  function from :: Foo -> Rep Foo t18
     pat_var x
     case
       variable x
@@ -59,7 +59,7 @@ program
             apply
               constructor_ref M1
               constructor_ref U1
-  function to :: Rep Foo t80 -> Foo
+  function to :: Rep Foo t84 -> Foo
     pat_var r
     case
       variable r

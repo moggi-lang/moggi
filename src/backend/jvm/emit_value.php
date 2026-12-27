@@ -202,6 +202,55 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             emitStringTail($env, $strSlot);
 
             return true;
+        case 'stringCursorEnd#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'length', '()I'), 0, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringCursorChar#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringCursorNext#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            $env->c->aload($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->iconst(1);
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'offsetByCodePoints', '(II)I'), 2, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringSliceCursor#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            $env->c->aload($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            emitOperand($env, $args[2]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'substring', '(II)Ljava/lang/String;'), 2, true);
+
+            return true;
         case 'listAppend#':
             emitOperand($env, $args[0]);
             $env->c->checkcast($env->cp->class_('moggi/rt/MList'));

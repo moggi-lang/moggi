@@ -71,19 +71,48 @@ program
     case
       variable m
       alt
-        pat_con Just
-          pat_var x
-        case
-          apply
-            variable lookup'
-            variable x
-          alt
-            pat_con Just
-              pat_var y
-            variable y
-      alt
-        pat_wild _
-        integer 99
+        pat_var __caseScrutinee_16_17
+        let
+          binding
+            pat_var __caseRest_16_17_1
+            lambda
+              pat_var __caseRestUnit_16_17_1
+              case
+                variable __caseScrutinee_16_17
+                alt
+                  pat_wild _
+                  integer 99
+          let
+            binding
+              pat_var __caseRest_16_17_0
+              lambda
+                pat_var __caseRestUnit_16_17_0
+                case
+                  variable __caseScrutinee_16_17
+                  alt
+                    pat_con Just
+                      pat_var x
+                    case
+                      apply
+                        variable lookup'
+                        variable x
+                      alt
+                        pat_con Just
+                          pat_var y
+                        variable y
+                      alt
+                        pat_wild _
+                        apply
+                          variable __caseRest_16_17_1
+                          tuple
+                  alt
+                    pat_wild _
+                    apply
+                      variable __caseRest_16_17_1
+                      tuple
+            apply
+              variable __caseRest_16_17_0
+              tuple
   function helper :: Int -> Int
     pat_var n
     where

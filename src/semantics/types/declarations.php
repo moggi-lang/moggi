@@ -1478,7 +1478,7 @@ function registerClassAssociatedTypes(TypeCheckState $state, Ast\ClassDecl $decl
  * Whether a type reference names an associated type family.
  *
  * A module's own data type or type synonym shadows an imported associated
- * family with the same spelling (`Item` in `Test.Hspec.Core.Tree` next to
+ * family with the same spelling (`Item` in `Test.MSpec.Core.Tree` next to
  * `Moggi.IsList.Item`). The family table is flat by short name, so check the
  * local declaration before treating the reference as the family.
  */

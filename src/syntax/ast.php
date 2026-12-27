@@ -153,7 +153,7 @@ function desugarEnumFromThenTo(AstNode $from, AstNode $then, AstNode $to): AstNo
  * The qualifiers are recorded on the result so the formatter can print the comprehension the
  * author wrote; without them `[x | x <- xs]` would come back as `concatMap (\x -> [x]) xs`.
  *
- * @param list<QualGen|QualGuard> $qualifiers
+ * @param list<QualGen|QualGuard|QualLet> $qualifiers
  */
 function desugarListComp(AstNode $expr, array $qualifiers): AstNode
 {
@@ -168,7 +168,7 @@ function desugarListComp(AstNode $expr, array $qualifiers): AstNode
 /**
  * The desugaring itself; {@see desugarListComp()} records the sugar on what this returns.
  *
- * @param list<QualGen|QualGuard> $qualifiers
+ * @param list<QualGen|QualGuard|QualLet> $qualifiers
  */
 function desugarListCompShape(AstNode $expr, array $qualifiers): AstNode
 {
@@ -192,6 +192,10 @@ function desugarListCompShape(AstNode $expr, array $qualifiers): AstNode
     }
 
     $inner = desugarListCompShape($expr, $rest);
+
+    if ($qual instanceof QualLet) {
+        return new LetExpr($qual->bindings, $inner);
+    }
 
     if (! $qual instanceof QualGuard) {
         throw new \InvalidArgumentException('list comprehension qualifier must be a guard');

@@ -431,7 +431,7 @@ program
     constructor Id
       field  :: a
     deriving (Functor)
-  function map :: t82 -> t80 -> Id t82 -> Id t80
+  function map :: t86 -> t84 -> Id t86 -> Id t84
     pat_var __f
     pat_var __x
     case
@@ -444,7 +444,7 @@ program
           apply
             variable __f
             variable __v0
-  function __ev_Typeable_Id_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t84 -> TypeRep Id t84
+  function __ev_Typeable_Id_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t88 -> TypeRep Id t88
     pat_var __ev_Typeable
     apply
       apply

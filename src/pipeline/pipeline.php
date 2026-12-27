@@ -106,7 +106,7 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
         // iteration for every tail-recursive loop the source writes. `--no-opt` asks for an
         // unoptimized pipeline, not for a program the host may not be able to run.
         $irOpt = new Module(
-            lowerSelfTailCalls(legalizeCallables($ir->functions)),
+            lowerSelfTailCalls(legalizeCallables($ir->functions, true)),
             $ir->data,
             $ir->instanceEvidence,
             $ir->entry,

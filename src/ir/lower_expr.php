@@ -28,6 +28,7 @@ use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\Modules\intrinsicNameFor;
 use function Moggi\Modules\isQualifiedSymbol;
 use function Moggi\Semantics\Exhaustiveness\guardIsConstantTrue;
+use function Moggi\Semantics\IntrinsicRegistry\ioPrimopRole;
 use function Moggi\Semantics\IntrinsicRegistry\isIoExceptionPrimop;
 use function Moggi\Semantics\IntrinsicRegistry\isShortCircuitPrimop;
 use function Moggi\Semantics\IntrinsicRegistry\primopForPublicOperator;
@@ -930,11 +931,19 @@ function lowerIntrinsicValue(string $name, array $astArgs, Ast\AstNode $node, Lo
                 $args[] = new Local($param);
             }
 
-            return new Intrinsic(
-                $name,
-                $args,
-                srcLocFromAst($node, $ctx->moduleName, $fnCtx->functionName, $ctx->sourceFile),
-            );
+            $loc = srcLocFromAst($node, $ctx->moduleName, $fnCtx->functionName, $ctx->sourceFile);
+            $role = ioPrimopRole($name);
+            if ($role === 'io-action' || $role === 'io-mfix' || $role === 'io-pure') {
+                $items = $fnCtx->items;
+                $fnCtx->items = [];
+                $value = $role === 'io-pure'
+                    ? ($args[0] ?? new Unit())
+                    : new Intrinsic($name, $args, $loc);
+
+                return emitActionBox($node, $items, $value, $fnCtx);
+            }
+
+            return new Intrinsic($name, $args, $loc);
         },
         $node,
         $ctx,

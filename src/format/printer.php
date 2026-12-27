@@ -476,7 +476,8 @@ function printImport(Ast\ImportDecl $import): Doc
 /** No space before a class's method sublist: `Maybe(Just, Nothing)`. */
 function importItem(Ast\ImportItem $item): string
 {
-    $name = ($item->pattern ? 'pattern ' : '') . printedName($item->name);
+    $prefix = $item->pattern ? 'pattern ' : ($item->typeNamespace ? 'type ' : '');
+    $name = $prefix . printedName($item->name);
     $alias = $item->asName === null ? '' : ' as ' . printedName($item->asName);
     $methods = $item->methods;
     if ($methods === null) {
@@ -3140,6 +3141,12 @@ function listCompInlineDoc(array $comp, bool $comments): Doc
         if ($qualifier instanceof Ast\QualGen) {
             $prefix .= printPattern($qualifier->pattern) . ' <- ';
         }
+        if ($qualifier instanceof Ast\QualLet) {
+            $parts[] = Doc::text($prefix);
+            $parts[] = Doc::text(qualifierLetText($qualifier));
+
+            continue;
+        }
         $parts[] = Doc::text($prefix);
         $parts[] = comprehensionPartDoc($qualifier->expr, $comments);
     }
@@ -3264,6 +3271,12 @@ function brokenListCompDoc(array $comp): Doc
             $parts[] = Doc::line();
             $parts[] = Doc::text('  ' . $prefix);
         }
+        if ($qualifier instanceof Ast\QualLet) {
+            $parts[] = Doc::text(qualifierLetText($qualifier));
+            $parts[] = trailingDoc($trailing, false);
+
+            continue;
+        }
         $parts[] = expressionDoc($qualifier->expr);
         $parts[] = trailingDoc($trailing, containsBlock($qualifier->expr));
     }
@@ -3317,8 +3330,24 @@ function comprehensionQualifierStart(Ast\AstNode $qualifier): array
     if ($qualifier instanceof Ast\QualGuard) {
         return [$qualifier->expr->line, $qualifier->expr->col];
     }
+    if ($qualifier instanceof Ast\QualLet && $qualifier->bindings !== []) {
+        $first = $qualifier->bindings[0];
+
+        return [$first->line, $first->col];
+    }
 
     return [$qualifier->line, $qualifier->col];
+}
+
+/** Render a comprehension's `let` qualifier on one line. */
+function qualifierLetText(Ast\QualLet $qualifier): string
+{
+    $parts = [];
+    foreach ($qualifier->bindings as $binding) {
+        $parts[] = renderFlat(printBinding($binding));
+    }
+
+    return 'let ' . \implode('; ', $parts);
 }
 
 function comprehensionTrailingLimit(int $line, Ast\AstNode $next): int
@@ -3335,6 +3364,11 @@ function comprehensionQualifierLine(Ast\AstNode $qualifier): int
     }
     if ($qualifier instanceof Ast\QualGuard) {
         return $qualifier->expr->line;
+    }
+    if ($qualifier instanceof Ast\QualLet && $qualifier->bindings !== []) {
+        $last = $qualifier->bindings[\count($qualifier->bindings) - 1];
+
+        return $last->line;
     }
 
     return $qualifier->line;

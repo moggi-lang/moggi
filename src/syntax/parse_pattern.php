@@ -277,6 +277,11 @@ function parsePatternParen(ParserState $state): Ast\AstNode
     }
 
     $first = parsePattern($state);
+    $patternType = null;
+    if (isAt($state, TokenKind::Op, 0, '::')) {
+        advance($state);
+        $patternType = parseType($state);
+    }
 
     if (isAt($state, TokenKind::Comma)) {
         $elements = [$first];
@@ -299,6 +304,9 @@ function parsePatternParen(ParserState $state): Ast\AstNode
     }
 
     expect($state, TokenKind::RParen);
+    if ($patternType !== null) {
+        $first->patternType = $patternType;
+    }
 
     return $pattern;
 }
