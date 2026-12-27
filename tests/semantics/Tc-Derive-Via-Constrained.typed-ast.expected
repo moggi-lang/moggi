@@ -92,7 +92,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_Pair_1__m_b0000ec1c8_show :: __Dict_Show t45 -> Pair t45 -> String
+  function __ev_Show_Pair_1__m_b0000ec1c8_show :: __Dict_Show t40 -> Pair t40 -> String
     pat_var __ev_Show
     pat_con Pair
       pat_var a
@@ -108,7 +108,7 @@ program
           apply
             evidence_method Show.show evidence=__ev_Show nullary=0
             variable b
-  function __ev_Show_Pair_1__m_b0000ec1c8_showsPrec :: __Dict_Show t45 -> Int -> Pair t45 -> String -> String
+  function __ev_Show_Pair_1__m_b0000ec1c8_showsPrec :: __Dict_Show t40 -> Int -> Pair t40 -> String -> String
     pat_var __ev_Show
     pat_wild _
     pat_var x
@@ -119,7 +119,7 @@ program
           instance Pair a module=Main
         variable x
       variable s
-  function __ev_Show_Pair_1__m_b0000ec1c8_showList :: __Dict_Show t45 -> [Pair t45] -> String -> String
+  function __ev_Show_Pair_1__m_b0000ec1c8_showList :: __Dict_Show t40 -> [Pair t40] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s
@@ -132,7 +132,7 @@ program
             evidence_ref Show Pair a module=Main
         variable ls
       variable s
-  function __ev_Eq_WrappedPair_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq Pair t73 -> WrappedPair t73 -> WrappedPair t73 -> Bool
+  function __ev_Eq_WrappedPair_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq Pair t63 -> WrappedPair t63 -> WrappedPair t63 -> Bool
     pat_var __ev_Eq
     pat_con WrappedPair
       pat_var __v0
@@ -143,7 +143,7 @@ program
         evidence_method Eq.== evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Eq_WrappedPair_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq Pair t73 -> WrappedPair t73 -> WrappedPair t73 -> Bool
+  function __ev_Eq_WrappedPair_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq Pair t63 -> WrappedPair t63 -> WrappedPair t63 -> Bool
     pat_var __ev_Eq
     pat_con WrappedPair
       pat_var __v0
@@ -154,7 +154,7 @@ program
         evidence_method Eq./= evidence=__ev_Eq nullary=0
         variable __v0
       variable __v1
-  function __ev_Show_WrappedPair_1__m_b0000ec1c8_showsPrec :: __Dict_Show Pair t88 -> Int -> WrappedPair t88 -> String -> String
+  function __ev_Show_WrappedPair_1__m_b0000ec1c8_showsPrec :: __Dict_Show Pair t79 -> Int -> WrappedPair t79 -> String -> String
     pat_var __ev_Show
     pat_var __v0
     pat_con WrappedPair
@@ -167,14 +167,14 @@ program
           variable __v0
         variable __v1
       variable __v2
-  function __ev_Show_WrappedPair_1__m_b0000ec1c8_show :: __Dict_Show Pair t88 -> WrappedPair t88 -> String
+  function __ev_Show_WrappedPair_1__m_b0000ec1c8_show :: __Dict_Show Pair t79 -> WrappedPair t79 -> String
     pat_var __ev_Show
     pat_con WrappedPair
       pat_var __v0
     apply
       evidence_method Show.show evidence=__ev_Show nullary=0
       variable __v0
-  function __ev_Show_WrappedPair_1__m_b0000ec1c8_showList :: __Dict_Show Pair t88 -> [WrappedPair t88] -> String -> String
+  function __ev_Show_WrappedPair_1__m_b0000ec1c8_showList :: __Dict_Show Pair t79 -> [WrappedPair t79] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s

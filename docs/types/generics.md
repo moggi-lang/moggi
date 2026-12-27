@@ -162,7 +162,8 @@ The JSON package is a separate library root. In a checkout, add it (and its
 dependency) with `--lib`:
 
 ```bash
-moggi run app.mog --lib libraries/json/src --lib libraries/containers/src
+moggi compile app.mog --lib libraries/json/src --lib libraries/containers/src -o app.phar
+php app.phar
 ```
 
 In a package, declare the dependency and build with `moggi build`; the

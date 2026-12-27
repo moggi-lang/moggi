@@ -1,0 +1,11 @@
+import System.IO (putStrLn)
+
+-- A `\case` is a lambda whose alternatives sit at its own offside, and the
+-- statement after it belongs to the enclosing `do` block, not to the last
+-- alternative.
+report :: [Int] -> IO ()
+report xs = do
+  mapM_ (\ case
+    0 -> putStrLn "zero"
+    _ -> putStrLn "other") xs
+  putStrLn "done"

@@ -1,0 +1,27 @@
+module Main where
+
+-- `Integral` has methods whose result holds the parameter twice
+-- (`quotRem :: a -> a -> (a, a)`), so the derived instance cannot rewrap the
+-- result with one mapping: each occurrence goes back through the constructor.
+newtype Wrap = Wrap Int
+  deriving (Eq, Ord, Num, Real, Integral, Enum)
+
+unwrap :: Wrap -> Int
+unwrap (Wrap n) = n
+
+main :: IO ()
+main = do
+  let a = Wrap 7
+  let b = Wrap 3
+  print (unwrap (quot a b))
+  print (unwrap (rem a b))
+  print (unwrap (div a b))
+  print (unwrap (mod a b))
+  let (q, r) = quotRem a b
+  print (unwrap q)
+  print (unwrap r)
+  let (d, m) = divMod a b
+  print (unwrap d)
+  print (unwrap m)
+  print (fromEnum (Wrap 2))
+  print (toInteger a)

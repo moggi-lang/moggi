@@ -262,8 +262,14 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\TypeAsc::class => letExprFreeVarsSet($expr->expr, $bound),
         Ast\Apply::class => letExprFreeVarsSet($expr->function, $bound)
             + letExprFreeVarsSet($expr->argument, $bound),
+        // The operator is a free name too: `xs `go` ys` in a `where` block is a
+        // use of that block's `go`, and a group whose only self-reference is
+        // written infix is still recursive. A name no binding of the group
+        // spells induces no dependency, so an imported or class method operator
+        // costs nothing.
         Ast\Infix::class => letExprFreeVarsSet($expr->left, $bound)
-            + letExprFreeVarsSet($expr->right, $bound),
+            + letExprFreeVarsSet($expr->right, $bound)
+            + (isset($bound[$expr->operator]) ? [] : [$expr->operator => true]),
         Ast\Lambda::class => letExprFreeVarsSet(
             $expr->body,
             $bound + patternBoundNamesInLambdaParams($expr->params),
@@ -293,6 +299,9 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\FieldAccess::class => letExprFreeVarsSet($expr->object, $bound),
         Ast\IntrinsicCall::class,
         Ast\ForeignCall::class => letExprFreeVarsInList($expr->args, $bound),
+        // Before inference a `do` has no desugared form yet, so its statements
+        // are walked directly: a where-binding that a do statement names is a
+        // dependency of the binding, and the group has to order it first.
         Ast\DoExpr::class => $expr->desugared !== null
             ? letExprFreeVarsSet($expr->desugared, $bound)
             : letExprFreeVarsInDoStmts($expr->stmts, $bound),
@@ -430,10 +439,65 @@ function letExprFreeVarsInCase(Ast\CaseExpr $expr, array $bound): array
 {
     $free = letExprFreeVarsSet($expr->scrutinee, $bound);
     foreach ($expr->alts as $alt) {
+        // A view pattern's expression is evaluated at the match, so a name it
+        // uses is a free variable of the alternative, exactly like the body's.
+        $free += letPatternFreeVarsSet($alt->pattern, $bound);
         $free += letExprFreeVarsSet($alt->body, $bound + patternBoundNames($alt->pattern));
     }
 
     return $free;
+}
+
+/**
+ * Free variables of the expressions a pattern evaluates (its view functions).
+ *
+ * @param array<string, true> $bound
+ * @return array<string, true>
+ */
+function letPatternFreeVarsSet(Ast\AstNode $pattern, array $bound): array
+{
+    if ($pattern instanceof Ast\PatView) {
+        return letExprFreeVarsSet($pattern->expression, $bound + patternBoundNames($pattern->pattern))
+            + letPatternFreeVarsSet($pattern->pattern, $bound);
+    }
+
+    if ($pattern instanceof Ast\PatAs) {
+        return letPatternFreeVarsSet($pattern->pattern, $bound + [$pattern->name => true]);
+    }
+
+    if ($pattern instanceof Ast\PatCon) {
+        $free = [];
+        foreach ($pattern->args as $arg) {
+            $free += letPatternFreeVarsSet($arg, $bound);
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatRecord) {
+        $free = [];
+        foreach ($pattern->fields as $field) {
+            $free += letPatternFreeVarsSet($field->pattern, $bound);
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatTuple) {
+        $free = [];
+        foreach ($pattern->elements as $element) {
+            $free += letPatternFreeVarsSet($element, $bound);
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatCons) {
+        return letPatternFreeVarsSet($pattern->head, $bound)
+            + letPatternFreeVarsSet($pattern->tail, $bound);
+    }
+
+    return [];
 }
 
 /**

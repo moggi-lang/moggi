@@ -1,0 +1,17 @@
+module Reexport (
+  module Data.Eq
+, module Data.Semigroup
+) where
+
+import Data.Eq
+import Data.Semigroup
+
+-- `module M` re-exports what `import M` selected, classes included: `Eq` and
+-- `Semigroup` themselves must be reachable through this module, not just their
+-- methods.
+
+same :: Int -> Int -> Bool
+same = (==)
+
+joined :: [Int] -> [Int] -> [Int]
+joined = (<>)

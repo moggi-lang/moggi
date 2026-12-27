@@ -1263,7 +1263,7 @@ function matchArmPatternBoundNames(IR\Pattern $pattern): array
 
         return $names;
     }
-    if ($pattern instanceof IR\PatCons) {
+    if ($pattern instanceof IR\PatCons || $pattern instanceof IR\PatStringCons) {
         return [...matchArmPatternBoundNames($pattern->head), ...matchArmPatternBoundNames($pattern->tail)];
     }
     if ($pattern instanceof IR\PatAs) {

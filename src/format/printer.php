@@ -155,12 +155,23 @@ function printProgram(Ast\Program $program, array $importedFixity = []): string
 
     if ($program->fixityDecls !== []) {
         $lines = [];
+        $docIndex = 0;
+        $fixityDocCount = \count($program->fixityDocs);
         foreach ($program->fixityDecls as $decl) {
             $keyword = match ($decl['assoc']) {
                 'l', 'infixl' => 'infixl',
                 'r', 'infixr' => 'infixr',
                 default => 'infix',
             };
+            if ($docIndex < $fixityDocCount) {
+                $candidate = $program->fixityDocs[$docIndex];
+                if ($candidate['assoc'] === $decl['assoc']
+                    && $candidate['precedence'] === $decl['precedence']
+                    && $candidate['operators'] === $decl['operators']) {
+                    $lines[] = render(docComment($candidate['doc']));
+                    ++$docIndex;
+                }
+            }
             $operators = [];
             foreach ($decl['operators'] as $operator) {
                 $operators[] = infixOperator($operator);
@@ -180,6 +191,23 @@ function printProgram(Ast\Program $program, array $importedFixity = []): string
             $rendered = '';
             foreach (commentLines(Trivia::takeBefore($item->line, $item->col), 0) as $line) {
                 $rendered .= $line . "\n";
+            }
+
+            // A signature of a group (`a, b :: τ`) is printed together with the
+            // first name of the group, so the others' signatures print nothing.
+            // The names of a pattern binding are the same: the binding is
+            // printed once, with the first of them.
+            if ($item instanceof Ast\FunctionDecl
+                && (($item->signatureOnly
+                    && $item->sharedSignatureNames !== null
+                    && $item->sharedSignaturePosition > 0)
+                    || $item->patternBindingContinuation)
+            ) {
+                if ($rendered !== '') {
+                    $decls[] = \rtrim($rendered);
+                }
+
+                continue;
             }
 
             $declaration = render(printDeclaration($item));
@@ -300,8 +328,9 @@ function printHeader(Ast\Program $program): Doc
         $comments = isset($export['line'], $export['col'])
             ? Trivia::takeBefore((int) $export['line'], (int) $export['col'])
             : [];
-        $commented = $commented || $comments !== [];
-        $items[] = ['comments' => $comments, 'text' => exportItem($export)];
+        $doc = \is_string($export['doc'] ?? null) && \trim($export['doc']) !== '' ? $export['doc'] : null;
+        $commented = $commented || $comments !== [] || $doc !== null;
+        $items[] = ['comments' => $comments, 'doc' => $doc, 'text' => exportItem($export)];
     }
 
     $names = [];
@@ -315,13 +344,21 @@ function printHeader(Ast\Program $program): Doc
 
     $lines = [];
     foreach ($items as $index => $item) {
-        if ($item['comments'] === []) {
+        if ($item['comments'] === [] && $item['doc'] === null) {
             $lines[] = Doc::text(($index === 0 ? '( ' : ', ') . $item['text']);
 
             continue;
         }
-        foreach (commentLines($item['comments'], 0) as $which => $comment) {
-            $lines[] = Doc::text($index === 0 && $which === 0 ? '( ' . $comment : '  ' . $comment);
+        $emitted = false;
+        foreach (commentLines($item['comments'], 0) as $comment) {
+            $lines[] = Doc::text($index === 0 && ! $emitted ? '( ' . $comment : '  ' . $comment);
+            $emitted = true;
+        }
+        if ($item['doc'] !== null) {
+            foreach (docCommentLines($item['doc']) as $rendered) {
+                $lines[] = Doc::text($index === 0 && ! $emitted ? '( ' . $rendered : '  ' . $rendered);
+                $emitted = true;
+            }
         }
         $lines[] = Doc::text(($index === 0 ? '  ' : ', ') . $item['text']);
     }
@@ -368,14 +405,12 @@ function printImport(Ast\ImportDecl $import): Doc
 {
     $head = 'import ' . \implode('.', $import->path);
 
+    $hiding = $import->hiding !== [];
     $list = null;
     if ($import->items !== []) {
         $list = $import->items;
-    } elseif ($import->hiding !== []) {
-        $head .= ' hiding';
+    } elseif ($hiding) {
         $list = $import->hiding;
-    } elseif ($import->kind === 'named') {
-        $head .= ' ()';
     }
 
     $items = [];
@@ -391,8 +426,32 @@ function printImport(Ast\ImportDecl $import): Doc
         $suffix .= ' as ' . $import->asName;
     }
 
-    if ($items === []) {
+    if ($list === null) {
+        if ($import->kind === 'named') {
+            return Doc::text($head . $suffix . ' ()');
+        }
+
         return Doc::text($head . $suffix);
+    }
+
+    if ($hiding) {
+        $flat = $head . $suffix . ' hiding (' . \implode(', ', $items) . ')';
+        if (displayWidth($flat) <= WIDTH) {
+            return Doc::text($flat);
+        }
+
+        $bodyParts = [Doc::text('( ' . $items[0])];
+        for ($index = 1, $count = \count($items); $index < $count; ++$index) {
+            $bodyParts[] = Doc::line();
+            $bodyParts[] = Doc::text(', ' . $items[$index]);
+        }
+        $bodyParts[] = Doc::line();
+        $bodyParts[] = Doc::text(')');
+
+        return Doc::concat([
+            Doc::text($head . $suffix . ' hiding'),
+            Doc::nest(2, Doc::concat([Doc::line(), Doc::concat($bodyParts)])),
+        ]);
     }
 
     $flat = $head . ' (' . \implode(', ', $items) . ')' . $suffix;
@@ -463,16 +522,31 @@ function appendToFirstLine(string $text, string $comment): string
     return \substr($text, 0, $newline) . ' ' . $comment . \substr($text, $newline);
 }
 
+/**
+ * A doc comment as source lines: `-- |` on the first, `--` on the rest.
+ *
+ * The lexeme holds the text without markers, so the first element is empty for
+ * a bare `-- |`. Only trailing whitespace is dropped; trimming the whole comment
+ * would fold `-- |` and its first text line together.
+ *
+ * @return list<string>
+ */
+function docCommentLines(string $doc): array
+{
+    $lines = \explode("\n", \rtrim($doc));
+    $out = [];
+    foreach ($lines as $which => $line) {
+        $prefix = $which === 0 ? '-- |' : '--';
+        $out[] = \rtrim($prefix . ($line === '' ? '' : ' ' . $line));
+    }
+
+    return $out;
+}
+
 /** A doc comment as source: `-- |` on the first line, `--` on the rest. */
 function docComment(string $doc): Doc
 {
-    $lines = \explode("\n", \trim($doc));
-    $docs = [\rtrim('-- | ' . \array_shift($lines))];
-    foreach ($lines as $line) {
-        $docs[] = \rtrim('-- ' . $line);
-    }
-
-    return joinLines(\array_map(text(...), $docs));
+    return joinLines(\array_map(text(...), docCommentLines($doc)));
 }
 
 function printDeclarationBody(Ast\AstNode $item): Doc
@@ -734,8 +808,27 @@ function printFunction(Ast\FunctionDecl $function): Doc
     $name = printedName($function->name);
     $infix = $function->infixDefinition ? $function->name : null;
 
-    if ($function->type !== null) {
-        $docs[] = signature($name, $function->type);
+    // `a, b :: τ` is one signature for all its names and is printed once, with
+    // the first of them; every later name contributes only its binding.
+    $sharedFirst = $function->sharedSignatureNames !== null
+        && $function->sharedSignaturePosition === 0;
+    $sharedContinuation = $function->sharedSignatureNames !== null
+        && $function->sharedSignaturePosition > 0;
+
+    if ($function->type !== null && ! $sharedContinuation) {
+        $docs[] = signature(
+            $sharedFirst
+                ? \implode(', ', \array_map(printedName(...), $function->sharedSignatureNames))
+                : $name,
+            $function->type,
+        );
+    }
+
+    if ($function->sourcePatternBinding !== null) {
+        [$pattern, $value] = $function->sourcePatternBinding;
+        $docs[] = binding(printPattern($pattern), [], $value);
+
+        return joinLines($docs);
     }
 
     if ($function->signatureOnly) {
@@ -765,7 +858,17 @@ function printFunction(Ast\FunctionDecl $function): Doc
  */
 function printedName(string $name): string
 {
-    if (\preg_match('/^[A-Za-z_][A-Za-z0-9_\x27]*#?$/', $name) === 1) {
+    // A plain name, or a qualified one -- `M.name` is a legal export entry and
+    // parenthesizing it gave `(M.name)`, which does not parse back.
+    if (\preg_match('/^[A-Za-z_][A-Za-z0-9_\x27]*#?(\.[A-Za-z_][A-Za-z0-9_\x27]*#?)*$/', $name) === 1) {
+        return $name;
+    }
+
+    // A hiding list keeps a type's own group -- `Item(..)` -- so the exporter can
+    // expand it, and that is already written; wrapping it again gave
+    // `(FormatConfig(..))`, which does not parse back. Anything else that is not a
+    // plain name is an operator, and an operator is parenthesized.
+    if (\str_contains($name, '(')) {
         return $name;
     }
 
@@ -801,9 +904,9 @@ function breakSignature(string $name, Ast\TypeNode $type): Doc
         $node = $node->body;
     }
 
-    $constraints = [];
-    if ($node instanceof Ast\TypeConstrained) {
-        $constraints = $node->constraints;
+    $contexts = [];
+    while ($node instanceof Ast\TypeConstrained) {
+        $contexts[] = printedContext($node->constraints);
         $node = $node->body;
     }
 
@@ -818,20 +921,20 @@ function breakSignature(string $name, Ast\TypeNode $type): Doc
         return Doc::text($name . ' :: ' . printType($type));
     }
 
-    $context = $constraints === [] ? null : printedContext($constraints);
-
     $lines = [];
     if ($forall !== null) {
         $lines[] = ':: forall ' . printedTypeBinders($forall) . '.';
-        if ($context !== null) {
-            $lines[] = '   ' . $context;
+        foreach ($contexts as $index => $context) {
+            $lines[] = ($index === 0 ? '   ' : '=> ') . $context;
         }
-    } elseif ($context !== null) {
-        $lines[] = ':: ' . $context;
+    } else {
+        foreach ($contexts as $index => $context) {
+            $lines[] = ($index === 0 ? ':: ' : '=> ') . $context;
+        }
     }
 
     $first = \array_shift($segments);
-    if ($context !== null) {
+    if ($contexts !== []) {
         $lines[] = '=> ' . printedTypeSegment($first);
     } else {
         $lines[] = ($lines === [] ? ':: ' : '   ') . printedTypeSegment($first);
@@ -1186,6 +1289,17 @@ function brokenApplyDoc(Ast\Apply $apply, int $indent): Doc
 {
     [$head, $args] = splitApply($apply);
 
+    if ($head instanceof Ast\QualifiedRef && ! isConstructorName($head->name) && \count($args) >= 2) {
+        $first = \array_shift($args);
+        $parts = [argumentDoc($first), Doc::text(' `' . $head->module . '.' . $head->name . '`')];
+        foreach ($args as $argument) {
+            $parts[] = Doc::text(' ');
+            $parts[] = argumentDoc($argument);
+        }
+
+        return Doc::concat($parts);
+    }
+
     $headText = measureInline($head);
     if (! isAtomicExpression($head)) {
         $headText = '(' . $headText . ')';
@@ -1292,6 +1406,10 @@ function brokenRecordDoc(Ast\RecordCon $record): Doc
         $parts[] = Doc::line();
         $parts[] = Doc::text(($index === 0 ? '  { ' : '  , ') . $field->name . ' = ');
         $parts[] = brokenExpressionDoc($field->expr, 6 + displayWidth($field->name));
+        $trailing = Trivia::takeTrailing($field->expr->line ?? 0);
+        if ($trailing !== null && ! containsBlock($field->expr)) {
+            $parts[] = Doc::text(' ' . $trailing['text']);
+        }
     }
     $parts[] = Doc::line();
     $parts[] = Doc::text('  }');
@@ -1614,7 +1732,10 @@ function letDoc(Ast\LetExpr $let): Doc
         if ($index !== 0) {
             $docs[] = Doc::line();
         }
-        if ($binding->functionBinding) {
+        $value = $binding->value;
+        $hasGuards = $value instanceof Ast\GuardsExpr
+            || ($value instanceof Ast\TypeAsc && $value->expr instanceof Ast\GuardsExpr);
+        if ($binding->functionBinding || $hasGuards) {
             $docs[] = Doc::text($index === 0 ? 'let ' : '    ');
             $docs[] = Doc::align(printBinding($binding));
 
@@ -1738,9 +1859,6 @@ function doExpressionDoc(Ast\DoExpr $do): Doc
             $body[] = Doc::line();
             $body[] = Doc::text($line);
         }
-        $trailing = Trivia::takeTrailing($stmt->line ?? 0);
-        $suffix = $trailing === null ? '' : ' ' . $trailing['text'];
-
         if ($stmt instanceof Ast\DoLet && doLetHasBlock($stmt)) {
             
             
@@ -1752,17 +1870,18 @@ function doExpressionDoc(Ast\DoExpr $do): Doc
                 if ($index !== 0) {
                     $docs[] = Doc::line();
                 }
-                $head = ($index === 0 ? 'let ' : '    ') . printPattern($binding->pattern) . ' =';
-                if (containsBlock($binding->expr)) {
-                    
-                    
-                    $docs[] = Doc::text($head);
-                    $docs[] = Doc::nest(6, Doc::concat([Doc::line(), brokenBodyDoc($binding->expr, 4)]));
-
-                    continue;
-                }
-                $docs[] = Doc::text($head . ' ');
-                $docs[] = expressionDoc($binding->expr);
+                $synthetic = new Ast\Binding(
+                    $binding->pattern,
+                    $binding->expr,
+                    $binding->line,
+                    $binding->col,
+                    $binding->endCol,
+                );
+                $value = $binding->expr;
+                $synthetic->functionBinding = ($value instanceof Ast\Lambda && $value->params !== [])
+                    || ($value instanceof Ast\TypeAsc && $value->expr instanceof Ast\Lambda && $value->expr->params !== []);
+                $docs[] = Doc::text($index === 0 ? 'let ' : '    ');
+                $docs[] = Doc::align(printBinding($synthetic));
             }
             $body[] = Doc::line();
             $body[] = Doc::align(Doc::concat($docs));
@@ -1772,7 +1891,10 @@ function doExpressionDoc(Ast\DoExpr $do): Doc
 
         $body[] = Doc::line();
         $body[] = statementDoc($stmt, 2);
-        $body[] = Doc::text($suffix);
+        $trailing = Trivia::takeTrailing($stmt->line ?? 0);
+        if ($trailing !== null) {
+            $body[] = Doc::text(' ' . $trailing['text']);
+        }
     }
 
     return Doc::concat([Doc::text('do'), Doc::nest(2, Doc::concat($body))]);
@@ -1864,18 +1986,30 @@ function printBinding(Ast\AstNode $binding): Doc
     $pattern = $binding->pattern;
     if ($pattern instanceof Ast\PatVar) {
         $value = $binding->value;
+        $name = printedName($pattern->name);
+        $infix = isSymbolicName($pattern->name) ? $pattern->name : null;
         if ($binding->functionBinding && $value instanceof Ast\TypeAsc && $value->expr instanceof Ast\Lambda
             && $value->expr->params !== []) {
             return joinLines([
-                signature($pattern->name, $value->type),
-                binding($pattern->name, $value->expr->params, $value->expr->body),
+                signature($name, $value->type),
+                binding($name, $value->expr->params, $value->expr->body, $infix),
             ]);
         }
         if ($binding->functionBinding && $value instanceof Ast\Lambda && $value->params !== []) {
-            return binding($pattern->name, $value->params, $value->body);
+            return binding($name, $value->params, $value->body, $infix);
+        }
+        if ($value instanceof Ast\TypeAsc
+            && ($value->expr instanceof Ast\Where || $value->expr instanceof Ast\GuardsExpr)) {
+            // A signature over a body that cannot be parenthesized: `(expr) :: T` is
+            // not a `where` block's form, so the two declarations are printed again
+            // instead of being folded into one annotated expression.
+            return joinLines([
+                signature($name, $value->type),
+                binding($name, [], $value->expr),
+            ]);
         }
 
-        return binding($pattern->name, [], $value);
+        return binding($name, [], $value);
     }
 
     return binding(printParam($pattern), [], $binding->value);
@@ -1913,6 +2047,13 @@ function printData(Ast\DataDecl $data): Doc
             $gadt = false;
 
             break;
+        }
+        foreach ($constructor->fields as $field) {
+            if ($field->name === '') {
+                $gadt = false;
+
+                break 2;
+            }
         }
     }
     if ($gadt) {
@@ -1986,7 +2127,39 @@ function printData(Ast\DataDecl $data): Doc
             }
             $ctorDoc = $ctor->doc ?? null;
             $marker = $index === 0 ? '= ' : '| ';
-            if (! \is_string($ctorDoc) || \trim($ctorDoc) === '') {
+            $hasFieldDocs = false;
+            foreach ($ctor->fields as $field) {
+                if (\is_string($field->doc ?? null) && \trim($field->doc) !== '') {
+                    $hasFieldDocs = true;
+
+                    break;
+                }
+            }
+            if ($ctor->isRecord() && $hasFieldDocs) {
+                if (! \is_string($ctorDoc) || \trim($ctorDoc) === '') {
+                    $ctorLines[] = Doc::text($marker . $ctor->name);
+                } else {
+                    foreach (\explode("\n", \trim($ctorDoc)) as $line => $text) {
+                        $ctorLines[] = Doc::text(\rtrim(($line === 0 ? $marker . '-- | ' : '  -- ') . $text));
+                    }
+                    $ctorLines[] = Doc::text('  ' . $ctor->name);
+                }
+                foreach ($ctor->fields as $fieldIndex => $field) {
+                    $fieldMarker = $fieldIndex === 0 ? '  { ' : '  , ';
+                    $fieldText = $field->name . ' :: ' . printType($field->type);
+                    $fieldDoc = \is_string($field->doc ?? null) ? \trim($field->doc) : '';
+                    if ($fieldDoc === '') {
+                        $ctorLines[] = Doc::text($fieldMarker . $fieldText);
+
+                        continue;
+                    }
+                    foreach (\explode("\n", $fieldDoc) as $line => $text) {
+                        $ctorLines[] = Doc::text(\rtrim(($line === 0 ? $fieldMarker . '-- | ' : '    -- ') . $text));
+                    }
+                    $ctorLines[] = Doc::text('    ' . $fieldText);
+                }
+                $ctorLines[] = Doc::text('  }');
+            } elseif (! \is_string($ctorDoc) || \trim($ctorDoc) === '') {
                 $ctorLines[] = Doc::text($marker . $constructor);
             } elseif ($ctor->docIsTrailing) {
                 $ctorLines[] = Doc::text($marker . $constructor);
@@ -2156,6 +2329,12 @@ function printExistentialConstructor(Ast\ConstructorDecl $constructor, array $pa
         $signature = $signature->body;
     }
 
+    $context = '';
+    if ($signature instanceof Ast\TypeConstrained) {
+        $context = printedContext($signature->constraints) . ' => ';
+        $signature = $signature->body;
+    }
+
     $fields = [];
     while ($signature instanceof Ast\TypeArrow) {
         $printed = printType($signature->from);
@@ -2163,7 +2342,7 @@ function printExistentialConstructor(Ast\ConstructorDecl $constructor, array $pa
         $signature = $signature->to;
     }
 
-    return $forall . printedName($constructor->name) . ($fields === [] ? '' : ' ' . \implode(' ', $fields));
+    return $forall . $context . printedName($constructor->name) . ($fields === [] ? '' : ' ' . \implode(' ', $fields));
 }
 
 /** Whether a constructor field's type needs parentheses to stay one field. */
@@ -2233,9 +2412,13 @@ function printClass(Ast\ClassDecl $class): Doc
         foreach (commentLines(Trivia::takeBefore($associated->line, $associated->col), 2) as $line) {
             $members[] = Doc::text($line);
         }
+        if (\is_string($associated->doc) && \trim($associated->doc) !== '') {
+            $members[] = docComment($associated->doc);
+        }
         $params = $associated->params === [] ? '' : ' ' . \implode(' ', $associated->params);
         $kind = $associated->resultKind === null ? '' : ' :: ' . printKind($associated->resultKind);
-        $members[] = Doc::text('type ' . $associated->name . $params . $kind);
+        $default = $associated->default === null ? '' : ' = ' . printType($associated->default);
+        $members[] = Doc::text('type ' . $associated->name . $params . $kind . $default);
     }
     $typeMembers = \count($members);
     $methodEnds = [];
@@ -2252,7 +2435,14 @@ function printClass(Ast\ClassDecl $class): Doc
         if (\is_string($method->doc) && \trim($method->doc) !== '') {
             $members[] = docComment($method->doc);
         }
-        $members[] = signature(printedName($method->name), $method->type);
+        if ($method->sharedSignatureNames !== null && $method->sharedSignaturePosition === 0) {
+            $members[] = signature(
+                \implode(', ', \array_map(printedName(...), $method->sharedSignatureNames)),
+                $method->type,
+            );
+        } elseif ($method->sharedSignatureNames === null) {
+            $members[] = signature(printedName($method->name), $method->type);
+        }
         if ($method->body !== null) {
             $members[] = binding(
                 printedName($method->name),
@@ -2654,6 +2844,9 @@ function printPattern(Ast\AstNode $pattern): string
     if ($pattern instanceof Ast\PatWild) {
         return '_';
     }
+    if ($pattern instanceof Ast\PatAs) {
+        return $pattern->name . '@' . patternArgument($pattern->pattern);
+    }
     if ($pattern instanceof Ast\PatLit) {
         if (\is_string($pattern->value)) {
             return literalString($pattern->value);
@@ -2796,6 +2989,7 @@ function containsBlock(mixed $value): bool
     }
 
     $result = $value instanceof Ast\CaseExpr || $value instanceof Ast\DoExpr || $value instanceof Ast\Where
+        || $value instanceof Ast\GuardsExpr
         || ($value instanceof Ast\LetExpr && ! isSingleVariableBinding($value));
     if (! $result) {
         foreach ($value->childValues() as $child) {
@@ -3162,6 +3356,17 @@ function trailingDoc(?array $trailing, bool $block): Doc
 function applyDoc(Ast\Apply $apply): Doc
 {
     [$head, $args] = splitApply($apply);
+
+    if ($head instanceof Ast\QualifiedRef && ! isConstructorName($head->name) && \count($args) >= 2) {
+        $first = \array_shift($args);
+        $parts = [argumentDoc($first), Doc::text(' `' . $head->module . '.' . $head->name . '`')];
+        foreach ($args as $argument) {
+            $parts[] = Doc::text(' ');
+            $parts[] = argumentDoc($argument);
+        }
+
+        return Doc::concat($parts);
+    }
 
     $parts = [];
     if (containsBlock($head) || ! isAtomicExpression($head)) {

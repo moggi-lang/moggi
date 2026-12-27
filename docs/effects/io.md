@@ -70,7 +70,7 @@ This compiles and runs; the `42` is discarded. `main :: IO a` is accepted for an
 `a`, so a function can return a value nobody reads.
 
 A `main` of a non-`IO` type is not rejected, but it is not an entry point
-either — `moggi run` reports that there is nothing to run:
+either — `moggi compile` reports that there is nothing to run:
 
 ```text
 error: no entry `main` found to run

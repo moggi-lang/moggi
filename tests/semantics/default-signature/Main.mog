@@ -1,0 +1,20 @@
+module Main where
+
+-- `default render ::` adds `Show a` to the method's requirements, so the
+-- default body `show` is checked at that richer signature and the constraint
+-- is discharged where the instance inherits the body.
+class Render a where
+  render :: a -> String
+  default render :: Show a => a -> String
+  render = show
+
+instance Render Int
+
+instance Render Bool where
+  render True = "yes"
+  render False = "no"
+
+main :: IO ()
+main = do
+  putStrLn (render (42 :: Int))
+  putStrLn (render True)

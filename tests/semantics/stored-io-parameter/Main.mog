@@ -1,0 +1,24 @@
+module Main where
+
+import System.IO (print)
+
+class C a where
+  c :: a
+
+instance C Int where
+  c = 1
+
+-- A passive action argument, including one on a class-constrained function:
+-- callers pass a dictionary explicitly before the value argument.
+pick :: C a => IO a -> Int
+pick _ = 7
+
+consume :: IO Int -> Int
+consume m = pick m
+
+main :: IO ()
+main = do
+  let local :: IO Int -> Int
+      local _ = 9
+  print (consume (pure 1))
+  print (local (pure 2))

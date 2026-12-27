@@ -336,6 +336,14 @@ function lowerIoSequence(array $stmts, LowerCtx $ctx): bool
                 return true;
             })(),
             \Moggi\IR\IoStatementKind::Expr => (function () use ($stmt, $last, $ctx): bool {
+                if ($stmt->expr instanceof Ast\GuardsExpr) {
+                    if (! $last) {
+                        throw new \RuntimeException('guarded IO body must be the last statement of its sequence');
+                    }
+
+                    return lowerIoGuards($stmt->expr, $ctx);
+                }
+
                 $form = ioStatementFormOf(statementFormNode($stmt));
 
                 if (! $last && ($form === IoStatementForm::Case || $form === IoStatementForm::Sequence)) {
@@ -858,6 +866,46 @@ function actionWorkerFor(string $callee, LowerCtx $ctx): ?string
  * node's: `IoCase` and `CaseExpr` are one family with two lowering shapes, so neither reads
  * `$alts`.
  */
+/**
+ * A guarded action body lowered as an IO match over a constant scrutinee.
+ *
+ * Each guard clause is one match arm: the guard is evaluated first and the
+ * clause's action body runs only when it holds, in source order.
+ */
+function lowerIoGuards(Ast\GuardsExpr $expr, LowerCtx $ctx): bool
+{
+    $term = plannedGuards($expr, $ctx);
+    $arms = [];
+
+    foreach ($term->clauses as $clause) {
+        $guardSite = materializeTermId($clause['guard'], $ctx);
+        $clauseBody = materializeTermId($clause['body'], $ctx);
+        $armCtx = newArmCtx($ctx, $clauseBody);
+        $armCtx->externalFnNames = $ctx->externalFnNames;
+        $armCtx->functionArity = $ctx->functionArity;
+        $armCtx->ioActionStore = $ctx->ioActionStore;
+        $guards = [lowerArmGuard($guardSite, $armCtx, [])];
+        if (! lowerIoFunctionBody($clauseBody, $armCtx)) {
+            return false;
+        }
+        $arms[] = new MatchArm(
+            new PatWild(),
+            new Block($armCtx->items),
+            $guards,
+        );
+    }
+
+    $ctx->items[] = new IoMatch(
+        new ConstInt(0),
+        $arms,
+        exhaustive: $term->lastGuard() === null
+            ? false
+            : guardIsConstantTrue(materializeTermId($term->lastGuard(), $ctx), $ctx->trueBindings),
+    );
+
+    return true;
+}
+
 function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
 {
     $term = plannedCase($expr, $ctx);

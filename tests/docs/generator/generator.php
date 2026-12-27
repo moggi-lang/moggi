@@ -324,7 +324,18 @@ assertTrue(\str_contains($ordHtml, 'comparing :: Ord b =&gt;'), 'Ord comparing s
 assertTrue(! \str_contains($ordHtml, '__Dict_'), 'Ord page hides compiler dict types');
 assertTrue(\substr_count($ordHtml, '# Source</a>') >= 5, 'Ord operations and methods show source links');
 assertTrue(\str_contains($ordHtml, 'id="v-Data.Ord.comparing"'), 'Ord comparing is indexed');
-assertTrue(\str_contains($ordHtml, 'src/Data-Ord.mog.html#L23'), 'Ord comparing links to source line');
+$comparingLine = 0;
+foreach ((array) \preg_split('/\r\n|\n|\r/', (string) \file_get_contents($root . '/libraries/base/src/Data/Ord.mog')) as $lineNo => $line) {
+    if (\preg_match('/^\s*comparing\s*::/', $line) === 1) {
+        $comparingLine = $lineNo + 1;
+        break;
+    }
+}
+assertTrue($comparingLine > 0, 'the layer source declares Ord comparing');
+assertTrue(
+    \preg_match('/id="v-Data\.Ord\.comparing".*?src\/Data-Ord\.mog\.html#L' . $comparingLine . '(?!\d)/s', $ordHtml) === 1,
+    'Ord comparing links to source line',
+);
 
 $dictScheme = new \Moggi\Semantics\TypeExpr\Scheme(
     new \Moggi\Semantics\TypeExpr\TArrow(

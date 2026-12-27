@@ -289,7 +289,24 @@ function lowerVariable(Ast\Variable $expr, LowerCtx $ctx): Operand
         return lowerIntrinsicValue($intrinsic, [], $expr, $ctx);
     }
 
-    return variableOperand($expr, $ctx);
+    $operand = variableOperand($expr, $ctx);
+    if ($operand instanceof FnRef
+        && \str_starts_with($operand->name, '__letrec')
+        && functionArityFor($operand->name, $ctx) === 0
+    ) {
+        // A nullary recursive local binding is a thunk. Its captures are
+        // supplied by the call legalizer, so referencing it evaluates the
+        // thunk; a bare function reference would have no runtime arity left
+        // for a closure partial once the captures are prepended.
+        return lowerCall(
+            $operand->name,
+            [],
+            $ctx,
+            srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile),
+        );
+    }
+
+    return $operand;
 }
 
 /**
@@ -670,6 +687,16 @@ function lowerInfix(Ast\Infix $expr, LowerCtx $ctx): Operand
 
     $args = [lowerExpr($expr->left, $ctx), lowerExpr($expr->right, $ctx)];
     $infixLoc = srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile);
+
+    // An operator that names a local binding — a `where`-block function used
+    // infix — is that value applied to its two operands, exactly as a prefix use
+    // of it is. The module's own operator of the same spelling is not what the
+    // clause wrote, so the binding is consulted first; {@see applyCalleeName()}
+    // leaves an operator to its binding the same way.
+    $local = $ctx->env[$expr->operator] ?? null;
+    if ($local !== null) {
+        return applyToValue($local, $args, $ctx, $infixLoc);
+    }
 
     $named = lowerNamedApply($expr->operator, $args, $ctx, $infixLoc);
     if ($named !== null) {
@@ -1329,7 +1356,7 @@ function lowerNamedLambda(
 ): FnRef {
     $captureSlots = \array_values(\array_filter(
         $captures,
-        static fn (string $free): bool => ! (($ctx->env[$free] ?? null) instanceof FnRef),
+        static fn (string $free): bool => isset($ctx->env[$free]) && ! ($ctx->env[$free] instanceof FnRef),
     ));
 
     $srcLoc = $origin === null
@@ -1344,6 +1371,19 @@ function lowerNamedLambda(
         $fnCtx->stmtSrcLoc = $srcLoc;
     }
 
+    // Module-level values stay reachable in a lambda without becoming capture
+    // slots. A body can also name one only after a deferred action is inlined
+    // into it (`let act = helper ...` used inside a closure), so carry every
+    // global `FnRef` from the enclosing frame, not just the listed captures.
+    foreach ($ctx->env as $free => $operand) {
+        if (isset($fnCtx->env[$free]) || ! ($operand instanceof FnRef)) {
+            continue;
+        }
+        if ($operand->name === $free) {
+            $fnCtx->env[$free] = $operand;
+        }
+    }
+
     foreach ($captures as $free) {
         if (isset($ctx->env[$free])) {
             $fnCtx->env[$free] = $ctx->env[$free];
@@ -1352,6 +1392,24 @@ function lowerNamedLambda(
 
     $tail = $body($fnCtx);
     $fnCtx->items[] = new Ret($tail);
+
+    // The checked capture list is the body's free names before lowering. A
+    // deferred action inlined while lowering can reach an outer local that the
+    // source body never named directly (`act` uses `x`, a closure only names
+    // `act`). Every Local the lowered body still reads from outside its own
+    // params and bindings is such a capture, and the call site already has it
+    // in scope under the same slot name.
+    $bound = \array_fill_keys($paramNames, true);
+    foreach ($captureSlots as $capture) {
+        $bound[$capture] = true;
+    }
+    foreach (\Moggi\IR\Visit\freeLocalsInBlock(new Block($fnCtx->items), $bound) as $freeLocal) {
+        if (! isset($captureSlots[$freeLocal])) {
+            $captureSlots[] = $freeLocal;
+        }
+        $bound[$freeLocal] = true;
+    }
+    $captureSlots = \array_values(\array_unique($captureSlots));
     $ctx->state->functions[] = new FunctionDecl(
         $name,
         $paramNames,
@@ -1746,7 +1804,8 @@ function lowerArmGuard(Ast\AstNode $guard, LowerCtx $armCtx, array $bindings): G
 function lowerRecord(Ast\RecordCon|Ast\RecordUpdate $expr, LowerCtx $ctx): Operand
 {
     $term = plannedRecord($expr, $ctx);
-    $order = $ctx->data[$term->constructor]
+    $order = $term->fieldOrder
+        ?? $ctx->data[$term->constructor]
         ?? throw new \RuntimeException("unknown record constructor `{$term->constructor}` in IR lowering");
 
     $byName = [];

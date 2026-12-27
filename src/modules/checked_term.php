@@ -754,11 +754,13 @@ enum PatternShape: string
     case Char = 'char';
     case Nil = 'nil';
     case Cons = 'cons';
+    case StringNil = 'string-nil';
+    case StringCons = 'string-cons';
     case Con = 'con';
     case Tuple = 'tuple';
     case Record = 'record';
-    case View = 'view';
     case As = 'as';
+    case View = 'view';
 }
 
 /**
@@ -855,8 +857,8 @@ function patternShape(Ast\AstNode $node): PatternShape
         Ast\PatVar::class => PatternShape::Var,
         Ast\PatLit::class => PatternShape::Lit,
         Ast\PatChar::class => PatternShape::Char,
-        Ast\PatNil::class => PatternShape::Nil,
-        Ast\PatCons::class => PatternShape::Cons,
+        Ast\PatNil::class => $node->onString ? PatternShape::StringNil : PatternShape::Nil,
+        Ast\PatCons::class => $node->onString ? PatternShape::StringCons : PatternShape::Cons,
         Ast\PatCon::class => PatternShape::Con,
         Ast\PatTuple::class => PatternShape::Tuple,
         Ast\PatRecord::class => PatternShape::Record,
@@ -1092,6 +1094,7 @@ final class CheckedRecord extends CheckedTerm
         public readonly array $fields,
         public readonly ?int $receiver = null,
         public readonly bool $fieldOnNewtype = false,
+        public readonly ?array $fieldOrder = null,
     ) {
         parent::__construct($id, $origin);
     }

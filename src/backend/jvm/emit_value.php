@@ -32,6 +32,20 @@ function boxInt(EmitEnv $env): void
     $env->c->invokestatic($env->cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, 1);
 }
 
+/** Leave the tail of the String held in `$strLocal` on the stack. */
+function emitStringTail(EmitEnv $env, int $strLocal): void
+{
+    $class = $env->cp->class_('java/lang/String');
+    $env->c->aload($strLocal);
+    $env->c->checkcast($class);
+    $env->c->aload($strLocal);
+    $env->c->checkcast($class);
+    $env->c->iconst(0);
+    $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+    $env->c->invokestatic($env->cp->methodRef('java/lang/Character', 'charCount', '(I)I'), 1, true);
+    $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'substring', '(I)Ljava/lang/String;'), 1, true);
+}
+
 /** Sign-extend-truncate an i64 on the stack to the width named by an intN_* op. */
 function emitSignExtend(EmitEnv $env, int $bits): void
 {
@@ -169,6 +183,23 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             emitOperand($env, $args[0]);
             $env->c->checkcast($env->cp->class_('moggi/rt/MList'));
             $env->c->getfield($env->cp->fieldRef('moggi/rt/MList', 'tail', 'Lmoggi/rt/MList;'));
+
+            return true;
+        case 'stringHead#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $env->c->iconst(0);
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringTail#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            emitStringTail($env, $strSlot);
 
             return true;
         case 'listAppend#':

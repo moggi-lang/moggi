@@ -1,0 +1,13 @@
+-- The type constructor whose kind the importer never sees: `Gen` is mentioned
+-- in `Lib`'s class method signature, and `Main` imports only `Lib`.
+module Hidden (Gen(..)) where
+
+data Gen a = MkGen a
+
+instance Functor Gen where
+  map f (MkGen x) = MkGen (f x)
+
+instance Applicative Gen where
+  pure = MkGen
+
+  (<*>) (MkGen f) (MkGen x) = MkGen (f x)

@@ -1,0 +1,7 @@
+program
+  function same :: Int -> Int -> Bool
+    evidence_method Eq.== evidence= nullary=0
+      instance Int module=Data.Eq
+  function joined :: [Int] -> [Int] -> [Int]
+    evidence_method Semigroup.<> evidence= nullary=0
+      instance [a] module=Data.List

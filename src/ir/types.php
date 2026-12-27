@@ -538,6 +538,19 @@ final class PatCons implements Pattern
     }
 }
 
+final class PatStringNil implements Pattern
+{
+}
+
+final class PatStringCons implements Pattern
+{
+    public function __construct(
+        public Pattern $head,
+        public Pattern $tail,
+    ) {
+    }
+}
+
 final class PatCon implements Pattern
 {
     /** @param list<Pattern> $args */
@@ -553,6 +566,24 @@ final class PatTuple implements Pattern
     /** @param list<Pattern> $elements */
     public function __construct(public array $elements)
     {
+    }
+}
+
+/**
+ * `name@pattern`: bind the name to the whole value, then match the sub-pattern
+ * against that same value.
+ *
+ * Only binding paths see this node: the match that tests a value uses the
+ * sub-pattern, because the name is bound by a `let` beside the match and
+ * nothing about the value's shape depends on it.
+ */
+final class PatAs implements Pattern
+{
+    public function __construct(
+        public string $name,
+        public ?int $binderId,
+        public Pattern $pattern,
+    ) {
     }
 }
 

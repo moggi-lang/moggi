@@ -79,6 +79,8 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op, array $argExprs): ?s
         'stringEq#' => "({$argExprs[0]} === {$argExprs[1]})",
         'stringNe#' => "({$argExprs[0]} !== {$argExprs[1]})",
         'stringAppend#' => "({$argExprs[0]} . {$argExprs[1]})",
+        'stringHead#' => '\\Moggi\\stringHead(' . $argExprs[0] . ')',
+        'stringTail#' => '\\Moggi\\stringTail(' . $argExprs[0] . ')',
         'stringCons#' => "(\\IntlChar::chr({$argExprs[0]}) . {$argExprs[1]})",
         'stringCompare#' => stringCompareExpr($argExprs[0], $argExprs[1]),
         'bytesEq#' => "({$argExprs[0]} === {$argExprs[1]})",

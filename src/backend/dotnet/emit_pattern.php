@@ -110,6 +110,41 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pat, string $scrut, string $f
 
         return;
     }
+    if ($pat instanceof IR\PatStringNil) {
+        $env->m->load($scrut);
+        $env->m->emit('castclass string');
+        $env->m->emit('call bool [System.Runtime]System.String::IsNullOrEmpty(string)');
+        $env->m->emit('brfalse ' . $fail);
+
+        return;
+    }
+    if ($pat instanceof IR\PatStringCons) {
+        $env->m->load($scrut);
+        $env->m->emit('castclass string');
+        $env->m->emit('call bool [System.Runtime]System.String::IsNullOrEmpty(string)');
+        $env->m->emit('brtrue ' . $fail);
+
+        $env->m->load($scrut);
+        $env->m->emit('castclass string');
+        $env->m->emit('ldc.i4.0');
+        $env->m->emit('call int32 [System.Runtime]System.Char::ConvertToUtf32(string, int32)');
+        $env->m->emit('conv.i8');
+        $env->m->emit('call object Moggi.Rt.RT::BoxInt(int64)');
+        $headSlot = $env->freshLocal();
+        $env->m->store($headSlot);
+        emitPatternTest($env, $pat->head, $headSlot, $fail);
+
+        $strSlot = $env->freshLocal('string');
+        $env->m->load($scrut);
+        $env->m->emit('castclass string');
+        $env->m->store($strSlot);
+        emitStringTail($env, $strSlot);
+        $tailSlot = $env->freshLocal();
+        $env->m->store($tailSlot);
+        emitPatternTest($env, $pat->tail, $tailSlot, $fail);
+
+        return;
+    }
     if ($pat instanceof IR\PatCons) {
         $env->m->load($scrut);
         $env->m->emit('brfalse ' . $fail);

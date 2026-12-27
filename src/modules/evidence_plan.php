@@ -184,6 +184,9 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
             case $pattern instanceof Ast\PatView:
                 $children = [$publishPattern($pattern->pattern)];
                 break;
+            case $pattern instanceof Ast\PatAs:
+                $children = [$publishPattern($pattern->pattern)];
+                break;
             case $pattern instanceof Ast\PatCons:
                 $children = [$publishPattern($pattern->head), $publishPattern($pattern->tail)];
                 break;
@@ -211,8 +214,8 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
             CheckedFunction::termOrigin($pattern),
             patternShape($pattern),
             $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs ? $pattern->binderId : null,
-            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs
-                || $pattern instanceof Ast\PatCon || $pattern instanceof Ast\PatRecord
+            $pattern instanceof Ast\PatVar || $pattern instanceof Ast\PatAs || $pattern instanceof Ast\PatCon
+                || $pattern instanceof Ast\PatRecord
                 ? $pattern->name
                 : null,
             $pattern instanceof Ast\PatLit || $pattern instanceof Ast\PatChar ? $pattern->value : null,
@@ -312,7 +315,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
 
             $id = new TermId(++$next);
             $constructor = $node instanceof Ast\RecordCon
-                ? $node->name
+                ? ($node->resolvedOrigin ?? $node->name)
                 : ($node->constructor ?? throw new \LogicException(
                     'a record update at ' . CheckedFunction::termOrigin($node)
                     . ' reached publication without a constructor the check resolved',
@@ -324,6 +327,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
                 $fields,
                 $node instanceof Ast\RecordUpdate ? $sid($node->object) : null,
                 $node instanceof Ast\RecordUpdate ? $node->fieldOnNewtype : false,
+                $node instanceof Ast\RecordCon ? ($node->resolvedFieldOrder ?? null) : null,
             ));
 
             return;

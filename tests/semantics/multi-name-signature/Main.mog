@@ -1,0 +1,27 @@
+module Main where
+
+-- One signature covers three names.
+succeeded, failed, rejected :: Int
+succeeded = 1
+failed = 2
+rejected = 3
+
+add, twice :: Int -> Int
+add x = x + 1
+twice x = x * 2
+
+-- The same form inside a class body.
+class Pair a where
+  left, right :: a -> Int
+
+instance Pair Int where
+  left n = n
+  right n = n * 10
+
+main :: IO ()
+main = do
+  print (succeeded + failed + rejected)
+  print (add 4)
+  print (twice 4)
+  print (left 7)
+  print (right 7)

@@ -1181,7 +1181,7 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
     }
 
     if ($left instanceof TVar) {
-        if ($right instanceof TCon && isset($state->associatedFamilies[$right->name])) {
+        if ($right instanceof TCon && typeIsAssociatedFamily($state, $right)) {
             $reduced = reduceAssociatedFamily($state, $right);
             if ($reduced !== null && typeToString($reduced) !== typeToString($right)) {
                 unify($state, $left, $reduced, $at);
@@ -1241,6 +1241,7 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
         }
         occurs($state, $left->name, $right, $at);
         $state->subst[$left->name] = $right;
+        resolveDeferredPatternsForVar($state, $left->name);
 
         return;
     }
@@ -1272,7 +1273,7 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
         }
     }
 
-    if ($left instanceof TCon && isset($state->associatedFamilies[$left->name])) {
+    if ($left instanceof TCon && typeIsAssociatedFamily($state, $left)) {
         $reduced = reduceAssociatedFamily($state, $left);
         if ($reduced !== null) {
             unify($state, $reduced, $right, $at);
@@ -1281,7 +1282,7 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
         }
     }
 
-    if ($right instanceof TCon && isset($state->associatedFamilies[$right->name])) {
+    if ($right instanceof TCon && typeIsAssociatedFamily($state, $right)) {
         $reduced = reduceAssociatedFamily($state, $right);
         if ($reduced !== null) {
             unify($state, $left, $reduced, $at);
@@ -1292,19 +1293,14 @@ function unify(TypeCheckState $state, Type $left, Type $right, ?Ast\AstNode $at 
 
     if ($left instanceof TCon && $right instanceof TCon
         && $left->name === $right->name
-        && isset($state->associatedFamilies[$left->name])
+        && typeIsAssociatedFamily($state, $left)
     ) {
         if (\count($left->args) !== \count($right->args)) {
             throw typeFail($state, 'type arity mismatch on `' . $left->name . '`', $at);
         }
 
         $headArgs = \count($state->associatedFamilies[$left->name]['params']);
-        for ($i = 0; $i < $headArgs && $i < \count($left->args); ++$i) {
-            if (! typesMatchForAmbient($state, $left->args[$i], $right->args[$i])) {
-                throw typeFail($state, formatUnifyError($state, $left, $right), $at, 'unify');
-            }
-        }
-        for ($i = $headArgs; $i < \count($left->args); ++$i) {
+        for ($i = 0; $i < \count($left->args); ++$i) {
             unify($state, $left->args[$i], $right->args[$i], $at);
         }
 
@@ -1457,7 +1453,7 @@ function unifyVarApp(TypeCheckState $state, TVarApp $app, Type $other, ?Ast\AstN
 
     if ($other instanceof TCon) {
         if (\count($app->args) === \count($other->args)) {
-            unify($state, new TVar($app->name), new TCon($other->name), $at);
+            unify($state, new TVar($app->name), new TCon($other->name, [], $other->module), $at);
             foreach ($app->args as $i => $arg) {
                 unify($state, $arg, $other->args[$i], $at);
             }
@@ -1512,7 +1508,7 @@ function unifyHktPartialApp(
     $k = \count($hktApp->args);
     $m = \count($concrete->args);
     $partialArgs = \array_slice($concrete->args, 0, $m - $k);
-    unify($state, new TVar($hktApp->name), new TCon($concrete->name, $partialArgs), $at);
+    unify($state, new TVar($hktApp->name), new TCon($concrete->name, $partialArgs, $concrete->module), $at);
     for ($i = 0; $i < $k; ++$i) {
         unify($state, $hktApp->args[$i], $concrete->args[$m - $k + $i], $at);
     }
@@ -1642,17 +1638,33 @@ function typeVarLetter(int $index): string
     return $suffix === 0 ? $letter : $letter . $suffix;
 }
 
-function prune(TypeCheckState $state, Type $type): Type
+/**
+ * Apply the current substitution to a type.
+ *
+ * `$ignore` names variables that belong to a surrounding quantifier (a scheme's
+ * `bound` variables). A collision between a bound spelling and an unrelated
+ * fresh variable in the substitution must not rewrite the bound occurrence.
+ *
+ * @param array<string, true> $ignore
+ */
+function prune(TypeCheckState $state, Type $type, array $ignore = []): Type
 {
-    if ($type instanceof TVar && isset($state->gadtEqualities[$type->name])) {
-        return prune($state, $state->gadtEqualities[$type->name]);
+    if ($type instanceof TVar) {
+        if (isset($ignore[$type->name])) {
+            return $type;
+        }
+        if (isset($state->gadtEqualities[$type->name])) {
+            return prune($state, $state->gadtEqualities[$type->name], $ignore);
+        }
     }
 
-    if ($type instanceof TVarApp && isset($state->gadtEqualities[$type->name])) {
-        return prune($state, applyArgsToHead(
-            $state->gadtEqualities[$type->name],
-            \array_map(static fn (Type $arg): Type => prune($state, $arg), $type->args),
-        ));
+    if ($type instanceof TVarApp) {
+        if (! isset($ignore[$type->name]) && isset($state->gadtEqualities[$type->name])) {
+            return prune($state, applyArgsToHead(
+                $state->gadtEqualities[$type->name],
+                \array_map(static fn (Type $arg): Type => prune($state, $arg, $ignore), $type->args),
+            ), $ignore);
+        }
     }
 
     if ($state->subst === [] && $state->gadtEqualities === [] && (
@@ -1666,11 +1678,11 @@ function prune(TypeCheckState $state, Type $type): Type
     }
 
     if ($type instanceof TVar) {
-        if (! isset($state->subst[$type->name])) {
+        if (isset($ignore[$type->name]) || ! isset($state->subst[$type->name])) {
             return $type;
         }
 
-        $resolved = prune($state, $state->subst[$type->name]);
+        $resolved = prune($state, $state->subst[$type->name], $ignore);
         $state->subst[$type->name] = $resolved;
 
         return $resolved;
@@ -1680,23 +1692,23 @@ function prune(TypeCheckState $state, Type $type): Type
         $args = [];
         $changed = false;
         foreach ($type->args as $arg) {
-            $pruned = prune($state, $arg);
+            $pruned = prune($state, $arg, $ignore);
             $args[] = $pruned;
             if ($pruned !== $arg) {
                 $changed = true;
             }
         }
 
-        if (isset($state->subst[$type->name])) {
-            return applyArgsToHead(prune($state, $state->subst[$type->name]), $args);
+        if (! isset($ignore[$type->name]) && isset($state->subst[$type->name])) {
+            return applyArgsToHead(prune($state, $state->subst[$type->name], $ignore), $args);
         }
 
         return $changed ? new TVarApp($type->name, $args) : $type;
     }
 
     if ($type instanceof TArrow) {
-        $from = prune($state, $type->from);
-        $to = prune($state, $type->to);
+        $from = prune($state, $type->from, $ignore);
+        $to = prune($state, $type->to, $ignore);
 
         return $from === $type->from && $to === $type->to ? $type : new TArrow($from, $to);
     }
@@ -1709,7 +1721,7 @@ function prune(TypeCheckState $state, Type $type): Type
         $args = [];
         $changed = false;
         foreach ($type->args as $arg) {
-            $pruned = prune($state, $arg);
+            $pruned = prune($state, $arg, $ignore);
             $args[] = $pruned;
             if ($pruned !== $arg) {
                 $changed = true;
@@ -1725,7 +1737,7 @@ function prune(TypeCheckState $state, Type $type): Type
             : new TPromoted($type->name, $args);
     }
 
-    return mapTypeChildren($type, static fn (Type $child): Type => prune($state, $child));
+    return mapTypeChildren($type, static fn (Type $child): Type => prune($state, $child, $ignore));
 }
 
 /**

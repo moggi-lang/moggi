@@ -280,8 +280,9 @@ function delegateArgMode(Type $type, string $param): ?string
     return delegateMentionsParam($type, $param) ? null : 'plain';
 }
 
-/** @return ?'wrap'|'wrapUnder'|'plain' */
-function delegateResultMode(Type $type, string $param): ?string
+/* * @return ?'wrap'|'wrapUnder'|'plain'|array{0: 'each', 1: int, 2: list<int>}
+ */
+function delegateResultMode(Type $type, string $param): string|array|null
 {
     if (! delegateMentionsParam($type, $param)) {
         return 'plain';
@@ -294,6 +295,27 @@ function delegateResultMode(Type $type, string $param): ?string
         && ! delegateMentionsParam($type->args, $param)
     ) {
         return 'wrap';
+    }
+
+    // A tuple that holds the parameter more than once -- `quotRem :: a -> a ->
+    // (a, a)` -- cannot be rewrapped with one mapping, but a tuple is a product
+    // of its components: the delegation takes the result apart with a tuple
+    // pattern and puts the constructor back on each component that is the
+    // parameter.
+    $arity = delegateTupleArity($type);
+    if ($arity !== null && ($type instanceof TCon || $type instanceof TVarApp)) {
+        $positions = [];
+        foreach ($type->args as $index => $arg) {
+            if (! delegateMentionsParam($arg, $param)) {
+                continue;
+            }
+            if (! ($arg instanceof TVar && $arg->name === $param)) {
+                return null;
+            }
+            $positions[] = $index;
+        }
+
+        return ['each', $arity, $positions];
     }
 
     if ($type instanceof TVarApp) {
@@ -352,10 +374,34 @@ function delegateMentionsParam(Type|array $type, string $param): bool
 }
 
 /**
+ * The arity of a tuple type (`Tuple2`, `Tuple3`, …), or null when the type is
+ * not one.
+ *
+ * The checker names a tuple after its size rather than after the data types the
+ * library declares, so this is a name test.
+ */
+function delegateTupleArity(Type $type): ?int
+{
+    if (! $type instanceof TCon && ! $type instanceof TVarApp) {
+        return null;
+    }
+    if (\preg_match('/^Tuple([2-9]|[1-9][0-9]+)$/', $type->name, $parts) !== 1) {
+        return null;
+    }
+
+    $arity = (int) $parts[1];
+
+    return $arity === \count($type->args) ? $arity : null;
+}
+
+/**
  * `method (T a) (T b) = T (method a b)` -- unwrap what the method takes at the
  * newtype, delegate to the same method, and rewrap what comes back.
  *
- * @param array{args: list<'unwrap'|'plain'>, result: 'wrap'|'wrapUnder'|'plain'} $plan
+ * @param array{
+ *     args: list<'unwrap'|'plain'>,
+ *     result: 'wrap'|'wrapUnder'|'plain'|array{0: 'each', 1: int, 2: list<int>}
+ * } $plan
  */
 function synthesizeDelegateMethod(
     string $methodName,
@@ -378,9 +424,11 @@ function synthesizeDelegateMethod(
         $call = new Ast\Apply($call, $arg);
     }
 
-    $body = match ($plan['result']) {
-        'wrap' => new Ast\Apply(new Ast\ConstructorRef($ctor), $call),
-        'wrapUnder' => new Ast\Apply(
+    $result = $plan['result'];
+    $body = match (true) {
+        \is_array($result) => wrapEachResult($call, $ctor, $result[1], $result[2]),
+        $result === 'wrap' => new Ast\Apply(new Ast\ConstructorRef($ctor), $call),
+        $result === 'wrapUnder' => new Ast\Apply(
             new Ast\Apply(new Ast\Variable('map'), new Ast\ConstructorRef($ctor)),
             $call,
         ),
@@ -388,6 +436,38 @@ function synthesizeDelegateMethod(
     };
 
     return methodDecl($methodName, $pats, $body, $ref);
+}
+
+/**
+ * `method x y = case method x y of (p, q) -> (T p, T q)`.
+ *
+ * A result that nests the parameter more than once cannot be rewrapped with one
+ * mapping over the result; each occurrence is taken out of the product and put
+ * back through the newtype's constructor. A tuple is a product, so a tuple
+ * pattern takes it apart without the delegation knowing the tuple's own
+ * constructors, and a component that is not the parameter goes back unchanged.
+ *
+ * @param list<int> $positions components of the result tuple that hold the parameter
+ */
+function wrapEachResult(Ast\AstNode $call, string $ctor, int $arity, array $positions): Ast\AstNode
+{
+    $patterns = [];
+    $values = [];
+    for ($index = 0; $index < $arity; ++$index) {
+        $binder = '__t' . $index;
+        $value = new Ast\Variable($binder);
+        $patterns[] = new Ast\PatVar($binder);
+        if (\in_array($index, $positions, true)) {
+            $values[] = new Ast\Apply(new Ast\ConstructorRef($ctor), $value);
+
+            continue;
+        }
+        $values[] = $value;
+    }
+
+    return new Ast\CaseExpr($call, [
+        new Ast\Alt(new Ast\PatTuple($patterns), new Ast\Tuple($values)),
+    ]);
 }
 
 /**

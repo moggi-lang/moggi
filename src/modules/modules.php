@@ -188,9 +188,22 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             }
         }
 
+        $typedProgram = $prepared->program($moduleName, $context);
+        // Mark every exported function: importers compile against the arity
+        // published from its source declaration, so the optimizer must not
+        // change its parameter count. A library also keeps every export as a
+        // tree-shake root; an executable shakes from `main` and keeps only the
+        // exports the program actually reaches.
+        $exportedValues = $unit['exports']['env'] ?? [];
+        foreach ($typedProgram->items as $item) {
+            if ($item instanceof Ast\FunctionDecl && isset($exportedValues[$item->name])) {
+                $item->export = true;
+            }
+        }
+
         $artifacts = pipelineRun(new PipelineRequest(
             filename: $unit['path'],
-            typedProgram: $prepared->program($moduleName, $context),
+            typedProgram: $typedProgram,
             optimize: $optimize,
             importContext: $prepared->importContexts[$moduleName],
             context: $context,
@@ -293,7 +306,10 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
     }
 
     if ($strip) {
-        $optByModule = treeShakeModules($optByModule)['modules'];
+        $optByModule = treeShakeModules(
+            $optByModule,
+            $context->purpose !== CompilePurpose::Executable,
+        )['modules'];
     }
 
     foreach ($optByModule as $moduleName => $optimizedIr) {

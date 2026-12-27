@@ -393,6 +393,45 @@ function lexNamedEscape(string $source, int $i): ?array
 }
 
 /**
+ * `\<digits>`: a decimal code point, as Haskell writes `'\0'` and `'\127'`.
+ */
+function lexDecimalEscape(
+    string $source,
+    int &$i,
+    int &$col,
+    int $len,
+    int $line,
+    string $filename,
+): int {
+    $startCol = $col;
+    $digits = '';
+
+    for ($k = 0; $k < 7; ++$k) {
+        if ($i >= $len || ! isDigit($source[$i])) {
+            break;
+        }
+        $digits .= $source[$i];
+        ++$i;
+        ++$col;
+    }
+
+    $cp = \strlen($digits) > 6 ? 0x110000 : (int) $digits;
+
+    if (! isUnicodeScalar($cp)) {
+        throw lexError(
+            \sprintf('invalid Unicode scalar value in numeric escape (U+%X is out of range or a surrogate)', $cp),
+            $source,
+            $filename,
+            $line,
+            $startCol,
+            $col,
+        );
+    }
+
+    return $cp;
+}
+
+/**
  * Lex `{-# … #-}` into a Pragma token whose lexeme is the trimmed body.
  *
  * @param-out int $i
@@ -465,6 +504,9 @@ function lexDocCommentLine(
         ++$col;
     }
     $text = \trim($text);
+    // The first line has been read, even when it carried no text: a bare `-- |`
+    // is a line of its own, and every continuation line after it starts a new one.
+    $firstLineRead = true;
 
     if ($kind === TokenKind::DocComment || $kind === TokenKind::DocTrailing) {
         while ($i < $len && $source[$i] === "\n") {
@@ -491,7 +533,8 @@ function lexDocCommentLine(
             }
 
             $contLine = $m[1] ?? '';
-            $text .= ($text === '' ? '' : "\n") . $contLine;
+            $text .= ($firstLineRead ? "\n" : '') . $contLine;
+            $firstLineRead = true;
 
             $i = $lineEnd === false ? $len : $lineEnd;
         }
@@ -600,6 +643,92 @@ function skipBlockComment(
     if ($depth > 0) {
         throw lexError('unterminated block comment', $source, $filename, $startLine, $startCol, $startCol + 1);
     }
+}
+
+/**
+ * Drop the `-- *` tokens that head nothing.
+ *
+ * `-- *` heads a section of an export list (`docs/language.md`); anywhere else it
+ * is an ordinary comment, exactly like a `--` line. The lexer cannot know where
+ * the export list is while it scans, but the token stream does: it is the
+ * parenthesized list after `module`. A section token outside that span is
+ * dropped rather than left for the grammar, which has nowhere to put one — it
+ * reported `expected keyword 'in', found export section heading` inside a `let`,
+ * `expected expression, found end of file` at the end of a module, and the
+ * formatter then had no comment text to print it from.
+ *
+ * @param list<Token> $tokens
+ * @return list<Token>
+ */
+function dropSectionsOutsideExportList(array $tokens): array
+{
+    [$open, $close] = exportListSpan($tokens);
+
+    $kept = [];
+    foreach ($tokens as $index => $token) {
+        $inExportList = $open !== null && $index >= $open && $index <= $close;
+        if ($token->kind === TokenKind::DocSection && ! $inExportList) {
+            continue;
+        }
+        $kept[] = $token;
+    }
+
+    return $kept;
+}
+
+/**
+ * The indices of the `(` and `)` that hold a module's export list, or `[null,
+ * null]` for a module with none.
+ *
+ * @param list<Token> $tokens
+ * @return array{0: ?int, 1: ?int}
+ */
+function exportListSpan(array $tokens): array
+{
+    $docKinds = [
+        TokenKind::Pragma,
+        TokenKind::DocComment,
+        TokenKind::DocSection,
+        TokenKind::DocTrailing,
+        TokenKind::DocBlock,
+    ];
+
+    $count = \count($tokens);
+    $i = 0;
+    while ($i < $count && \in_array($tokens[$i]->kind, $docKinds, true)) {
+        ++$i;
+    }
+
+    if ($i >= $count || $tokens[$i]->kind !== TokenKind::KwModule) {
+        return [null, null];
+    }
+
+    for (++$i; $i < $count; ++$i) {
+        $kind = $tokens[$i]->kind;
+        if ($kind === TokenKind::KwWhere || $kind === TokenKind::Eof) {
+            return [null, null];
+        }
+
+        if ($kind !== TokenKind::LParen) {
+            continue;
+        }
+
+        $depth = 0;
+        for ($j = $i; $j < $count; ++$j) {
+            if ($tokens[$j]->kind === TokenKind::LParen) {
+                ++$depth;
+            } elseif ($tokens[$j]->kind === TokenKind::RParen) {
+                --$depth;
+                if ($depth === 0) {
+                    return [$i, $j];
+                }
+            }
+        }
+
+        return [null, null];
+    }
+
+    return [null, null];
 }
 
 /** @return list<Token> */
@@ -797,6 +926,15 @@ function lex(string $source, string $filename = ''): array
                         continue;
                     }
 
+                    if (isDigit($next)) {
+                        ++$i;
+                        ++$col;
+                        $cp = lexDecimalEscape($source, $i, $col, $len, $line, $filename);
+                        $value .= \mb_chr($cp, 'UTF-8');
+
+                        continue;
+                    }
+
                     $named = lexNamedEscape($source, $i);
                     if ($named !== null) {
                         [$cp, $width] = $named;
@@ -878,6 +1016,14 @@ function lex(string $source, string $filename = ''): array
 
                     if ($next === 'x' || $next === 'u') {
                         $scalars[] = lexNumericEscape($source, $i, $col, $len, $line, $filename);
+
+                        continue;
+                    }
+
+                    if (isDigit($next)) {
+                        ++$i;
+                        ++$col;
+                        $scalars[] = lexDecimalEscape($source, $i, $col, $len, $line, $filename);
 
                         continue;
                     }
@@ -1100,7 +1246,7 @@ function lex(string $source, string $filename = ''): array
 
     $tokens[] = new Token(TokenKind::Eof, '', $line, $col);
 
-    return $tokens;
+    return dropSectionsOutsideExportList($tokens);
 }
 
 /**

@@ -1190,6 +1190,11 @@ function compileUsage(): string
     Compile a directory (or one file) to a single deployable artifact. Without
     -o, the artifact is named after the entry source file.
 
+    This writes the program; it does not start it. Run what it wrote —
+    `php out/main.php` (--backend php), `java -jar out/moggi-app.jar` (jvm),
+    `dotnet out/moggi-app.dll` (dotnet), or the executable `--native` produced.
+    `moggi run` does both for a target the package declares.
+
     options:
       --backend B      compile target: php, jvm, dotnet (default: php)
       -o PATH          the artifact to write (with --unpacked, an output directory)

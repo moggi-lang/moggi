@@ -1,0 +1,29 @@
+module Main where
+
+classify :: Int -> String
+classify n
+  | n < low = "low"
+  | n > high = "high"
+  | otherwise = "middle"
+  where
+    low = 0
+    high = 10
+
+class C a where
+  describe :: a -> String
+
+instance C Int where
+  describe n
+    | n == zero = "zero"
+    | n > zero = "positive"
+    | otherwise = "negative"
+    where
+      zero = 0
+
+main :: IO ()
+main = do
+  putStrLn (classify (-3))
+  putStrLn (classify 5)
+  putStrLn (classify 30)
+  putStrLn (describe 0)
+  putStrLn (describe 4)

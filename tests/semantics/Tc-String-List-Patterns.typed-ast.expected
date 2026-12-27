@@ -1,0 +1,73 @@
+program
+  function first :: String -> Maybe Char
+    pat_var s
+    case
+      variable s
+      alt
+        pat_nil
+        constructor_ref Nothing
+      alt
+        pat_cons
+          pat_var c
+          pat_wild _
+        apply
+          constructor_ref Just
+          variable c
+  function rest :: String -> String
+    pat_var s
+    case
+      variable s
+      alt
+        pat_nil
+        string ""
+      alt
+        pat_cons
+          pat_wild _
+          pat_var cs
+        variable cs
+  function splitAtHead :: String -> Tuple2 Char String
+    pat_var s
+    case
+      variable s
+      alt
+        pat_cons
+          pat_var c
+          pat_var cs
+        tuple
+          variable c
+          variable cs
+      alt
+        pat_nil
+        tuple
+          char '\u{78}'
+          variable s
+  function clauses :: String -> String
+    pat_var _p0
+    case
+      variable _p0
+      alt
+        pat_nil
+        string "empty"
+      alt
+        pat_cons
+          pat_var c
+          pat_var cs
+        intrinsic stringAppend#
+          apply
+            variable singleton
+            variable c
+          variable cs
+  function nested :: String -> String
+    pat_var s
+    case
+      variable s
+      alt
+        pat_cons
+          pat_char '\u{61}'
+          pat_cons
+            pat_char '\u{62}'
+            pat_var tail'
+        variable tail'
+      alt
+        pat_wild _
+        variable s

@@ -4,6 +4,7 @@ namespace Moggi\CLI\Commands;
 
 use Moggi\Registry\FetchLog;
 
+use function Moggi\Cache\adoptWorkspaceCacheDir;
 use function Moggi\Registry\badPackageProblem;
 use function Moggi\Registry\badPackagesAmong;
 use function Moggi\Registry\badPackagesRefusal;
@@ -112,6 +113,8 @@ function runBuildCommand(array $argv): int
     } catch (\InvalidArgumentException $error) {
         return commandError($spec, $error);
     }
+
+    adoptWorkspaceCacheDir();
 
     try {
         $descriptorPath = findDescriptor($options['path']);
@@ -288,14 +291,21 @@ function runBuildCommand(array $argv): int
             );
         }
 
+        // Every source-dir is a root, the entry's own included: a target's
+        // entry module can import siblings from the directory it lives in
+        // (`bytestring`'s suite imports `tests/Builder`), the same roots `run`
+        // builds with.
         $localRoots = \array_map(
             static fn (string $directory): string => \rtrim($root, '/') . '/' . \trim($directory, '/'),
-            \array_merge(\array_slice($executable['sourceDirs'], 1), $descriptor['lib']['sourceDirs']),
+            \array_merge($executable['sourceDirs'], $descriptor['lib']['sourceDirs']),
         );
         $hostRoots = $tools['dir'] !== null && $tools['artifacts'] !== []
             ? [hostToolArtifactRoot($backend, (string) $tools['dir'])]
             : [];
-        $libraryRoots = \array_merge($localRoots, $roots, $bindRoots);
+        // Dependencies first, for the same reason `run` does: the first root
+        // that carries a descriptor is taken as the standard library, and that
+        // has to be `base`, not the package's own sources.
+        $libraryRoots = \array_merge($roots, $localRoots, $bindRoots);
 
         $compileArgv = ['moggi', 'compile', $entry];
         foreach ($libraryRoots as $libraryRoot) {

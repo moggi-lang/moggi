@@ -210,6 +210,28 @@ function desugarListCompShape(AstNode $expr, array $qualifiers): AstNode
  * @param ?string $fail the method a pattern that does not match runs, read off the class that
  *   declares the fail role; a bind whose pattern is a variable never needs it
  */
+/**
+ * A pattern whose match cannot fail: variables, wildcards, and tuple patterns
+ * made only of irrefutable subpatterns. Such a `do` bind never calls `fail`.
+ */
+function patternIsIrrefutable(AstNode $pattern): bool
+{
+    if ($pattern instanceof PatVar || $pattern instanceof PatWild) {
+        return true;
+    }
+    if ($pattern instanceof PatTuple) {
+        foreach ($pattern->elements as $element) {
+            if (! patternIsIrrefutable($element)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
 function desugarDo(array $stmts, string $bind, ?string $fail = null): AstNode
 {
     if ($stmts === []) {
@@ -227,7 +249,7 @@ function desugarDo(array $stmts, string $bind, ?string $fail = null): AstNode
                 $pattern = new PatVar('__doWild');
             }
 
-            $onFail = $pattern instanceof PatVar || $fail === null
+            $onFail = patternIsIrrefutable($pattern) || $fail === null
                 ? null
                 : new Apply(
                     new Variable($fail),
@@ -251,7 +273,6 @@ function desugarDo(array $stmts, string $bind, ?string $fail = null): AstNode
                     $first->bindings,
                 ),
                 $inner,
-                false,
             );
         })(),
         DoExprStmt::class => $rest === []
@@ -356,8 +377,11 @@ function dump(AstNode $node, int $indent = 0): string
                     $kind = $assoc->resultKind !== null
                         ? ' :: ' . dumpKindInline($assoc->resultKind)
                         : '';
+                    $default = $assoc->default !== null
+                        ? ' = ' . dumpTypeInline($assoc->default)
+                        : '';
 
-                    return $pad . '  associated ' . $assoc->name . $params . $kind . "\n";
+                    return $pad . '  associated ' . $assoc->name . $params . $kind . $default . "\n";
                 },
                 $node->associatedTypes,
             ))

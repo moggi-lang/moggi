@@ -1,0 +1,4 @@
+-- Storing a function that returns an action is fine; storing the action itself
+-- is not. A field of type `IO ()` would let a value perform effects wherever it
+-- is forced, which is what the boundary forbids.
+data Bad = Bad (IO ())

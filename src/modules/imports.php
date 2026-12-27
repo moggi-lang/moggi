@@ -1118,6 +1118,8 @@ function buildImportContext(
     $namespaceModules = [];
     $implicitNames = [];
     $qualifiedData = [];
+    $hiddenData = [];
+    $supportData = [];
     $qualifiedTypeSynonyms = [];
     $importedKinds = [];
 
@@ -1213,6 +1215,24 @@ function buildImportContext(
                 $info['declaringModule'] = $info['result']->module;
             }
             $qualifiedData[$localPrefix][$name] = $info;
+        }
+
+        foreach ($selected['hiddenData'] ?? [] as $name => $info) {
+            if ((! isset($info['declaringModule']) || $info['declaringModule'] === '')
+                && isset($info['result'])
+                && \is_object($info['result'])
+                && isset($info['result']->module)
+            ) {
+                $info['declaringModule'] = $info['result']->module;
+            }
+            $hiddenData[$name] = $info;
+        }
+
+        foreach ($selected['data'] as $name => $info) {
+            collectImportedSupportData($info, $units, $supportData);
+        }
+        foreach ($selected['hiddenData'] ?? [] as $name => $info) {
+            collectImportedSupportData($info, $units, $supportData);
         }
 
         foreach ($selected['typeSynonyms'] as $name => $type) {
@@ -1374,12 +1394,35 @@ function buildImportContext(
             }
         }
 
+        // A qualified import names its types through its prefix and no other
+        // way: `import Data.Semigroup qualified as Semigroup` must not bring
+        // `Product` into unqualified scope, where the ternary
+        // `Data.Functor.Product.Product` already stands. The prefix tables above
+        // are what `Semigroup.Product` reads.
+        // A qualified import is not a source of unqualified names, but a
+        // signature it brings in may mention a type its own list omits
+        // (`eqTypeRep` names `a :~: b`), so the declaration is still recorded.
+        // It must not replace one that a plain import already put here, though:
+        // `import Data.Semigroup qualified as Semigroup` would otherwise answer
+        // for `Product`, which `Data.Functor.Product` is what the module meant.
         foreach ($selected['typeSynonyms'] as $name => $type) {
-            $symbols[$name] = ($symbols[$name] ?? new ImportSymbol())->withTypeSynonym($type);
+            $existing = $symbols[$name] ?? null;
+            if ($import->qualifiedOnly && $existing !== null
+                && ($existing->typeSynonym !== null || $existing->data !== null)
+            ) {
+                continue;
+            }
+            $symbols[$name] = ($existing ?? new ImportSymbol())->withTypeSynonym($type);
         }
 
         foreach ($selected['data'] as $name => $info) {
-            $symbols[$name] = ($symbols[$name] ?? new ImportSymbol())->withData($info);
+            $existing = $symbols[$name] ?? null;
+            if ($import->qualifiedOnly && $existing !== null
+                && ($existing->data !== null || $existing->typeSynonym !== null)
+            ) {
+                continue;
+            }
+            $symbols[$name] = ($existing ?? new ImportSymbol())->withData($info);
         }
 
         if ($planPhpImports && ($import->kind === 'glob' || $import->kind === 'named')) {
@@ -1396,7 +1439,7 @@ function buildImportContext(
             }
         }
 
-        if ($planPhpImports && $import->kind === 'qualifiedAs' && $import->asName !== null) {
+        if ($planPhpImports && $import->asName !== null) {
             $moduleAsNames[$namespace] = $import->asName;
         }
     }
@@ -1446,6 +1489,8 @@ function buildImportContext(
             qualifiedData: $qualifiedData,
             qualifiedTypeSynonyms: $qualifiedTypeSynonyms,
             importedKinds: $importedKinds,
+            hiddenData: $hiddenData,
+            supportData: $supportData,
         ),
         plan: EmitPlan::forTarget(
             $backendId,
@@ -1462,6 +1507,102 @@ function buildImportContext(
  * under, which is everything that decides what an imported spelling means. The target module and the
  * exports it reads are the other half, and are the key the export product is memoised under.
  */
+/**
+ * Collect private data declarations that an exported data type's hidden
+ * representation mentions, so the importing module can resolve derived
+ * instance contexts that name those types.
+ *
+ * @param array<string, mixed> $info
+ * @param array<string, array<string, mixed>> $units
+ * @param array<string, array<string, mixed>> $supportData
+ * @param array<string, true> $seen
+ */
+function collectImportedSupportData(
+    array $info,
+    array $units,
+    array &$supportData,
+    array $seen = [],
+): void {
+    $names = [];
+    foreach ($info['constructors'] ?? [] as $ctor) {
+        foreach ($ctor['fieldTypes'] ?? [] as $fieldType) {
+            if (! $fieldType instanceof \Moggi\Semantics\TypeExpr\Type) {
+                continue;
+            }
+            $stack = [$fieldType];
+            while ($stack !== []) {
+                $current = \array_pop($stack);
+                if ($current instanceof \Moggi\Semantics\TypeExpr\TCon) {
+                    $names[$current->name] = true;
+                }
+                foreach (\Moggi\Semantics\Types\typeChildren($current) as $child) {
+                    $stack[] = $child;
+                }
+            }
+        }
+    }
+
+    foreach (\array_keys($names) as $hiddenName) {
+        if (isset($seen[$hiddenName]) || isset($supportData[$hiddenName])) {
+            continue;
+        }
+        $seen[$hiddenName] = true;
+
+        $hiddenInfo = null;
+        $hiddenDeclaring = null;
+        $owner = $info['declaringModule'] ?? null;
+        if (\is_string($owner) && $owner !== '') {
+            $candidate = $units[$owner]['localTypes']['data'][$hiddenName] ?? null;
+            if (\is_array($candidate)) {
+                $hiddenInfo = $candidate;
+                $hiddenDeclaring = $owner;
+            }
+        }
+        if (! \is_array($hiddenInfo)) {
+            foreach ($units as $unitName => $candidateUnit) {
+                $candidate = $candidateUnit['localTypes']['data'][$hiddenName] ?? null;
+                if (\is_array($candidate)) {
+                    $hiddenInfo = $candidate;
+                    $hiddenDeclaring = \is_string($candidate['declaringModule'] ?? null)
+                        && $candidate['declaringModule'] !== ''
+                        ? $candidate['declaringModule']
+                        : (($candidate['result'] ?? null)?->module ?? $unitName);
+
+                    break;
+                }
+            }
+        }
+        if (! \is_array($hiddenInfo)) {
+            continue;
+        }
+        $actualDeclaring = null;
+        foreach ($units as $unitName => $candidateUnit) {
+            $candidateProgram = $candidateUnit['program'] ?? null;
+            if (! $candidateProgram instanceof Ast\Program) {
+                continue;
+            }
+            foreach ($candidateProgram->items as $candidateItem) {
+                if ($candidateItem instanceof Ast\DataDecl && $candidateItem->name === $hiddenName) {
+                    $actualDeclaring = $unitName;
+
+                    break 2;
+                }
+            }
+        }
+        if ($actualDeclaring !== null) {
+            $hiddenDeclaring = $actualDeclaring;
+        }
+        if (! \is_string($hiddenInfo['declaringModule'] ?? null) || $hiddenInfo['declaringModule'] === '') {
+            $hiddenInfo['declaringModule'] = $hiddenDeclaring;
+        } elseif ($actualDeclaring !== null) {
+            $hiddenInfo['declaringModule'] = $actualDeclaring;
+        }
+        $hiddenInfo['hidden'] = true;
+        $supportData[$hiddenName] = $hiddenInfo;
+        collectImportedSupportData($hiddenInfo, $units, $supportData, $seen);
+    }
+}
+
 function importSpecKey(Ast\ImportDecl $import, string $localPrefix): string
 {
     return \implode("\0", [

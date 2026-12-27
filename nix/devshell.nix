@@ -19,8 +19,22 @@ let
     composer = "2.10.1";
     maven = "3.9.12";
   };
+  # The checkout is found by walking up to the directory holding moggi.php, not
+  # by `git rev-parse --show-toplevel`: a library under `libraries/` is its own
+  # git checkout (a vendored repository), so git would answer with the library
+  # directory and the wrapper would look for a moggi.php that is not there. The
+  # walk also covers running from any subdirectory of the checkout, which the
+  # package-target form of `moggi run` depends on (`cd libraries/bytestring`).
   moggiRootScript = ''
-    git -C "''${PWD}" rev-parse --show-toplevel 2>/dev/null || pwd
+    dir="''${PWD}"
+    while [ "$dir" != "/" ] && [ ! -f "$dir/moggi.php" ]; do
+      dir="$(dirname "$dir")"
+    done
+    if [ -f "$dir/moggi.php" ]; then
+      printf '%s' "$dir"
+    else
+      git -C "''${PWD}" rev-parse --show-toplevel 2>/dev/null || pwd
+    fi
   '';
   # The compiler shells out to PHP; the concurrency runtime needs a ZTS build
   # with ext-parallel, which is exactly what `parallel` requires.

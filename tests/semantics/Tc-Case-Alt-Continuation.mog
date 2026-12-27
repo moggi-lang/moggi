@@ -1,0 +1,12 @@
+-- A token on the alternative's line that also parses as `pattern ->` is a
+-- continuation of the alternative being read, not the next alternative; and an
+-- outer alternative at a shallower column still ends the nested case.
+pick :: Maybe Int -> Int
+pick m = case m of
+  Just e -> case wrap e of
+    Just r | r > 0 -> r
+    Just _ -> 1
+    Nothing -> 0
+  Nothing -> -1
+  where
+    wrap e = Just (e + 1)

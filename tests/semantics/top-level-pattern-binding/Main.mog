@@ -1,0 +1,22 @@
+module Main where
+
+-- One signature and one tuple binding define both names, as in QuickCheck's
+-- `succeeded, failed, rejected :: Result` / `(succeeded, failed, rejected) = …`.
+double, half :: Int
+(double, half) = (42, 21)
+
+pair :: Int -> (Int, Int)
+pair n = (n, n * 2)
+
+first, second :: Int -> Int
+(first, second) = (fstP, sndP)
+  where
+    fstP n = let (a, _) = pair n in a
+    sndP n = let (_, b) = pair n in b
+
+main :: IO ()
+main = do
+  print double
+  print half
+  print (first 5)
+  print (second 5)

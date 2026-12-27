@@ -222,6 +222,10 @@ function exposeClassMethods(array &$available, array $localTypes, Ast\ClassDecl 
 
         $available['env'][$method->name] = $scheme;
     }
+
+    foreach (classAssociatedTypeNames($decl) as $associatedName) {
+        $available['ambientTypes'][$associatedName] = true;
+    }
 }
 
 /**
@@ -709,6 +713,63 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
         $available['typeSynonyms'][$availableName]['support'] = $support;
     }
 
+    // An export list may name an entity through the module it comes from:
+    // `module M (Util.formatException)`, or with the defining module's own path
+    // (`Test.Hspec.Core.Spec.Monad.Spec`). The qualifier says where the name
+    // comes from, not what it is called, so the entity is resolved through the
+    // matching import and exported under its own name.
+    if ($program->exports !== null) {
+        foreach ($program->exports as $index => $item) {
+            $exportName = $item['name'] ?? null;
+            // `module Data.Array.MArray` names a module, not an entity in one.
+            if (($item['tag'] ?? '') === 'module') {
+                continue;
+            }
+            if (! \is_string($exportName) || ! \str_contains($exportName, '.')) {
+                continue;
+            }
+
+            $split = \strrpos($exportName, '.');
+            $alias = \substr($exportName, 0, $split);
+            $localName = \substr($exportName, $split + 1);
+
+            $targetName = null;
+            foreach ($program->imports as $import) {
+                $candidate = Ast\moduleName($import->path);
+                if ($import->asName === $alias || $candidate === $alias) {
+                    $targetName = $candidate;
+                    break;
+                }
+            }
+
+            if ($targetName === null || ! isset($units[$targetName])) {
+                continue;
+            }
+
+            $targetExports = collectExports(
+                $units[$targetName]['program'],
+                $units[$targetName]['localTypes'],
+                $units,
+                $targetName,
+            );
+            foreach (['env', 'data', 'typeSynonyms', 'origins', 'intrinsicWrappers'] as $table) {
+                if (isset($targetExports[$table][$localName]) && ! isset($available[$table][$localName])) {
+                    $available[$table][$localName] = $targetExports[$table][$localName];
+                }
+            }
+
+            $program->exports[$index]['name'] = $localName;
+            if (isset($targetExports['data'][$localName])
+                || isset($targetExports['typeSynonyms'][$localName])
+                || isset($targetExports['classes'][$localName])
+            ) {
+                $program->exports[$index]['tag'] = 'type';
+            } elseif (isset($targetExports['env'][$localName])) {
+                $program->exports[$index]['tag'] = 'value';
+            }
+        }
+    }
+
     $exportItems = $program->exports;
     if ($exportItems === null) {
         exportAllLocalDeclarations($exports, $program, $available, $moduleName, $units);
@@ -834,31 +895,49 @@ function addExportedModule(
 ): void {
     $target = $item['name'];
 
+    $matched = false;
     if ($target === $moduleName) {
         exportAllLocalDeclarations($exports, $program, $available, $moduleName, $units);
-
-        return;
+        $matched = true;
     }
 
-    $matched = false;
     foreach ($program->imports as $import) {
-        if (Ast\moduleName($import->path) !== $target) {
+        // `module A` re-exports what `import M as A` brought in.
+        if (Ast\moduleName($import->path) !== $target && $import->asName !== $target) {
+            continue;
+        }
+        if ($target === $moduleName && $import->asName !== $target) {
             continue;
         }
 
         $matched = true;
-        if (! isset($units[$target])) {
-            throw new TypeError("unknown module `{$target}`");
+        // The re-exported module is the import's module, even when the export
+        // list names it through the alias.
+        $targetModule = Ast\moduleName($import->path);
+        if (! isset($units[$targetModule])) {
+            throw new TypeError("unknown module `{$targetModule}`");
         }
 
-        $targetUnit = $units[$target];
+        $targetUnit = $units[$targetModule];
         $targetExports = collectExports(
             $targetUnit['program'],
             $targetUnit['localTypes'],
             $units,
-            $target,
+            $targetModule,
         );
         $selected = selectImportedNames($import, $targetExports);
+        // Several imports may share one alias (`import A as Imports`,
+        // `import B as Imports`), so a `module Imports` re-export meets the same
+        // type-level entity more than once. One entity named twice is one
+        // export; a value is left to the strict merge, which still reports two
+        // different `foo`s.
+        foreach (['data', 'typeSynonyms', 'patternSynonyms', 'classes', 'ambientTypes'] as $table) {
+            foreach (\array_keys($selected[$table] ?? []) as $name) {
+                if (isset($exports[$table][$name])) {
+                    unset($selected[$table][$name]);
+                }
+            }
+        }
         mergeSelectedIntoExportsStrict($exports, $selected, $moduleName, $item, $units[$moduleName] ?? []);
     }
 
@@ -931,6 +1010,20 @@ function declarationExportItem(string $tag, string $name, Ast\AstNode $decl, arr
     ];
 }
 
+/** Field selectors an import item exposes for one data declaration. */
+function selectedFieldSelectors(array $info, Ast\ImportItem $item): array
+{
+    $selectors = $info['fieldSelectors'] ?? [];
+    if ($item->methods === null) {
+        return [];
+    }
+    if ($item->methods === 'every') {
+        return $selectors;
+    }
+
+    return \array_intersect_key($selectors, \array_fill_keys($item->methods, true));
+}
+
 /**
  * @param array<string, mixed> $exports
  * @param array<string, mixed> $selected
@@ -977,7 +1070,10 @@ function mergeSelectedIntoExportsStrict(
 
     foreach ($selected['data'] as $name => $info) {
         if (isset($exports['data'][$name])) {
-            if ($exports['data'][$name] === $info) {
+            // The same type reached through two imports (a module re-export of
+            // several aliases, say) is one export; the entries need only carry
+            // the same content, not the same key order.
+            if ($exports['data'][$name] == $info) {
                 continue;
             }
 
@@ -989,7 +1085,7 @@ function mergeSelectedIntoExportsStrict(
 
     foreach ($selected['typeSynonyms'] as $name => $info) {
         if (isset($exports['typeSynonyms'][$name])) {
-            if ($exports['typeSynonyms'][$name] === $info) {
+            if ($exports['typeSynonyms'][$name] == $info) {
                 continue;
             }
 
@@ -1009,6 +1105,28 @@ function mergeSelectedIntoExportsStrict(
         }
 
         $exports['patternSynonyms'][$name] = $definition;
+    }
+
+    // Classes and ambient types are type-level entities of their own, so a
+    // `module M` re-export has to carry them, not only their methods.
+    foreach ($selected['classes'] ?? [] as $name => $methods) {
+        if (isset($exports['classes'][$name])) {
+            if ($exports['classes'][$name] === $methods) {
+                continue;
+            }
+
+            throw $duplicateExport($name);
+        }
+
+        $exports['classes'][$name] = $methods;
+    }
+
+    foreach ($selected['ambientTypes'] ?? [] as $name => $_) {
+        if (isset($exports['ambientTypes'][$name])) {
+            continue;
+        }
+
+        $exports['ambientTypes'][$name] = true;
     }
 }
 
@@ -1031,18 +1149,46 @@ function mergeImportExportsIntoAvailable(array &$available, array $imports, arra
 {
     foreach ($imports as $import) {
         $targetName = Ast\moduleName($import->path);
+        $unit = $units[$moduleName] ?? [];
+        $importError = static function (string $message) use ($import, $unit): TypeError {
+            return new TypeError(
+                $message,
+                $unit['path'] ?? '',
+                $unit['source'] ?? '',
+                $import->line,
+                $import->col,
+                $import->endCol,
+            );
+        };
         if (! isset($units[$targetName])) {
-            throw new TypeError("unknown module `{$targetName}`");
+            throw $importError("unknown module `{$targetName}`");
         }
 
         $target = $units[$targetName];
-        $targetExports = collectExports($target['program'], $target['localTypes'], $units, $targetName);
+        try {
+            $targetExports = collectExports($target['program'], $target['localTypes'], $units, $targetName);
+        } catch (TypeError $e) {
+            if ($e->filename !== '') {
+                throw $e;
+            }
+            throw $importError($e->getMessage());
+        }
         if (! $import->qualifiedOnly) {
-            $selected = selectImportedNames($import, $targetExports);
+            try {
+                $selected = selectImportedNames($import, $targetExports);
+            } catch (TypeError $e) {
+                if ($e->filename !== '') {
+                    throw $e;
+                }
+                throw $importError($e->getMessage());
+            }
             mergeIntoExports($available, $selected, $moduleName);
         }
 
-        if ($import->kind === 'qualifiedAs' && $import->asName !== null) {
+        // `import M as A` reaches names both unqualified and as `A.x`, and an
+        // import list after the alias (`import M as A (x)`) keeps that: the list
+        // says which names, the alias says under which prefix as well.
+        if ($import->asName !== null) {
             $available['qualifiedModules'][$import->asName] = $targetName;
             $available['moduleAsNames'][$target['namespace']] = $import->asName;
         }
@@ -1159,7 +1305,11 @@ function exportAllClassMethods(
         static fn (Ast\ClassMethodSig $method): string => $method->name,
         $decl->methods,
     );
-    $exports['classes'][$decl->name] = $methods;
+    $associatedTypes = classAssociatedTypeNames($decl);
+    $exports['classes'][$decl->name] = [...$methods, ...$associatedTypes];
+    foreach ($associatedTypes as $associatedName) {
+        $exports['ambientTypes'][$associatedName] = true;
+    }
     $item = declarationExportItem(
         'type',
         $decl->name,
@@ -1264,6 +1414,10 @@ function addExportedType(
                 $info['fieldSelectors'][$label] = true;
             }
         }
+        $info['fieldSelectors'] = \array_intersect_key(
+            $info['fieldSelectors'] ?? [],
+            \array_fill_keys($children, true),
+        );
         $exports['data'][$name] = $info;
 
         return;
@@ -1302,14 +1456,34 @@ function addExportedType(
         return;
     }
 
+    if (isset($available['ambientTypes'][$name])) {
+        $exports['ambientTypes'][$name] = true;
+
+        return;
+    }
+
     $classMethods = classMethodsForExport($program, $name);
     if ($classMethods === null) {
         $classMethods = classMethodsFromUnits($units, $name);
     }
     if ($classMethods !== null) {
-        $exportedMethods = exportItemChildNames($item, $classMethods);
+        // An associated type is a class child too: Haskell lets a module write
+        // `C (AssocType)`, and the name arrives with the class rather than as a
+        // value, so it is exportable but not added to the value environment.
+        $associatedTypes = classAssociatedTypesForExport($program, $name);
+        if ($associatedTypes === null) {
+            $associatedTypes = classAssociatedTypesFromUnits($units, $name);
+        }
+        $exportedMethods = exportItemChildNames($item, [...$classMethods, ...$associatedTypes]);
         $exports['classes'][$name] = $exportedMethods;
         foreach ($exportedMethods as $methodName) {
+            if (\in_array($methodName, $associatedTypes, true)) {
+                $exports['ambientTypes'][$methodName] = true;
+                continue;
+            }
+            if (! \in_array($methodName, $classMethods, true)) {
+                continue;
+            }
             addExportedValue($exports, $available, $methodName, $moduleName, $item, $units);
         }
 
@@ -1498,6 +1672,45 @@ function classMethodsForExport(Ast\Program $program, string $className): ?array
     return null;
 }
 
+/** @return list<string> a class declaration's associated type names */
+function classAssociatedTypeNames(Ast\ClassDecl $decl): array
+{
+    return \array_map(
+        static fn (Ast\AssociatedTypeDecl $type): string => $type->name,
+        $decl->associatedTypes,
+    );
+}
+
+/** @return list<string>|null */
+function classAssociatedTypesForExport(Ast\Program $program, string $className): ?array
+{
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\ClassDecl && $item->name === $className) {
+            return classAssociatedTypeNames($item);
+        }
+    }
+
+    return null;
+}
+
+/** @param array<string, array<string, mixed>> $units @return list<string>|null */
+function classAssociatedTypesFromUnits(array $units, string $className): ?array
+{
+    foreach ($units as $unit) {
+        $program = $unit['program'] ?? null;
+        if (! $program instanceof Ast\Program) {
+            continue;
+        }
+
+        $found = classAssociatedTypesForExport($program, $className);
+        if ($found !== null) {
+            return $found;
+        }
+    }
+
+    return null;
+}
+
 /** @param array<string, array<string, mixed>> $units @return list<string>|null */
 function classMethodsFromUnits(array $units, string $className): ?array
 {
@@ -1587,6 +1800,12 @@ function mergeIntoExports(array &$exports, array $selected, string $moduleName):
             $exports['patternSynonyms'][$name] = $definition;
         }
     }
+
+    foreach ($selected['ambientTypes'] ?? [] as $name => $_) {
+        if (! isset($exports['ambientTypes'][$name])) {
+            $exports['ambientTypes'][$name] = true;
+        }
+    }
 }
 
 /** @return list<string> */
@@ -1642,23 +1861,89 @@ function selectImportedChildren(array &$selected, array $exports, array $all, ar
     }
 }
 
+/**
+ * The two scopes an `import … hiding (…)` removes.
+ *
+ * A hiding entry may name a whole group: `hiding (Item(..))` hides the type, its
+ * constructors and its field selectors, and `hiding (C(..))` hides a class with
+ * its methods. The parser keeps such an entry as `Item(..)`; this expands it
+ * against the exporting module's tables. Children live in their own scope: a
+ * constructor named `Progress` inside `Event` must not also hide the unrelated
+ * type synonym `Progress` that the module exports under the same name.
+ *
+ * @param array<string, mixed> $exports
+ * @param list<string> $entries
+ * @return array{top: array<string, true>, children: array<string, true>, all: array<string, true>}
+ */
+function hidingScopes(array $exports, array $entries): array
+{
+    $top = [];
+    $children = [];
+    foreach ($entries as $entry) {
+        $open = \strpos($entry, '(');
+        if ($open === false) {
+            $top[$entry] = true;
+
+            continue;
+        }
+
+        $base = \substr($entry, 0, $open);
+        $childList = \substr($entry, $open + 1, \strlen($entry) - $open - 2);
+        $top[$base] = true;
+
+        $names = $childList === '..'
+            ? [
+                ...\array_keys($exports['data'][$base]['constructors'] ?? []),
+                ...\array_keys($exports['data'][$base]['fieldSelectors'] ?? []),
+                ...($exports['classes'][$base] ?? []),
+            ]
+            : \array_map('trim', \explode(',', $childList));
+
+        foreach ($names as $name) {
+            $children[$name] = true;
+        }
+    }
+
+    return [
+        'top' => $top,
+        'children' => $children,
+        'all' => $top + $children,
+    ];
+}
+
+/**
+ * The set of value-namespace names an `import … hiding (…)` removes.
+ *
+ * @param array<string, mixed> $exports
+ * @param list<string> $entries
+ * @return array<string, true>
+ */
+function hidingNames(array $exports, array $entries): array
+{
+    return hidingScopes($exports, $entries)['all'];
+}
+
 function selectImportedNames(Ast\ImportDecl $import, array $exports): array
 {
     $selected = [
         'env' => [],
         'typeSynonyms' => [],
         'data' => [],
+        'hiddenData' => [],
         'constructorRenames' => [],
         'ambientTypes' => [],
         'origins' => [],
         'intrinsicWrappers' => [],
         'patternSynonyms' => [],
+        'classes' => [],
     ];
-    $hiding = \array_fill_keys($import->hiding, true);
+    $scopes = hidingScopes($exports, $import->hiding);
+    $hiding = $scopes['top'];
+    $hiddenValues = $scopes['all'];
 
     if ($import->kind === 'glob') {
         foreach ($exports['env'] as $name => $scheme) {
-            if (! isset($hiding[$name])) {
+            if (! isset($hiddenValues[$name])) {
                 $selected['env'][$name] = $scheme;
                 if (isset($exports['origins'][$name])) {
                     $selected['origins'][$name] = $exports['origins'][$name];
@@ -1678,6 +1963,22 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
         foreach ($exports['data'] as $name => $info) {
             if (! isset($hiding[$name])) {
                 $selected['data'][$name] = $info;
+                continue;
+            }
+
+            // Hiding the type constructor does not hide its constructors or
+            // field selectors. A record update through a visible field still
+            // needs this declaration's field order and constructor arity, but
+            // the type name itself must stay out of unqualified type scope.
+            foreach ([
+                ...\array_keys($info['constructors'] ?? []),
+                ...\array_keys($info['fieldSelectors'] ?? []),
+            ] as $child) {
+                if (! isset($hiddenValues[$child]) && isset($exports['env'][$child])) {
+                    $selected['hiddenData'][$name] = $info;
+
+                    break;
+                }
             }
         }
 
@@ -1695,8 +1996,16 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
         }
 
         foreach ($exports['constructorRenames'] ?? [] as $alias => $canonical) {
-            if (! isset($hiding[$alias]) && isset($selected['env'][$alias])) {
+            if (! isset($hiddenValues[$alias]) && isset($selected['env'][$alias])) {
                 $selected['constructorRenames'][$alias] = $canonical;
+            }
+        }
+
+        // A class is a type-level entity of its own: `module M` must re-export
+        // it, not just its methods.
+        foreach ($exports['classes'] ?? [] as $name => $methods) {
+            if (! isset($hiding[$name])) {
+                $selected['classes'][$name] = $methods;
             }
         }
 
@@ -1752,7 +2061,9 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
             }
 
             if (isset($exports['data'][$name])) {
-                $selected['data'][$localName] = $exports['data'][$name];
+                $info = $exports['data'][$name];
+                $info['fieldSelectors'] = selectedFieldSelectors($info, $item);
+                $selected['data'][$localName] = $info;
                 $matched = true;
             }
 
@@ -1818,7 +2129,7 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
     }
 
     foreach ($exports['env'] as $name => $scheme) {
-        if (! isset($hiding[$name])) {
+        if (! isset($hiddenValues[$name])) {
             $selected['env'][$name] = $scheme;
             if (isset($exports['origins'][$name])) {
                 $selected['origins'][$name] = $exports['origins'][$name];
@@ -1838,6 +2149,24 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
     foreach ($exports['data'] as $name => $info) {
         if (! isset($hiding[$name])) {
             $selected['data'][$name] = $info;
+            continue;
+        }
+
+        foreach ([
+            ...\array_keys($info['constructors'] ?? []),
+            ...\array_keys($info['fieldSelectors'] ?? []),
+        ] as $child) {
+            if (! isset($hiddenValues[$child]) && isset($exports['env'][$child])) {
+                $selected['hiddenData'][$name] = $info;
+
+                break;
+            }
+        }
+    }
+
+    foreach ($exports['classes'] ?? [] as $name => $methods) {
+        if (! isset($hiding[$name])) {
+            $selected['classes'][$name] = $methods;
         }
     }
 
@@ -1855,7 +2184,7 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
     }
 
     foreach ($exports['constructorRenames'] ?? [] as $alias => $canonical) {
-        if (! isset($hiding[$alias]) && isset($selected['env'][$alias])) {
+        if (! isset($hiddenValues[$alias]) && isset($selected['env'][$alias])) {
             $selected['constructorRenames'][$alias] = $canonical;
         }
     }

@@ -8,9 +8,8 @@ use Moggi\IR\Callables\CallableTable;
 use Moggi\Modules\EmitPlan;
 
 use function Moggi\Backend\Meta\constructorArityMap;
+use function Moggi\Backend\Meta\newtypeConstructorsForModule;
 use function Moggi\Backend\Meta\constructorArityMapFromRegistry;
-use function Moggi\Backend\Meta\newtypeConstructorMap;
-use function Moggi\Backend\Meta\newtypeConstructorMapFromRegistry;
 use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\IR\Callables\arityBySymbol;
 use function Moggi\IR\Callables\captureMeta;
@@ -141,10 +140,7 @@ function managedModuleFacts(
         }
     }
 
-    $newtypeConstructors = [
-        ...newtypeConstructorMapFromRegistry($plan->importedData),
-        ...newtypeConstructorMap($module->data),
-    ];
+    $newtypeConstructors = newtypeConstructorsForModule($plan->importedData, $module->data);
 
     return [
         $displaySource,

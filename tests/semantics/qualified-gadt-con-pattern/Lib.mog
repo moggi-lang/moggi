@@ -1,0 +1,5 @@
+module Lib (Expr(..)) where
+
+data Expr a where
+  Lit :: Int -> Expr Int
+  Add :: Expr Int -> Expr Int -> Expr Int

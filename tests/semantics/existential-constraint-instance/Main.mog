@@ -1,0 +1,11 @@
+module Main where
+
+import Data.Typeable (Typeable, cast)
+
+data Witness = forall a. (Typeable a, Show a) => Wit a
+
+instance Show Witness where
+  show (Wit a) = show a
+
+main :: IO ()
+main = putStrLn (show (Wit (42 :: Int)))

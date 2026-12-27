@@ -251,6 +251,10 @@ function emitPackVarargs(EmitEnv $env, IR\Operand $list, string $arrayKind): voi
     $atype = ['Z' => 4, 'C' => 5, 'F' => 6, 'D' => 7, 'B' => 8, 'S' => 9, 'I' => 10, 'J' => 11][$component] ?? null;
     if ($atype !== null) {
         $env->c->newarray($atype);
+    } elseif (\str_starts_with($component, '[')) {
+        // An array-of-arrays component is the whole descriptor (`[[B` → `[B`),
+        // not a class binary name one character in from either end.
+        $env->c->anewarray($env->cp->class_($component));
     } else {
         $env->c->anewarray($env->cp->class_(\substr($component, 1, -1)));
     }
@@ -301,6 +305,12 @@ function emitPackElement(EmitEnv $env, string $component): void
     if (isset($store[$component])) {
         unboxForeignArg($env, $component);
         $env->c->{$store[$component]}();
+
+        return;
+    }
+    if (\str_starts_with($component, '[')) {
+        $env->c->checkcast($env->cp->class_($component));
+        $env->c->aastore();
 
         return;
     }

@@ -1,0 +1,403 @@
+program
+  data FailureReason
+    constructor Reason
+      field  :: String
+    constructor ExpectedButGot
+      field  :: Maybe String
+      field  :: String
+      field  :: String
+    deriving (Eq, Show, Typeable)
+  function __ev_Eq_FailureReason__m_b0000ec1c8_Op3d3d :: FailureReason -> FailureReason -> Bool
+    pat_var __l
+    pat_var __r
+    case
+      variable __l
+      alt
+        pat_con Reason
+          pat_var __a0
+        case
+          variable __r
+          alt
+            pat_con Reason
+              pat_var __b0
+            intrinsic stringEq#
+              variable __a0
+              variable __b0
+          alt
+            pat_wild _
+            constructor_ref False
+      alt
+        pat_con ExpectedButGot
+          pat_var __a0
+          pat_var __a1
+          pat_var __a2
+        case
+          variable __r
+          alt
+            pat_con ExpectedButGot
+              pat_var __b0
+              pat_var __b1
+              pat_var __b2
+            infix &&
+              infix &&
+                apply
+                  apply
+                    evidence_method Eq.== evidence= nullary=0
+                      instance Maybe a module=Data.Maybe
+                    variable __a0
+                  variable __b0
+                intrinsic stringEq#
+                  variable __a1
+                  variable __b1
+              intrinsic stringEq#
+                variable __a2
+                variable __b2
+          alt
+            pat_wild _
+            constructor_ref False
+  function __ev_Eq_FailureReason__m_b0000ec1c8_Op2f3d :: FailureReason -> FailureReason -> Bool
+    pat_var __l
+    pat_var __r
+    case
+      case
+        variable __l
+        alt
+          pat_con Reason
+            pat_var __a0
+          case
+            variable __r
+            alt
+              pat_con Reason
+                pat_var __b0
+              intrinsic stringEq#
+                variable __a0
+                variable __b0
+            alt
+              pat_wild _
+              constructor_ref False
+        alt
+          pat_con ExpectedButGot
+            pat_var __a0
+            pat_var __a1
+            pat_var __a2
+          case
+            variable __r
+            alt
+              pat_con ExpectedButGot
+                pat_var __b0
+                pat_var __b1
+                pat_var __b2
+              infix &&
+                infix &&
+                  apply
+                    apply
+                      evidence_method Eq.== evidence= nullary=0
+                        instance Maybe a module=Data.Maybe
+                      variable __a0
+                    variable __b0
+                  intrinsic stringEq#
+                    variable __a1
+                    variable __b1
+                intrinsic stringEq#
+                  variable __a2
+                  variable __b2
+            alt
+              pat_wild _
+              constructor_ref False
+      alt
+        pat_con True
+        constructor_ref False
+      alt
+        pat_con False
+        constructor_ref True
+  function __ev_Show_FailureReason__m_b0000ec1c8_showsPrec :: Int -> FailureReason -> String -> String
+    pat_var __d
+    pat_var __x
+    pat_var __s
+    case
+      variable __x
+      alt
+        pat_con Reason
+          pat_var __f0
+        apply
+          apply
+            apply
+              variable showParen
+              apply
+                apply
+                  evidence_method Ord.> evidence= nullary=0
+                    instance Int module=Data.Ord
+                  variable __d
+                integer 10
+            lambda
+              pat_var __r
+              intrinsic stringAppend#
+                string "Reason "
+                apply
+                  apply
+                    apply
+                      evidence_method Show.showsPrec evidence= nullary=0
+                        instance String module=Data.String
+                      integer 11
+                    variable __f0
+                  variable __r
+          variable __s
+      alt
+        pat_con ExpectedButGot
+          pat_var __f0
+          pat_var __f1
+          pat_var __f2
+        apply
+          apply
+            apply
+              variable showParen
+              apply
+                apply
+                  evidence_method Ord.> evidence= nullary=0
+                    instance Int module=Data.Ord
+                  variable __d
+                integer 10
+            lambda
+              pat_var __r
+              intrinsic stringAppend#
+                string "ExpectedButGot "
+                apply
+                  apply
+                    apply
+                      evidence_method Show.showsPrec evidence= nullary=0
+                        instance Maybe a module=Data.Maybe
+                      integer 11
+                    variable __f0
+                  intrinsic stringCons#
+                    char '\u{20}'
+                    apply
+                      apply
+                        apply
+                          evidence_method Show.showsPrec evidence= nullary=0
+                            instance String module=Data.String
+                          integer 11
+                        variable __f1
+                      intrinsic stringCons#
+                        char '\u{20}'
+                        apply
+                          apply
+                            apply
+                              evidence_method Show.showsPrec evidence= nullary=0
+                                instance String module=Data.String
+                              integer 11
+                            variable __f2
+                          variable __r
+          variable __s
+  function __ev_Show_FailureReason__m_b0000ec1c8_show :: FailureReason -> String
+    pat_var x
+    apply
+      apply
+        apply
+          variable shows
+          evidence_ref Show FailureReason module=Main
+        variable x
+      string ""
+  function __ev_Show_FailureReason__m_b0000ec1c8_showList :: [FailureReason] -> String -> String
+    pat_var ls
+    pat_var s
+    apply
+      apply
+        apply
+          variable showListWith
+          apply
+            variable shows
+            evidence_ref Show FailureReason module=Main
+        variable ls
+      variable s
+  function __ev_Typeable_FailureReason__m_b0000ec1c8_typeRepOf :: TypeRep FailureReason
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "FailureReason"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  data HUnitFailure
+    constructor HUnitFailure
+      field  :: Maybe Int
+      field  :: FailureReason
+    deriving (Eq, Show, Typeable)
+  function __ev_Eq_HUnitFailure__m_b0000ec1c8_Op3d3d :: HUnitFailure -> HUnitFailure -> Bool
+    pat_var __l
+    pat_var __r
+    case
+      variable __l
+      alt
+        pat_con HUnitFailure
+          pat_var __a0
+          pat_var __a1
+        case
+          variable __r
+          alt
+            pat_con HUnitFailure
+              pat_var __b0
+              pat_var __b1
+            infix &&
+              apply
+                apply
+                  evidence_method Eq.== evidence= nullary=0
+                    instance Maybe a module=Data.Maybe
+                  variable __a0
+                variable __b0
+              apply
+                apply
+                  evidence_method Eq.== evidence= nullary=0
+                    instance FailureReason module=Main
+                  variable __a1
+                variable __b1
+          alt
+            pat_wild _
+            constructor_ref False
+  function __ev_Eq_HUnitFailure__m_b0000ec1c8_Op2f3d :: HUnitFailure -> HUnitFailure -> Bool
+    pat_var __l
+    pat_var __r
+    case
+      case
+        variable __l
+        alt
+          pat_con HUnitFailure
+            pat_var __a0
+            pat_var __a1
+          case
+            variable __r
+            alt
+              pat_con HUnitFailure
+                pat_var __b0
+                pat_var __b1
+              infix &&
+                apply
+                  apply
+                    evidence_method Eq.== evidence= nullary=0
+                      instance Maybe a module=Data.Maybe
+                    variable __a0
+                  variable __b0
+                apply
+                  apply
+                    evidence_method Eq.== evidence= nullary=0
+                      instance FailureReason module=Main
+                    variable __a1
+                  variable __b1
+            alt
+              pat_wild _
+              constructor_ref False
+      alt
+        pat_con True
+        constructor_ref False
+      alt
+        pat_con False
+        constructor_ref True
+  function __ev_Show_HUnitFailure__m_b0000ec1c8_showsPrec :: Int -> HUnitFailure -> String -> String
+    pat_var __d
+    pat_var __x
+    pat_var __s
+    case
+      variable __x
+      alt
+        pat_con HUnitFailure
+          pat_var __f0
+          pat_var __f1
+        apply
+          apply
+            apply
+              variable showParen
+              apply
+                apply
+                  evidence_method Ord.> evidence= nullary=0
+                    instance Int module=Data.Ord
+                  variable __d
+                integer 10
+            lambda
+              pat_var __r
+              intrinsic stringAppend#
+                string "HUnitFailure "
+                apply
+                  apply
+                    apply
+                      evidence_method Show.showsPrec evidence= nullary=0
+                        instance Maybe a module=Data.Maybe
+                      integer 11
+                    variable __f0
+                  intrinsic stringCons#
+                    char '\u{20}'
+                    apply
+                      apply
+                        apply
+                          evidence_method Show.showsPrec evidence= nullary=0
+                            instance FailureReason module=Main
+                          integer 11
+                        variable __f1
+                      variable __r
+          variable __s
+  function __ev_Show_HUnitFailure__m_b0000ec1c8_show :: HUnitFailure -> String
+    pat_var x
+    apply
+      apply
+        apply
+          variable shows
+          evidence_ref Show HUnitFailure module=Main
+        variable x
+      string ""
+  function __ev_Show_HUnitFailure__m_b0000ec1c8_showList :: [HUnitFailure] -> String -> String
+    pat_var ls
+    pat_var s
+    apply
+      apply
+        apply
+          variable showListWith
+          apply
+            variable shows
+            evidence_ref Show HUnitFailure module=Main
+        variable ls
+      variable s
+  function __ev_Typeable_HUnitFailure__m_b0000ec1c8_typeRepOf :: TypeRep HUnitFailure
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "HUnitFailure"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  function reasonRep :: SomeTypeRep
+    apply
+      apply
+        variable typeOf
+        evidence_ref Typeable FailureReason module=Main
+      apply
+        constructor_ref Reason
+        string "boom"
+  function failureRep :: SomeTypeRep
+    apply
+      apply
+        variable typeOf
+        evidence_ref Typeable HUnitFailure module=Main
+      apply
+        apply
+          constructor_ref HUnitFailure
+          constructor_ref Nothing
+        apply
+          constructor_ref Reason
+          string "boom"
+  function sameReasonType :: Bool
+    apply
+      apply
+        evidence_method Eq.== evidence= nullary=0
+          instance SomeTypeRep module=Moggi.Internal.Type.Reflection
+        variable reasonRep
+      variable failureRep

@@ -161,6 +161,324 @@ function __applyRemaining(mixed $result, array $args): mixed
 }
 
 /**
+ * The arity of a callable, caching the lookup for closures and function names.
+ *
+ * Used once per byte-wise walk to choose a direct call over `__apply`; the
+ * lookup happens outside the byte loop.
+ */
+function __callableArity(callable $fn): int
+{
+    static $closureArity = null;
+    static $functionArity = [];
+
+    if ($fn instanceof \Closure) {
+        $closureArity ??= new \WeakMap();
+        $arity = $closureArity[$fn] ?? null;
+        if ($arity === null) {
+            $arity = (new \ReflectionFunction($fn))->getNumberOfParameters();
+            $closureArity[$fn] = $arity;
+        }
+
+        return $arity;
+    }
+
+    if (\is_string($fn) && ! \str_contains($fn, '::')) {
+        $arity = $functionArity[$fn] ?? null;
+        if ($arity === null) {
+            $arity = (new \ReflectionFunction($fn))->getNumberOfParameters();
+            $functionArity[$fn] = $arity;
+        }
+
+        return $arity;
+    }
+
+    return (new \ReflectionFunction(\Closure::fromCallable($fn)))->getNumberOfParameters();
+}
+
+/** A direct one-byte callback for a saturated function value, or null. */
+function __mapCallback(callable|array $fn): ?callable
+{
+    if (\is_array($fn)) {
+        if (($fn[0] ?? null) !== '__partial') {
+            return null;
+        }
+        $arity = $fn[1];
+        $applied = \count($fn) - 3;
+        if ($applied + 1 !== $arity) {
+            return null;
+        }
+        $name = $fn[2];
+        if ($applied === 0) {
+            return static fn (int $byte): mixed => $name($byte);
+        }
+        if ($applied === 1) {
+            $a = $fn[3];
+
+            return static fn (int $byte): mixed => $name($a, $byte);
+        }
+        $prefix = \array_slice($fn, 3);
+
+        return static fn (int $byte): mixed => $name(...[...$prefix, $byte]);
+    }
+
+    return __callableArity($fn) <= 1 ? $fn : null;
+}
+
+/** A direct two-byte callback for a saturated function value, or null. */
+function __zipCallback(callable|array $fn): ?callable
+{
+    if (\is_array($fn)) {
+        if (($fn[0] ?? null) !== '__partial') {
+            return null;
+        }
+        $arity = $fn[1];
+        $applied = \count($fn) - 3;
+        if ($applied + 2 !== $arity) {
+            return null;
+        }
+        $name = $fn[2];
+        if ($applied === 0) {
+            return static fn (int $x, int $y): mixed => $name($x, $y);
+        }
+        if ($applied === 1) {
+            $a = $fn[3];
+
+            return static fn (int $x, int $y): mixed => $name($a, $x, $y);
+        }
+        $prefix = \array_slice($fn, 3);
+
+        return static fn (int $x, int $y): mixed => $name(...[...$prefix, $x, $y]);
+    }
+
+    return __callableArity($fn) === 2 ? $fn : null;
+}
+
+/**
+ * Find one byte string inside another, or -1 when it is absent.
+ */
+function __findSubstring(string $needle, string $hay): int
+{
+    $pos = \strpos($hay, $needle);
+
+    return $pos === false ? -1 : $pos;
+}
+
+/** One host byte that equals the given byte, or -1 when it is absent. */
+function __findByte(int $byte, string $hay): int
+{
+    $pos = \strpos($hay, \chr($byte));
+
+    return $pos === false ? -1 : $pos;
+}
+
+/** Number of occurrences of one byte in a byte string. */
+function __countBytes(int $byte, string $hay): int
+{
+    return \substr_count($hay, \chr($byte));
+}
+
+/** Split a byte string on one byte; an empty input gives the empty list. */
+function __splitBytes(int $byte, string $bytes): mixed
+{
+    if ($bytes === '') {
+        return null;
+    }
+
+    return listFromArray(\explode(\chr($byte), $bytes));
+}
+
+/** Split on every byte satisfying the predicate; an empty input gives []. */
+function __splitWithBytes(callable|array $fn, string $bytes): mixed
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return null;
+    }
+
+    $out = [];
+    $start = 0;
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                $out[] = \substr($bytes, $start, $i - $start);
+                $start = $i + 1;
+            }
+        }
+    } else {
+        for ($i = 0; $i < $length; ++$i) {
+            if ($call(\ord($bytes[$i]))) {
+                $out[] = \substr($bytes, $start, $i - $start);
+                $start = $i + 1;
+            }
+        }
+    }
+    $out[] = \substr($bytes, $start, $length - $start);
+
+    return listFromArray($out);
+}
+
+/** Keep the bytes for which the predicate answers true. */
+function __filterBytes(callable|array $fn, string $bytes): string
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                $out .= $bytes[$i];
+            }
+        }
+
+        return $out;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            $out .= $bytes[$i];
+        }
+    }
+
+    return $out;
+}
+
+/** Whether any byte satisfies the predicate. */
+function __anyBytes(callable|array $fn, string $bytes): bool
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Whether every byte satisfies the predicate. */
+function __allBytes(callable|array $fn, string $bytes): bool
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (! __apply($fn, \ord($bytes[$i]))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if (! $call(\ord($bytes[$i]))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/** First byte index satisfying the predicate, or -1 when none does. */
+function __findIndexBytes(callable|array $fn, string $bytes): int
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                return $i;
+            }
+        }
+
+        return -1;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            return $i;
+        }
+    }
+
+    return -1;
+}
+
+/**
+ * `map` over a PHP byte string, one host byte at a time.
+ *
+ * The callback is resolved once, outside the loop, so a saturated function
+ * calls directly and every other shape falls back to `__apply` per byte. The
+ * result is the same as `__apply($fn, $byte)` and `chr` for each byte.
+ */
+function __mapBytes(callable|array $fn, string $bytes): string
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            $out .= \chr(__apply($fn, \ord($bytes[$i])));
+        }
+
+        return $out;
+    }
+
+    for ($i = 0; $i < $length; ++$i) {
+        $out .= \chr($call(\ord($bytes[$i])));
+    }
+
+    return $out;
+}
+
+/**
+ * `zipWith` over two PHP byte strings, one host byte pair at a time.
+ *
+ * Answers the same bytes as `Data.ByteString.packZipWith` on PHP. A saturated
+ * callback calls directly; every other shape uses the same two-step `__apply`
+ * a curried call would, so a callback that returns a function keeps its
+ * meaning.
+ */
+function __zipWithBytes(callable|array $fn, string $left, string $right): string
+{
+    $length = \min(\strlen($left), \strlen($right));
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __zipCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            $out .= \chr(__apply(__apply($fn, \ord($left[$i])), \ord($right[$i])));
+        }
+
+        return $out;
+    }
+
+    for ($i = 0; $i < $length; ++$i) {
+        $out .= \chr($call(\ord($left[$i]), \ord($right[$i])));
+    }
+
+    return $out;
+}
+
+/**
  * Strict fixpoint — `Data.Function.fix` (`fix#`).
  *
  * `fix f` applies `f` to a self-reference that memoises `fix f` and forwards
@@ -350,6 +668,29 @@ function listIsNil(mixed $list): bool
     return $list === null || $list === [];
 }
 
+/**
+ * Whether a `String` is empty, for a pattern `[]` over one.
+ *
+ * `String` is a host string of Unicode scalars (see "Data.String.PHP"), so the
+ * empty string is the only empty `String`.
+ */
+function stringIsNil(mixed $string): bool
+{
+    return $string === '';
+}
+
+/** The first scalar of a `String` as a `Char`, for a pattern `c : cs`. */
+function stringHead(mixed $string): int
+{
+    return \mb_ord(\mb_substr((string) $string, 0, 1, 'UTF-8'), 'UTF-8');
+}
+
+/** The rest of a `String` after its first scalar, for a pattern `c : cs`. */
+function stringTail(mixed $string): string
+{
+    return \mb_substr((string) $string, 1, null, 'UTF-8');
+}
+
 function listCons(mixed $head, mixed $tail): ListCell
 {
     return new ListCell($head, $tail);
@@ -362,7 +703,14 @@ function listHead(mixed $list): mixed
 
 function listTail(mixed $list): mixed
 {
-    return $list instanceof ListCell ? $list->tail : \array_slice($list, 1);
+    if ($list instanceof ListCell) {
+        return $list->tail;
+    }
+
+    // A host array from `foreign php` is a list too. Turn it into cells once
+    // so a full walk is O(n), not O(n^2) from copying the remaining array at
+    // every step with `array_slice`.
+    return listFromArray(\array_slice($list, 1));
 }
 
 /**

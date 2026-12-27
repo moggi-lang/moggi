@@ -66,8 +66,8 @@ With [direnv](https://direnv.net/), `direnv allow` loads the same shell from
 moggi compile examples/twice                  # -> Main.phar (entry file's name)
 moggi compile examples/twice -o app.phar
 moggi compile examples/twice -o out --unpacked   # generated tree
-moggi run examples/twice                      # compile + run
-moggi run examples/twice --backend jvm
+moggi compile examples/twice -o twice.phar && php twice.phar   # compile + run
+cd libraries/bytestring && moggi run testsuite # a package target: build + run
 moggi compile examples/twice --native         # standalone executable
 moggi compile examples/twice --native --static  # no dynamic loader or shared libs
 moggi compile examples/twice --native --musl    # link against musl libc

@@ -9,12 +9,22 @@ use function Moggi\Semantics\Types\typeFail;
 
 /**
  * Stock `deriving Enum` for nullary-constructor enumerations.
+ *
+ * A single-field newtype is not an enumeration, and GHC still derives its
+ * `Enum` instance — by delegating to the representation type, so that
+ * `toEnum n` is `C (toEnum n)` and `fromEnum (C x)` is `fromEnum x`. That is the
+ * same delegation `deriving newtype` performs, so it is asked for here rather
+ * than spelled a second time.
  */
 function deriveEnum(
     TypeCheckState $state,
     Ast\DataDecl $decl,
     Ast\DerivingClassRef $ref,
 ): DerivedInstance {
+    if (enumDelegatesToNewtype($decl)) {
+        return deriveViaNewtype($state, $decl, $ref);
+    }
+
     assertNullaryConstructors($state, $decl, $ref, 'Enum');
     if ($decl->params !== []) {
         throw typeFail(
@@ -40,6 +50,22 @@ function deriveEnum(
         $ref,
         strategy: 'Stock',
     );
+}
+
+/**
+ * Whether `deriving Enum` on this declaration delegates to the representation
+ * type instead of enumerating constructors.
+ *
+ * A single-field newtype is not an enumeration, and GHC still derives its `Enum`
+ * instance by delegating. Asking this one question here keeps the generated
+ * instance, the project-instance stub and the derive decision itself describing
+ * the same instance.
+ */
+function enumDelegatesToNewtype(Ast\DataDecl $decl): bool
+{
+    return $decl->isNewtype
+        && \count($decl->constructors) === 1
+        && \count(constructorDeriveFields($decl->constructors[0])) === 1;
 }
 
 /** @param list<Ast\ConstructorDecl> $ctors */

@@ -29,10 +29,9 @@ use function Moggi\Backend\Php\Dependencies\phpCompanionFilesForModule;
 use function Moggi\Backend\Meta\boolConstructorMap;
 use function Moggi\Backend\Meta\boolConstructorMapFromRegistry;
 use function Moggi\Backend\Meta\constructorArityMap;
+use function Moggi\Backend\Meta\newtypeConstructorsForModule;
 use function Moggi\Backend\Meta\constructorArityMapFromRegistry;
 use function Moggi\Backend\Meta\functionIsCaf;
-use function Moggi\Backend\Meta\newtypeConstructorMap;
-use function Moggi\Backend\Meta\newtypeConstructorMapFromRegistry;
 use function Moggi\Backend\Meta\tempReadCounts;
 use function Moggi\Backend\Php\Naming\basePhpFunctionName;
 use function Moggi\Backend\Php\Naming\buildPhpNameMap;
@@ -127,10 +126,7 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
             ...boolConstructorMapFromRegistry($plan->importedData),
             ...boolConstructorMap($module->data),
         ],
-        newtypeConstructors: [
-            ...newtypeConstructorMapFromRegistry($plan->importedData),
-            ...newtypeConstructorMap($module->data),
-        ],
+        newtypeConstructors: newtypeConstructorsForModule($plan->importedData, $module->data),
         phpNames: $phpNames,
         sourceMap: $sourceMap,
     );

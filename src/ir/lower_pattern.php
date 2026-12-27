@@ -20,8 +20,9 @@ function bindPattern(Pattern $pattern, Operand $value, LowerCtx $ctx): void
         PatChar::class => null,
         PatCon::class => bindConPattern($pattern, $value, $ctx),
         PatTuple::class => bindTuplePattern($pattern, $value, $ctx),
-        PatNil::class => null,
+        PatNil::class, PatStringNil::class => null,
         PatCons::class => bindListConsPattern($pattern, $value, $ctx),
+        PatStringCons::class => bindStringConsPattern($pattern, $value, $ctx),
         PatAs::class => bindAsPattern($pattern, $value, $ctx),
         default => throw new \RuntimeException('unsupported pattern `' . $pattern::class . '` in IR lowering'),
     };
@@ -49,6 +50,12 @@ function bindListConsPattern(PatCons $pattern, Operand $value, LowerCtx $ctx): v
 {
     bindPattern($pattern->head, new Intrinsic('listHead#', [$value]), $ctx);
     bindPattern($pattern->tail, new Intrinsic('listTail#', [$value]), $ctx);
+}
+
+function bindStringConsPattern(PatStringCons $pattern, Operand $value, LowerCtx $ctx): void
+{
+    bindPattern($pattern->head, new Intrinsic('stringHead#', [$value]), $ctx);
+    bindPattern($pattern->tail, new Intrinsic('stringTail#', [$value]), $ctx);
 }
 
 function bindConPattern(PatCon $pattern, Operand $value, LowerCtx $ctx): void
@@ -101,6 +108,13 @@ function eraseNewtypesInPattern(Pattern $pattern, array $newtypes): Pattern
 
     if ($pattern instanceof PatCons) {
         return new PatCons(
+            eraseNewtypesInPattern($pattern->head, $newtypes),
+            eraseNewtypesInPattern($pattern->tail, $newtypes),
+        );
+    }
+
+    if ($pattern instanceof PatStringCons) {
+        return new PatStringCons(
             eraseNewtypesInPattern($pattern->head, $newtypes),
             eraseNewtypesInPattern($pattern->tail, $newtypes),
         );

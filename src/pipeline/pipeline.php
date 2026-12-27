@@ -84,7 +84,7 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
             . 'program without one is a producer bug, not a module that imports nothing',
         );
     }
-    $ir = lower($checked, $interface->data(), $request->filename);
+    $ir = lower($checked, $interface->dataLayout(), $request->filename);
     $artifacts->ir = $ir;
     $artifacts->entry = $ir->entry;
 
@@ -98,7 +98,7 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
 
     if ($request->optimize) {
         $facts = new Facts();
-        $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->data()));
+        $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->dataLayout()));
         $irOpt = optimize($ir, $facts);
     } else {
         // Self tail calls become loops even without the optimizer. The managed backends have no

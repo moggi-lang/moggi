@@ -19,11 +19,206 @@ use Moggi\Semantics\Types;
 use Moggi\Syntax\Ast;
 
 use function Moggi\Semantics\Kernel\boolTypeName;
+use function Moggi\Semantics\Registry\instanceHeadSpelling;
 use function Moggi\Semantics\Registry\projectInstancesFromProgram;
 use function Moggi\Syntax\Ast\moduleName;
 use function Moggi\Syntax\isConstructorName;
 
 require_once \dirname(__DIR__) . '/semantics/deriving/framework.php';
+
+/**
+ * The exports of a unit, computed lazily when the unit has not published them.
+ *
+ * @param array<string, array<string, mixed>> $units
+ * @return ?array<string, mixed>
+ */
+function moduleExportsForClassScope(array $units, string $moduleName): ?array
+{
+    $unit = $units[$moduleName] ?? null;
+    if (! \is_array($unit)) {
+        return null;
+    }
+    if (isset($unit['exports']) && \is_array($unit['exports'])) {
+        return $unit['exports'];
+    }
+    if (isset($unit['program'], $unit['localTypes'])
+        && $unit['program'] instanceof Ast\Program
+        && \is_array($unit['localTypes'])
+    ) {
+        return collectExports($unit['program'], $unit['localTypes'], $units, $moduleName);
+    }
+
+    return null;
+}
+
+/**
+ * Select imported names with errors attributed to the import declaration.
+ *
+ * @param array<string, array<string, mixed>> $exports
+ * @return array<string, mixed>
+ */
+function selectImportedNamesAtImport(Ast\ImportDecl $import, array $exports, array $unit): array
+{
+    try {
+        return selectImportedNames($import, $exports);
+    } catch (Types\TypeError $e) {
+        if ($e->filename !== '') {
+            throw $e;
+        }
+        throw new Types\TypeError(
+            $e->getMessage(),
+            $unit['path'] ?? '',
+            $unit['source'] ?? '',
+            $import->line,
+            $import->col,
+            $import->endCol,
+        );
+    }
+}
+
+/**
+ * The module that declares a class a module exports, following re-exports.
+ *
+ * @param array<string, array<string, mixed>> $units
+ * @param array<string, array<string, true>> $seen
+ */
+function exportedClassOrigin(array $units, string $moduleName, string $className, array &$seen): ?string
+{
+    if (isset($seen[$moduleName][$className])) {
+        return null;
+    }
+    $seen[$moduleName][$className] = true;
+
+    $unit = $units[$moduleName] ?? null;
+    if (! \is_array($unit) || ! (($unit['program'] ?? null) instanceof Ast\Program)) {
+        return null;
+    }
+    $program = $unit['program'];
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\ClassDecl && $item->name === $className) {
+            return $moduleName;
+        }
+    }
+    foreach ($program->imports as $import) {
+        $targetName = moduleName($import->path);
+        if (! isset($units[$targetName])) {
+            continue;
+        }
+        $targetExports = moduleExportsForClassScope($units, $targetName);
+        if ($targetExports === null) {
+            continue;
+        }
+        $selected = selectImportedNamesAtImport($import, $targetExports, $units[$moduleName] ?? []);
+        if (! isset($selected['classes'][$className])) {
+            continue;
+        }
+        $origin = exportedClassOrigin($units, $targetName, $className, $seen);
+        if ($origin !== null) {
+            return $origin;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The class table a module sees: project-wide classes by short name, with a
+ * module-local class and a class its unqualified imports bring into scope
+ * preferred when another module declares the same class name.
+ *
+ * @param array<string, array<string, mixed>> $projectClasses
+ * @param array<string, array<string, mixed>> $units
+ * @return array<string, array<string, mixed>>
+ */
+function classScopeForModule(array $projectClasses, array $units, string $moduleName): array
+{
+    $variants = [];
+    foreach ($projectClasses as $key => $info) {
+        if (! \is_array($info)) {
+            continue;
+        }
+        $keyString = (string) $key;
+        $separator = \strpos($keyString, "\0");
+        $name = $separator === false ? $keyString : \substr($keyString, $separator + 1);
+        $declaring = $info['module'] ?? null;
+        if (! \is_string($declaring) || $declaring === '') {
+            $declaring = $separator === false ? '' : \substr($keyString, 0, $separator);
+            if ($declaring !== '') {
+                $info['module'] = $declaring;
+            }
+        }
+        $variants[$name][] = $info;
+    }
+    if ($variants === []) {
+        return [];
+    }
+
+    $program = $units[$moduleName]['program'] ?? null;
+    if (! $program instanceof Ast\Program) {
+        $scope = [];
+        foreach ($variants as $name => $list) {
+            $scope[$name] = $list[0];
+        }
+
+        return $scope;
+    }
+
+    $local = [];
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\ClassDecl) {
+            $local[$item->name] = true;
+        }
+    }
+
+    $importOrigins = [];
+    foreach ($program->imports as $import) {
+        if ($import->qualifiedOnly) {
+            continue;
+        }
+        $targetName = moduleName($import->path);
+        $exports = moduleExportsForClassScope($units, $targetName);
+        if ($exports === null) {
+            continue;
+        }
+        $selected = selectImportedNamesAtImport($import, $exports, $units[$moduleName] ?? []);
+        foreach (\array_keys($selected['classes'] ?? []) as $className) {
+            $seen = [];
+            $origin = exportedClassOrigin($units, $targetName, (string) $className, $seen);
+            if ($origin !== null) {
+                $importOrigins[$className][] = $origin;
+            }
+        }
+    }
+
+    $scope = [];
+    foreach ($variants as $name => $list) {
+        if (\count($list) === 1) {
+            $scope[$name] = $list[0];
+            continue;
+        }
+        $chosen = null;
+        if (isset($local[$name])) {
+            foreach ($list as $info) {
+                if (($info['module'] ?? '') === $moduleName) {
+                    $chosen = $info;
+                    break;
+                }
+            }
+        }
+        if ($chosen === null) {
+            $origins = $importOrigins[$name] ?? [];
+            foreach ($list as $info) {
+                if (\in_array($info['module'] ?? '', $origins, true)) {
+                    $chosen = $info;
+                    break;
+                }
+            }
+        }
+        $scope[$name] = $chosen ?? $list[0];
+    }
+
+    return $scope;
+}
 
 /**
  * Types stay module-scoped: the state starts from the module's declared names and
@@ -41,7 +236,7 @@ function updateProjectClassesForModule(
 ): void {
     $state = Types\newState($unit['source'], $unit['path']);
     $state->module = $moduleName;
-    $state->classes = $projectClasses;
+    $state->classes = classScopeForModule($projectClasses, $units, $moduleName);
 
     foreach ($unit['program']->imports as $import) {
         $targetName = moduleName($import->path);
@@ -68,31 +263,67 @@ function updateProjectClassesForModule(
 
     foreach ($unit['program']->items as $item) {
         if ($item instanceof Ast\DataDecl) {
+            $state->pendingDataDecls[
+                \Moggi\Semantics\Kinds\canonicalTypeConName($item->name)
+            ] = $item;
+        }
+        if ($item instanceof Ast\TypeSynonymDecl && ! $item->isFamily) {
+            $state->pendingTypeSynonymDecls[$item->name] = $item;
+        }
+    }
+
+    foreach ($unit['program']->items as $item) {
+        if ($item instanceof Ast\DataDecl) {
             \Moggi\Semantics\Registry\shadowImportedType($state, $item->name);
-            Types\registerData($state, $item);
-            $state->data[$item->name]['declaringModule'] = $moduleName;
+            \Moggi\Semantics\Kinds\forgetLocalTypeKind($state, $item->name);
+        }
+
+        if ($item instanceof Ast\TypeSynonymDecl) {
+            \Moggi\Semantics\Registry\shadowImportedType($state, $item->name);
+            \Moggi\Semantics\Kinds\forgetLocalTypeKind($state, $item->name);
+        }
+    }
+
+    \Moggi\Semantics\Registry\registerLocalPromotedConstructors($state, $unit['program']);
+
+    foreach ($unit['program']->items as $item) {
+        if ($item instanceof Ast\TypeSynonymDecl) {
+            if (! $item->isFamily) {
+                if (! isset($state->pendingTypeSynonymDecls[$item->name])) {
+                    continue;
+                }
+                unset($state->pendingTypeSynonymDecls[$item->name]);
+            }
+            Types\registerTypeSynonym($state, $item);
         }
 
         if ($item instanceof Ast\ForeignTypeDecl) {
             Types\registerForeignType($state, $item);
         }
+    }
 
-        if ($item instanceof Ast\TypeSynonymDecl) {
-            \Moggi\Semantics\Registry\shadowImportedType($state, $item->name);
-            Types\registerTypeSynonym($state, $item);
+    foreach ($unit['program']->items as $item) {
+        if ($item instanceof Ast\DataDecl) {
+            Types\registerData($state, $item);
+            $state->data[$item->name]['declaringModule'] = $moduleName;
         }
 
         if (! $item instanceof Ast\ClassDecl) {
             continue;
         }
 
-        Types\registerClass($state, $item, $moduleName);
         $name = $item->name;
-        if (isset($projectClasses[$name])) {
+        $existing = $state->classes[$name] ?? null;
+        if (\is_array($existing) && ($existing['module'] ?? '') !== $moduleName) {
+            unset($state->classes[$name]);
+        }
+        Types\registerClass($state, $item, $moduleName);
+        $classKey = $moduleName . "\0" . $name;
+        if (isset($projectClasses[$classKey])) {
             throw new Types\TypeError("duplicate class `{$name}` in project");
         }
 
-        $projectClasses[$name] = $state->classes[$name];
+        $projectClasses[$classKey] = $state->classes[$name];
     }
 
     applyDeclaredRoles($state, $unit);
@@ -188,10 +419,22 @@ function mergeExportedTypes(
     $selectedSynonyms = null;
     if (isset($unit['localTypes'])) {
         $exports = $unit['exports'] ?? collectExports($unit['program'], $unit['localTypes'], $units, $unit['program']->module);
+        foreach ($exports['data'] ?? [] as $name => $info) {
+            if (! \is_array($info)) {
+                continue;
+            }
+            $declaredIn = $info['declaringModule'] ?? null;
+            if (! \is_string($declaredIn) || $declaredIn === '') {
+                $declaredIn = ($info['result'] ?? null)?->module ?? $unit['program']->module;
+            }
+            if (\is_string($declaredIn) && $declaredIn !== '') {
+                $state->moduleData[$declaredIn][$name] = $info;
+            }
+        }
         if ($import !== null) {
             $selectedData = [];
             $selectedSynonyms = [];
-            $hiding = \array_fill_keys($import->hiding, true);
+            $hiding = hidingScopes($exports, $import->hiding)['top'];
             if ($import->kind === 'named') {
                 foreach ($import->items as $item) {
                     $name = $item->name;
@@ -200,7 +443,9 @@ function mergeExportedTypes(
                         continue;
                     }
                     if (isset($exports['data'][$name])) {
-                        $selectedData[$localName] = $exports['data'][$name];
+                        $info = $exports['data'][$name];
+                        $info['fieldSelectors'] = selectedFieldSelectors($info, $item);
+                        $selectedData[$localName] = $info;
                     }
                     if (isset($exports['typeSynonyms'][$name])) {
                         $selectedSynonyms[$localName] = $exports['typeSynonyms'][$name];
@@ -220,8 +465,11 @@ function mergeExportedTypes(
             }
         }
         foreach ($exports['data'] as $name => $info) {
-            if ($selectedData !== null && ! isset($selectedData[$name])) {
-                continue;
+            if ($selectedData !== null) {
+                if (! isset($selectedData[$name])) {
+                    continue;
+                }
+                $info = $selectedData[$name];
             }
             $declaredIn = \is_array($info) ? ($info['declaringModule'] ?? null) : null;
             if (! \is_string($declaredIn) || $declaredIn === '') {
@@ -281,6 +529,17 @@ function mergeExportedTypes(
             }
 
             $state->data[$item->name]['declaringModule'] ??= $unit['program']->module;
+
+            if ($import !== null && $import->kind === 'named') {
+                foreach ($import->items as $importItem) {
+                    if ($importItem->name === $item->name) {
+                        $state->data[$item->name]['fieldSelectors'] = selectedFieldSelectors(
+                            $state->data[$item->name],
+                            $importItem,
+                        );
+                    }
+                }
+            }
         }
 
         if ($item instanceof Ast\TypeSynonymDecl && isset($exportedTypes[$item->name])) {
@@ -930,6 +1189,149 @@ function projectDataDeclarations(array $units): array
 }
 
 /**
+ * The module each of `$names` is declared in, as one module resolves it.
+ *
+ * The flat table of declarations holds one entry per spelling, so with two
+ * modules declaring a `Version` it can answer for neither: it names whichever
+ * module the canonical order reached first. An instance head's spelling has to
+ * mean what the module that declares the instance means by it, and that is what
+ * its own imports say -- `Data.Data` imports `Data.Version`, so its `Version` is
+ * that declaration however many others the project also spells `Version`.
+ *
+ * Only the names the caller asks about are resolved, so the walk below costs
+ * one import chain per ambiguous spelling the module declares an instance for.
+ *
+ * @param array<string, mixed> $unit
+ * @param array<string, array<string, mixed>> $units
+ * @param list<string> $names
+ * @return array<string, string>
+ */
+function moduleTypeDeclaringModules(array $unit, array $units, array $names): array
+{
+    $program = $unit['program'] ?? null;
+    if (! $program instanceof Ast\Program || $names === []) {
+        return [];
+    }
+
+    $modules = [];
+    foreach ($names as $name) {
+        $declaring = declaringModuleOfTypeName($program, (string) $name, $units, []);
+        if ($declaring !== null) {
+            $modules[(string) $name] = $declaring;
+        }
+    }
+
+    return $modules;
+}
+
+/**
+ * Follow a type spelling through one module's imports to the module that
+ * declares it.
+ *
+ * This is the resolution an instance head's module needs, and it is done over
+ * declarations and export lists alone: the interface a module's own check
+ * produces is what asks for the instance world, so at this point a unit has no
+ * type environment to read `declaringModule` from. A declaration the module
+ * itself makes shadows anything an import spells the same way, and an import
+ * that lists or hides names only passes on what it still exports.
+ *
+ * @param array<string, array<string, mixed>> $units
+ * @param array<string, true> $visited
+ */
+function declaringModuleOfTypeName(
+    Ast\Program $program,
+    string $name,
+    array $units,
+    array $visited,
+): ?string {
+    $module = (string) ($program->module ?? '');
+    if (isset($visited[$module . '::' . $name])) {
+        return null;
+    }
+    $visited[$module . '::' . $name] = true;
+
+    foreach ($program->items as $item) {
+        if ($item instanceof Ast\DataDecl && $item->name === $name) {
+            return $module;
+        }
+    }
+
+    foreach ($program->imports as $import) {
+        // A qualified import reaches a name only through its prefix, which an
+        // unqualified spelling does not use.
+        if ($import->qualifiedOnly) {
+            continue;
+        }
+        if ($import->kind === 'named') {
+            $listed = false;
+            foreach ($import->items as $item) {
+                if ((string) $item->name === $name) {
+                    $listed = true;
+
+                    break;
+                }
+            }
+            if (! $listed) {
+                continue;
+            }
+        }
+        $hidden = false;
+        foreach ($import->hiding as $hiddenName) {
+            $hiddenBase = \explode('(', (string) $hiddenName, 2)[0];
+            if ($hiddenBase === $name) {
+                $hidden = true;
+
+                break;
+            }
+        }
+        if ($hidden) {
+            continue;
+        }
+
+        $targetName = moduleName($import->path);
+        $target = $units[$targetName]['program'] ?? null;
+        if (! $target instanceof Ast\Program || ! isset(exportedTypeItems($target)[$name])) {
+            continue;
+        }
+        $declaring = declaringModuleOfTypeName($target, $name, $units, $visited);
+        if ($declaring !== null) {
+            return $declaring;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The ambiguous type spellings this module declares an instance head with.
+ *
+ * A derived instance's head is the type it is derived for, so a data
+ * declaration's own name is a head spelling too.
+ *
+ * @param array<string, true> $ambiguous
+ * @return list<string>
+ */
+function ambiguousInstanceHeadSpellings(Ast\Program $program, array $ambiguous): array
+{
+    $spelled = [];
+    foreach ($program->items as $item) {
+        $name = null;
+        if ($item instanceof Ast\InstanceDecl) {
+            $name = instanceHeadSpelling($item->head);
+        } elseif ($item instanceof Ast\DataDecl && $item->derivingClasses !== []) {
+            $name = $item->name;
+        } elseif ($item instanceof Ast\StandaloneDerivingDecl) {
+            $name = instanceHeadSpelling($item->head);
+        }
+        if ($name !== null && isset($ambiguous[$name])) {
+            $spelled[$name] = true;
+        }
+    }
+
+    return \array_keys($spelled);
+}
+
+/**
  * The instance records the project's units declare, in canonical module order.
  *
  * {@see projectInstancesFromProgram()} is the only place a record is shaped, so
@@ -951,6 +1353,7 @@ function collectProjectInstances(array $units, ?array $onlyModules = null): arra
     $facts = ClassDeriveFacts::fromClassDeclarations(projectClassDeclarations($units));
     $dataDecls = projectDataDeclarations($units);
     $dataModules = projectDataModules($units);
+    $ambiguous = \array_fill_keys(ambiguousTypeNames($dataModules), true);
 
     $instances = [];
     foreach (canonicalModuleOrder($units, $onlyModules) as $moduleName) {
@@ -961,7 +1364,17 @@ function collectProjectInstances(array $units, ?array $onlyModules = null): arra
             );
         }
 
-        foreach (projectInstancesFromProgram($unit['program'], $facts, $moduleName, $dataDecls, $dataModules) as $record) {
+        $headModules = [];
+        if ($ambiguous !== []) {
+            $spelled = ambiguousInstanceHeadSpellings($unit['program'], $ambiguous);
+            if ($spelled !== []) {
+                foreach (moduleTypeDeclaringModules($unit, $units, $spelled) as $name => $declaring) {
+                    $headModules[$moduleName . '::' . $name] = $declaring;
+                }
+            }
+        }
+
+        foreach (projectInstancesFromProgram($unit['program'], $facts, $moduleName, $dataDecls, $dataModules, $headModules) as $record) {
             $instances[] = $record;
         }
     }
@@ -995,11 +1408,12 @@ function indexProjectInstances(array $projectInstances): array
         $className = $instance['class'];
         $headKey = Types\instanceHeadIndexKeyFromAst($instance['instanceHead']);
 
+        $headModuleForDedupe = $instance['headDeclaringModule'] ?? $instance['headModule'] ?? '';
         if (($instance['syntheticLiteral'] ?? false) === true && $instance['instanceHead'] instanceof Ast\AstNode) {
             // Every module that uses a literal declares its instance, so two
             // modules hold copies of one instance; the first record stands for
             // all of them.
-            $headText = $className . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
+            $headText = $className . "\0" . $headModuleForDedupe . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
             if (isset($seenLiteralHeads[$headText])) {
                 continue;
             }
@@ -1007,7 +1421,7 @@ function indexProjectInstances(array $projectInstances): array
         }
 
         if (($instance['fromDeriving'] ?? false) === true && $instance['instanceHead'] instanceof Ast\AstNode) {
-            $headText = $className . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
+            $headText = $className . "\0" . $headModuleForDedupe . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
             if (isset($seenDerivedHeads[$headText])) {
                 continue;
             }

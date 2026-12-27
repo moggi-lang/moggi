@@ -236,6 +236,49 @@ function removeDefaultBodyTypes(TypeCheckState $state, array $added): void
     }
 }
 
+/**
+ * Freshen a class method's own type variables before substituting the class
+ * parameter mapping. Otherwise a method variable that shares a name with an
+ * instance-head variable (e.g. `Functor f`'s `map :: (a -> b) -> f a -> f b`
+ * on `SpecM a`) is captured by the head's `a` during substitution.
+ *
+ * @param array<string, Type> $mapping
+ * @return array{type: Type, constraints: list<Ast\PendingConstraint>, mapping: array<string, Type>}
+ */
+function freshenMethodTypeBeforeMapping(
+    TypeCheckState $state,
+    Type $type,
+    array $constraints,
+    array $mapping,
+): array {
+    $keep = [];
+    foreach ($mapping as $name => $_) {
+        $keep[$name] = true;
+    }
+    $fresh = freshenTypeWithConstraintsKeeping($state, $type, $constraints, $keep);
+    foreach ($fresh['mapping'] as $old => $new) {
+        if ($new instanceof TVar && isset($state->varKinds[$old])) {
+            $state->varKinds[$new->name] = $state->varKinds[$old];
+        }
+    }
+
+    return [
+        'type' => substitute($fresh['type'], $mapping),
+        'constraints' => substitutePendingConstraints($fresh['constraints'], $mapping),
+        'mapping' => $fresh['mapping'],
+    ];
+}
+
+function carryFreshenedKinds(TypeCheckState $state, array $oldMapping, array $newMapping): void
+{
+    foreach ($oldMapping as $old => $new) {
+        if (! $new instanceof TVar || ! isset($state->varKinds[$old])) {
+            continue;
+        }
+        $state->varKinds[$new->name] = $state->varKinds[$old];
+    }
+}
+
 function instanceMethodSchemes(TypeCheckState $state, Ast\InstanceDecl $decl): array
 {
     $className = $decl->class;
@@ -293,11 +336,18 @@ function instanceMethodSchemes(TypeCheckState $state, Ast\InstanceDecl $decl): a
             },
             $methodInfo['userConstraints'] ?? [],
         );
+        $methodPrepared = freshenMethodTypeBeforeMapping(
+            $state,
+            $methodInfo['type'],
+            $methodInfo['userConstraints'] ?? [],
+            $mapping,
+        );
         $freshened = freshenTypeWithConstraints(
             $state,
-            substitute($methodInfo['type'], $mapping),
-            $substitutedConstraints,
+            $methodPrepared['type'],
+            $methodPrepared['constraints'],
         );
+        carryFreshenedKinds($state, $methodPrepared['mapping'], $freshened['mapping']);
         $peeled = peelDictArrows($freshened['type'], \count($freshened['constraints']));
         $methodDicts = expandConstraintsWithSuperclasses($state, $freshened['constraints']);
         $schemes[$method->name] = scheme(
@@ -389,6 +439,14 @@ function checkInstanceWithinKindScope(TypeCheckState $state, Ast\InstanceDecl $d
     $keepHeadVars = typeVars($headType);
     foreach ($instanceMethods as $method) {
         $methodInfo = $classInfo['methods'][$method->name];
+        $defaulted = isset($defaultedMethods[$method->name]);
+        // The default body is checked against the method's own signature: the
+        // constraints it needs beyond that (a `default name ::` signature's
+        // extras, DefaultSignatures) surface as unsolved constraints of the
+        // body and are discharged here against the instance context and the
+        // global instance table.
+        $signatureType = $methodInfo['type'];
+        $signatureConstraints = $methodInfo['userConstraints'] ?? [];
         $substitutedConstraints = \array_map(
             static function (Ast\PendingConstraint $constraint) use ($mapping): Ast\PendingConstraint {
                 return new Ast\PendingConstraint(
@@ -402,20 +460,34 @@ function checkInstanceWithinKindScope(TypeCheckState $state, Ast\InstanceDecl $d
                     $constraint->instanceHeadAst,
                 );
             },
-            $methodInfo['userConstraints'] ?? [],
+            $signatureConstraints,
+        );
+        $methodPrepared = freshenMethodTypeBeforeMapping(
+            $state,
+            $signatureType,
+            $signatureConstraints,
+            $mapping,
         );
         $freshened = freshenTypeWithConstraintsKeeping(
             $state,
-            substitute($methodInfo['type'], $mapping),
-            $substitutedConstraints,
+            $methodPrepared['type'],
+            $methodPrepared['constraints'],
             $keepHeadVars,
         );
+        $secondMapping = $freshened['mapping'];
+        $composedMapping = [];
+        foreach ($methodPrepared['mapping'] as $source => $intermediate) {
+            if ($intermediate instanceof TVar && isset($secondMapping[$intermediate->name])) {
+                $composedMapping[$source] = $secondMapping[$intermediate->name];
+            }
+        }
+        $freshened['mapping'] = $composedMapping + $secondMapping;
+        carryFreshenedKinds($state, $methodPrepared['mapping'], $secondMapping);
         [$etaParams, $etaBody] = etaExpandInstanceMethod(
             $method->params,
             $method->body,
             peelDictArrows($freshened['type'], \count($freshened['constraints'])),
         );
-        $defaulted = isset($defaultedMethods[$method->name]);
         $fn = new Ast\FunctionDecl(
             $method->name,
             null,
@@ -824,8 +896,14 @@ function validateAssociatedTypeEquations(TypeCheckState $state, Ast\InstanceDecl
         }
     }
 
-    foreach ($required as $famName => $_) {
+    foreach ($required as $famName => $entry) {
         if (! isset($seen[$famName])) {
+            // A class may give the type a default (`type Arg e = ()`); the
+            // instance then inherits it, the way it inherits a default method.
+            if (($entry['default'] ?? null) !== null) {
+                continue;
+            }
+
             throw typeFail(
                 $state,
                 "instance for `{$decl->class}` missing associated type `{$famName}`",
@@ -1665,7 +1743,12 @@ function instanceIntrinsicMethods(Ast\InstanceDecl $decl): array
 {
     $wrappers = [];
     foreach ($decl->methods as $method) {
-        $intrinsic = trivialIntrinsicWrapper($method);
+        // Instance records are collected from the parsed project before any
+        // module is checked. Ignore typecheck annotations such as
+        // `intrinsicWrapper`: a checked module loaded from cache carries them,
+        // a freshly parsed one does not, and the world must not depend on
+        // which route read the module.
+        $intrinsic = trivialIntrinsicWrapper($method, false);
 
         if ($intrinsic !== null && ! isIoIntrinsic($intrinsic) && ! isStIntrinsic($intrinsic)) {
             $wrappers[$method->name] = $intrinsic;
@@ -1818,6 +1901,7 @@ function instanceHeadNamesAnotherDeclaration(TypeCheckState $state, string $head
  */
 function matchingProjectInstances(TypeCheckState $state, string $className, Type $requiredHead): \Generator
 {
+    $matched = false;
     foreach (projectInstanceCandidates($state, $className, $requiredHead) as $instance) {
         if (instanceHeadsMatch(
             $state,
@@ -1825,7 +1909,26 @@ function matchingProjectInstances(TypeCheckState $state, string $className, Type
             $instance['instanceHead'],
             instanceHeadMatchModule($state, $instance),
         )) {
+            $matched = true;
 
+            yield $instance;
+        }
+    }
+
+    if ($matched) {
+        return;
+    }
+
+    // An instance head written with a type synonym can be indexed under the
+    // synonym's name while the required head is normalized. Try the remaining
+    // instances of the class before declaring the constraint unresolved.
+    foreach ($state->projectInstancesByClass[$className] ?? [] as $instance) {
+        if (instanceHeadsMatch(
+            $state,
+            $requiredHead,
+            $instance['instanceHead'],
+            instanceHeadMatchModule($state, $instance),
+        )) {
             yield $instance;
         }
     }
@@ -1864,11 +1967,15 @@ function instanceHeadMatchModule(TypeCheckState $state, array $instance): ?strin
     }
 
     $name = \Moggi\Semantics\Registry\instanceHeadSpelling($instance['instanceHead'] ?? null);
-    if ($name === null || ! isset($state->ambiguousTypeNames[$name])) {
+    if ($name === null) {
         return null;
     }
 
-    $module = $instance['headDeclaringModule'] ?? null;
+    // The instance head's spelling was resolved in the module that declared
+    // the instance. Carry that module even when the name is unambiguous: a
+    // reader can declare a local type synonym with the same spelling, which
+    // would otherwise shadow the imported type the instance is about.
+    $module = $instance['headDeclaringModule'] ?? $instance['headModule'] ?? null;
 
     return \is_string($module) && $module !== '' ? $module : null;
 }
@@ -1962,6 +2069,7 @@ function findProjectInstanceRecord(TypeCheckState $state, string $className, Typ
     }
 
     foreach (matchingProjectInstances($state, $className, $requiredHead) as $instance) {
+        $mapping = instanceMappingForUse($state, $instance, $requiredHead);
         $mapping = instanceMappingForUse($state, $instance, $requiredHead);
         if ($mapping === null || ! instanceContextSatisfied($state, $instance, $mapping, $visited)) {
             continue;
@@ -2375,12 +2483,13 @@ function instanceMappingForUse(TypeCheckState $state, array $instance, Type $req
     }
 
     $wantedHead = prune($state, $requiredHead);
-    $headVarMapping = matchInstanceHeadVars(
-        $state,
-        $instance['instanceHead'],
-        $wantedHead,
-        instanceHeadMatchModule($state, $instance),
-    );
+    $instanceHeadModule = instanceHeadMatchModule($state, $instance);
+    $expandedInstanceHead = expandInstanceHeadSynonyms($state, $instance['instanceHead']);
+    $expandedModule = $expandedInstanceHead !== $instance['instanceHead'] ? null : $instanceHeadModule;
+    $headVarMapping = matchInstanceHeadVars($state, $expandedInstanceHead, $wantedHead, $expandedModule);
+    if ($headVarMapping === null && $expandedInstanceHead !== $instance['instanceHead']) {
+        $headVarMapping = matchInstanceHeadVars($state, $instance['instanceHead'], $wantedHead, $instanceHeadModule);
+    }
     if ($headVarMapping === null) {
         $state->instanceMappingCache[$cacheKey] = null;
 
@@ -2532,6 +2641,92 @@ function targetTypeModule(TypeCheckState $state, TCon $target): ?string
     }
 
     return instanceHeadDeclaringModule($state, $target->name);
+}
+
+/**
+ * Expand zero- or full-arity type synonyms in an instance head pattern so it
+ * can be compared with the normalized head of a required constraint.
+ */
+function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern): Ast\TypeNode
+{
+    if ($pattern instanceof Ast\TypeCon) {
+        $syn = $state->typeSynonyms[$pattern->name] ?? null;
+        if (\is_array($syn) && ! isset($syn['family'])
+            && ($syn['params'] ?? []) === []
+            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+        ) {
+            $expanded = expandInstanceHeadSynonyms($state, $syn['rhs']);
+            if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                return $pattern;
+            }
+
+            return $expanded;
+        }
+
+        return $pattern;
+    }
+
+    if ($pattern instanceof Ast\TypeQualified) {
+        $syn = $state->qualifiedTypeSynonyms[$pattern->module][$pattern->name] ?? null;
+        if (\is_array($syn) && ! isset($syn['family'])
+            && ($syn['params'] ?? []) === []
+            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+        ) {
+            $expanded = expandInstanceHeadSynonyms($state, $syn['rhs']);
+            if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                return $pattern;
+            }
+
+            return $expanded;
+        }
+
+        return $pattern;
+    }
+
+    if ($pattern instanceof Ast\TypeApp) {
+        $flat = flattenInstanceHeadTypeApp($pattern);
+        if ($flat !== null) {
+            [$headCon, $argAsts] = $flat;
+            $syn = null;
+            if ($headCon instanceof Ast\TypeCon) {
+                $syn = $state->typeSynonyms[$headCon->name] ?? null;
+            } elseif ($headCon instanceof Ast\TypeQualified) {
+                $syn = $state->qualifiedTypeSynonyms[$headCon->module][$headCon->name] ?? null;
+            }
+            if (\is_array($syn) && ! isset($syn['family'])
+                && ($syn['params'] ?? null) !== null
+                && \count($syn['params']) === \count($argAsts)
+                && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+            ) {
+                $mapping = [];
+                foreach ($syn['params'] as $i => $paramName) {
+                    $mapping[$paramName] = $argAsts[$i];
+                }
+
+                return expandInstanceHeadSynonyms(
+                    $state,
+                    substituteTypeAstParams($syn['rhs'], $mapping),
+                );
+            }
+        }
+
+        return new Ast\TypeApp(
+            expandInstanceHeadSynonyms($state, $pattern->con),
+            \array_map(
+                static fn (Ast\TypeNode $arg): Ast\TypeNode => expandInstanceHeadSynonyms($state, $arg),
+                $pattern->args,
+            ),
+        );
+    }
+
+    if ($pattern instanceof Ast\TypeArrow) {
+        return new Ast\TypeArrow(
+            expandInstanceHeadSynonyms($state, $pattern->from),
+            expandInstanceHeadSynonyms($state, $pattern->to),
+        );
+    }
+
+    return $pattern;
 }
 
 function matchInstanceHeadVars(
@@ -2842,16 +3037,50 @@ function declarationHeadType(TypeCheckState $state, Ast\TypeNode $ast): Type
  * about this module's variables at all -- the declaration's own variable spelling met an entry the
  * reader left in the table -- so it is answered from the shape instead.
  */
+/**
+ * Run `$fn` with an empty `varKinds` table, restoring the caller's afterwards.
+ *
+ * A declaration's types name their own variables: reading `Eq (WrappedMonoid a)`
+ * must not let an `a` of another kind, left in the table by the declaration
+ * being checked, decide this head's `a`.
+ *
+ * @template T
+ * @param callable(): T $fn
+ * @return T
+ */
+function withFreshDeclarationVarKinds(TypeCheckState $state, callable $fn): mixed
+{
+    $saved = $state->varKinds;
+    $state->varKinds = [];
+
+    try {
+        return $fn();
+    } finally {
+        $state->varKinds = $saved;
+    }
+}
+
 function declarationType(TypeCheckState $state, Ast\TypeNode $ast): Type
 {
-    try {
-        return astType($state, $ast);
-    } catch (TypeError $e) {
-        if ($e->diagnosticCode === 'unify') {
-            throw $e;
-        }
+    // The head is a declaration's own spelling, so its variables are its own:
+    // reading it against the caller's `varKinds` let a variable named `a` at
+    // kind `Type -> Type` in the declaration being checked decide the kind of
+    // an unrelated instance head's `a`, and the head failed kind-checking.
+    $savedVarKinds = $state->varKinds;
+    $state->varKinds = [];
 
-        return declarationHeadType($state, $ast);
+    try {
+        try {
+            return astType($state, $ast);
+        } catch (TypeError $e) {
+            if ($e->diagnosticCode === 'unify') {
+                throw $e;
+            }
+
+            return declarationHeadType($state, $ast);
+        }
+    } finally {
+        $state->varKinds = $savedVarKinds;
     }
 }
 
@@ -2865,6 +3094,27 @@ function instanceHeadsMatch(
         return false;
     }
 
+    if (instanceHeadsMatchOne($state, $requiredHead, $instanceHeadAst, $headModule)) {
+        return true;
+    }
+
+    $expanded = expandInstanceHeadSynonyms($state, $instanceHeadAst);
+    if ($expanded !== $instanceHeadAst) {
+        // The module attached to the original head names the synonym's own
+        // declaration; after expansion the head names the underlying type, so
+        // its module must be read from that type instead.
+        return instanceHeadsMatchOne($state, $requiredHead, $expanded, null);
+    }
+
+    return false;
+}
+
+function instanceHeadsMatchOne(
+    TypeCheckState $state,
+    Type $requiredHead,
+    Ast\TypeNode $instanceHeadAst,
+    ?string $headModule = null,
+): bool {
     // A head whose spelling more than one module declares is that declaration,
     // not the spelling: the record carries the module it was declared in, so a
     // spelling-only unification below would match a same-named type from
@@ -2878,7 +3128,12 @@ function instanceHeadsMatch(
     $kindFailure = false;
 
     try {
-        $other = freshenTypeVars($state, astType($state, $instanceHeadAst));
+        // The instance's spelling is read on its own: its variables' kinds come
+        // from the head, not from whatever the caller has in `varKinds`.
+        $other = withFreshDeclarationVarKinds(
+            $state,
+            static fn (): Type => freshenTypeVars($state, astType($state, $instanceHeadAst)),
+        );
         unify($state, $requiredHead, $other, null);
         $matched = true;
     } catch (TypeError $e) {
@@ -2898,7 +3153,10 @@ function instanceHeadsMatch(
     pushSubstFrame($state);
 
     try {
-        $other = freshenTypeVars($state, declarationHeadType($state, $instanceHeadAst));
+        $other = withFreshDeclarationVarKinds(
+            $state,
+            static fn (): Type => freshenTypeVars($state, declarationHeadType($state, $instanceHeadAst)),
+        );
         unify($state, $requiredHead, $other, null);
 
         return true;
@@ -2929,7 +3187,15 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
             $state,
             Kinds\classParamKind($state, $classParams[0], $at),
         );
-        Kinds\assertKind($state, $headType, $expectedKind, $state->varKinds, $at);
+        // An instance head can name a constructor whose declaration this module
+        // never imported (`Functor Gen` on `Test.QuickCheck.Arbitrary`'s
+        // `pure`: the module imports only `Arbitrary`, and `Gen` lives in
+        // `Test.QuickCheck.Gen`). Its kind is unknown here, not wrong, so it
+        // is not judged: asserting would read `Type` for `Gen` and reject a
+        // sound instance.
+        if (Kinds\kindIsKnown($state, $headType)) {
+            Kinds\assertKind($state, $headType, $expectedKind, $state->varKinds, $at);
+        }
 
         return [$paramNames[0] => $headType];
     }
@@ -2948,7 +3214,11 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
             $state,
             Kinds\classParamKind($state, $param, $at),
         );
-        Kinds\assertKind($state, $headType->args[$i], $expectedKind, $state->varKinds, $at);
+        // Same as the one-parameter case above: an argument whose constructor
+        // this module never imported has no kind to compare.
+        if (Kinds\kindIsKnown($state, $headType->args[$i])) {
+            Kinds\assertKind($state, $headType->args[$i], $expectedKind, $state->varKinds, $at);
+        }
         $mapping[$param['name']] = $headType->args[$i];
     }
 
@@ -3341,6 +3611,12 @@ function checkInstanceMethod(
     ?Ast\TypeNode $headAst = null,
 ): Ast\FunctionDecl {
     $state->subst = [];
+    $savedGadtEqualities = $state->gadtEqualities;
+    $savedGadtExistentials = $state->gadtExistentials;
+    $savedGadtAmbient = $state->gadtAmbientConstraints;
+    $state->gadtEqualities = [];
+    $state->gadtExistentials = [];
+    $state->gadtAmbientConstraints = [];
     $savedInstanceHead = $state->instanceHeadInScope;
     $savedInstanceOwnMethods = $state->instanceOwnMethods;
     $savedInstanceSelfMethod = $state->instanceSelfMethod;
@@ -3452,7 +3728,6 @@ function checkInstanceMethod(
     foreach ($fn->params as $i => $param) {
         [, $env] = bindPattern($state, $param, $paramTypes[$i], $env, generalize: false);
     }
-
     $savedConstraintMethods = $state->constraintMethods;
     $savedConstraintMethodAmbiguities = $state->constraintMethodAmbiguities;
     $savedConstraintMethodCandidates = $state->constraintMethodCandidates;
@@ -3532,6 +3807,10 @@ function checkInstanceMethod(
         $env = [...$env, ...$methodConstraintEnv];
     }
 
+    if ($state->gadtAmbientConstraints !== []) {
+        installConstraintMethods($state, $state->gadtAmbientConstraints, $env);
+    }
+
     if ($className !== '') {
         $state->instanceOwnMethods = ownClassMethodNames($state, $className);
         $ownSchemes = ownClassMethodSchemes($state, $className);
@@ -3544,9 +3823,13 @@ function checkInstanceMethod(
             $genericScheme = $ownSchemes[$methodName] ?? null;
             $selfIsFunction = $genericScheme !== null
                 && prune($state, $genericScheme->type) instanceof TArrow;
-            $scheme = $genericScheme === null || $methodName !== $fn->name || ! $selfIsFunction
-                ? $genericScheme
-                : specialiseOwnMethodScheme($state, $genericScheme, $className, $ownHeadArgs);
+            // The method's own name resolves like any other use of the class
+            // method: the head's instance is one candidate, and a use at another
+            // type (QuickCheck's `shrink . Set.toList` asks for `Arbitrary [a]`
+            // inside `instance Arbitrary (Set a)`) picks the instance that fits.
+            // Specialising the name here rewrote every such use to the head's
+            // type and made the fit impossible.
+            $scheme = $genericScheme;
             if ($methodName === $fn->name) {
                 $state->instanceSelfScheme = $genericScheme;
             }
@@ -3568,9 +3851,10 @@ function checkInstanceMethod(
 
     $savedAmbientConstraints = $state->ambientConstraints;
     $savedAmbientByClass = $state->ambientConstraintsByClass;
-    $state->ambientConstraints = $constraints;
+    $ambientWithGadt = [...$constraints, ...$state->gadtAmbientConstraints];
+    $state->ambientConstraints = $ambientWithGadt;
     $byClass = [];
-    foreach ($constraints as $constraint) {
+    foreach ($ambientWithGadt as $constraint) {
         $byClass[$constraint->class][] = $constraint;
     }
     $state->ambientConstraintsByClass = $byClass;
@@ -3587,7 +3871,7 @@ function checkInstanceMethod(
         );
     }
 
-    $bodyType = inferExpr($state, $fn->body, $env);
+    $bodyType = inferExpr($state, $fn->body, $env, $bodyExpected);
     assertPendingDictsConsistentInExpr($state, $fn->body);
     $state->constraintMethods = $savedConstraintMethods;
     $state->constraintMethodAmbiguities = $savedConstraintMethodAmbiguities;
@@ -3668,6 +3952,9 @@ function checkInstanceMethod(
     $state->instanceOwnMethods = $savedInstanceOwnMethods;
     $state->instanceSelfMethod = $savedInstanceSelfMethod;
     $state->instanceSelfScheme = $savedInstanceSelfScheme;
+    $state->gadtEqualities = $savedGadtEqualities;
+    $state->gadtExistentials = $savedGadtExistentials;
+    $state->gadtAmbientConstraints = $savedGadtAmbient;
     $state->rigidVars = $savedRigidVars;
     $state->skolemScope = $savedSkolemScope;
     $state->popBinderScope();

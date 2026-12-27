@@ -36,6 +36,12 @@ require_once __DIR__ . '/type_core.php';
  */
 function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $headVars): Type
 {
+    if ($headVars !== []
+        && ($arg instanceof Ast\TypeVar || $arg instanceof Ast\TypeKindAnnot)
+        && isset($headVars[$arg->name])) {
+        return prune($state, $headVars[$arg->name]);
+    }
+
     if ($headVars !== []) {
         $arg = substituteInstanceTypeAst($arg, $headVars);
     }
@@ -100,7 +106,7 @@ function methodValueArity(TypeCheckState $state, ?Type $methodType, array $userC
         && \str_starts_with($type->from->name, '__Dict_')) {
         $type = prune($state, $type->to);
     }
-    $arity = \count(expandConstraintsWithSuperclasses($state, $userConstraints));
+    $arity = \count(dictionaryConstraints(expandConstraintsWithSuperclasses($state, $userConstraints)));
     while (true) {
         $type = prune($state, $type);
         if (! ($type instanceof TArrow)) {
@@ -117,6 +123,12 @@ function methodValueArity(TypeCheckState $state, ?Type $methodType, array $userC
 function splitTypeAst(Ast\TypeNode $type): array
 {
     if ($type instanceof Ast\TypeConstrained) {
+        if ($type->body instanceof Ast\TypeConstrained) {
+            [$inner, $body] = splitTypeAst($type->body);
+
+            return [\array_merge($type->constraints, $inner), $body];
+        }
+
         return [$type->constraints, $type->body];
     }
 
@@ -200,7 +212,7 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
             continue;
         }
 
-        if ($constraint instanceof Ast\TypeCon) {
+        if ($constraint instanceof Ast\TypeCon || $constraint instanceof Ast\TypeQualified) {
             $className = $constraint->name;
             $classInfo = $state->classes[$className]
                 ?? throw typeFail($state, "unknown class `{$className}` in constraint", $at);
@@ -216,7 +228,10 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
             continue;
         }
 
-        if (! $constraint instanceof Ast\TypeApp || ! $constraint->con instanceof Ast\TypeCon) {
+        if (! $constraint instanceof Ast\TypeApp
+            || (! $constraint->con instanceof Ast\TypeCon
+                && ! $constraint->con instanceof Ast\TypeQualified)
+        ) {
             throw typeFail($state, 'constraint must be a class application', $at);
         }
 

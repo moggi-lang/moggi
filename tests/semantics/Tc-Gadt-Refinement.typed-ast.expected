@@ -307,7 +307,7 @@ program
         intrinsic intMul#
           variable w
           variable h
-  function __ev_Show_Expr_1__m_b0000ec1c8_show :: Expr t69 -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_show :: Expr t70 -> String
     pat_var _p0
     case
       variable _p0
@@ -323,7 +323,7 @@ program
           pat_wild _
           pat_wild _
         string "pair"
-  function __ev_Show_Expr_1__m_b0000ec1c8_showsPrec :: Int -> Expr t69 -> String -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_showsPrec :: Int -> Expr t70 -> String -> String
     pat_wild _
     pat_var x
     pat_var s
@@ -333,7 +333,7 @@ program
           instance Expr a module=Main
         variable x
       variable s
-  function __ev_Show_Expr_1__m_b0000ec1c8_showList :: [Expr t69] -> String -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_showList :: [Expr t70] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -349,7 +349,7 @@ program
     constructor Leaf :: a -> Tree f a
     constructor Branch :: f a -> Tree f a -> Tree f a
     deriving (Functor, Foldable)
-  function map :: __Dict_Functor t93 -> t112 -> t98 -> Tree t93 t112 -> Tree t93 t98
+  function map :: __Dict_Functor t86 -> t105 -> t91 -> Tree t86 t105 -> Tree t86 t91
     pat_var __ev_Functor
     pat_var __f
     pat_var __x
@@ -381,7 +381,7 @@ program
                 instance Tree f module=Main
               variable __f
             variable __v1
-  function foldr :: __Dict_Foldable t129 -> t221 -> t149 -> t149 -> t149 -> Tree t129 t221 -> t149
+  function foldr :: __Dict_Foldable t117 -> t209 -> t137 -> t137 -> t137 -> Tree t117 t209 -> t137
     pat_var __ev_Foldable
     pat_var __f
     pat_var __z
@@ -414,7 +414,7 @@ program
                 variable __z
               variable __v1
           variable __v0
-  function fold :: __Dict_Foldable t129 -> __Dict_Semigroup t233 -> __Dict_Monoid t233 -> Tree t129 t233 -> t233
+  function fold :: __Dict_Foldable t117 -> __Dict_Semigroup t216 -> __Dict_Monoid t216 -> Tree t117 t216 -> t216
     pat_var __ev_Foldable
     pat_var __ev_Semigroup_1
     pat_var __ev_Monoid_2
@@ -431,7 +431,7 @@ program
           pat_var x
           variable x
       variable t
-  function foldMap :: __Dict_Foldable t129 -> __Dict_Semigroup t393 -> __Dict_Monoid t393 -> t389 -> t393 -> Tree t129 t389 -> t393
+  function foldMap :: __Dict_Foldable t117 -> __Dict_Semigroup t374 -> __Dict_Monoid t374 -> t370 -> t374 -> Tree t117 t370 -> t374
     pat_var __ev_Foldable
     pat_var __ev_Semigroup_1
     pat_var __ev_Monoid_2
@@ -454,7 +454,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_2 nullary=1
       variable t
-  function foldl :: __Dict_Foldable t129 -> t471 -> t467 -> t471 -> t471 -> Tree t129 t467 -> t471
+  function foldl :: __Dict_Foldable t117 -> t449 -> t445 -> t449 -> t449 -> Tree t117 t445 -> t449
     pat_var __ev_Foldable
     pat_var f
     pat_var z
@@ -487,7 +487,7 @@ program
                         variable x
             variable t
       variable z
-  function toList :: __Dict_Foldable t129 -> Tree t129 t500 -> [t500]
+  function toList :: __Dict_Foldable t117 -> Tree t117 t450 -> [t450]
     pat_var __ev_Foldable
     pat_var t
     apply
@@ -503,7 +503,7 @@ program
               variable xs
         list
       variable t
-  function null :: __Dict_Foldable t129 -> Tree t129 t575 -> Bool
+  function null :: __Dict_Foldable t117 -> Tree t117 t522 -> Bool
     pat_var __ev_Foldable
     pat_var t
     apply
@@ -517,7 +517,7 @@ program
             constructor_ref False
         constructor_ref True
       variable t
-  function length :: __Dict_Foldable t129 -> Tree t129 t648 -> Int
+  function length :: __Dict_Foldable t117 -> Tree t117 t592 -> Int
     pat_var __ev_Foldable
     pat_var t
     apply
@@ -533,7 +533,7 @@ program
               integer 1
         integer 0
       variable t
-  function elem :: __Dict_Foldable t129 -> __Dict_Eq t794 -> t794 -> Tree t129 t794 -> Bool
+  function elem :: __Dict_Foldable t117 -> __Dict_Eq t735 -> t735 -> Tree t117 t735 -> Bool
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var x
@@ -551,7 +551,7 @@ program
               variable x
             variable y
       variable t
-  function maximum :: __Dict_Foldable t129 -> __Dict_Eq t887 -> __Dict_Ord t887 -> Tree t129 t887 -> t887
+  function maximum :: __Dict_Foldable t117 -> __Dict_Eq t819 -> __Dict_Ord t819 -> Tree t117 t819 -> t819
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var __ev_Ord_2
@@ -599,7 +599,7 @@ program
               variable go
               variable x
             variable xs
-  function minimum :: __Dict_Foldable t129 -> __Dict_Eq t985 -> __Dict_Ord t985 -> Tree t129 t985 -> t985
+  function minimum :: __Dict_Foldable t117 -> __Dict_Eq t915 -> __Dict_Ord t915 -> Tree t117 t915 -> t915
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var __ev_Ord_2
@@ -647,7 +647,7 @@ program
               variable go
               variable x
             variable xs
-  function sum :: __Dict_Foldable t129 -> __Dict_Num t998 -> Tree t129 t998 -> t998
+  function sum :: __Dict_Foldable t117 -> __Dict_Num t930 -> Tree t117 t930 -> t930
     pat_var __ev_Foldable
     pat_var __ev_Num_1
     pat_var t
@@ -669,7 +669,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function product :: __Dict_Foldable t129 -> __Dict_Num t1081 -> Tree t129 t1081 -> t1081
+  function product :: __Dict_Foldable t117 -> __Dict_Num t1009 -> Tree t117 t1009 -> t1009
     pat_var __ev_Foldable
     pat_var __ev_Num_1
     pat_var t
@@ -691,7 +691,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function foldr1 :: __Dict_Foldable t129 -> t1231 -> t1231 -> t1231 -> Tree t129 t1231 -> t1231
+  function foldr1 :: __Dict_Foldable t117 -> t1156 -> t1156 -> t1156 -> Tree t117 t1156 -> t1156
     pat_var __ev_Foldable
     pat_var f
     pat_var t
@@ -729,7 +729,7 @@ program
           evidence_method Foldable.toList evidence= nullary=0
             instance Tree f module=Main
           variable t
-  function foldl1 :: __Dict_Foldable t129 -> t1324 -> t1324 -> t1324 -> Tree t129 t1324 -> t1324
+  function foldl1 :: __Dict_Foldable t117 -> t1246 -> t1246 -> t1246 -> Tree t117 t1246 -> t1246
     pat_var __ev_Foldable
     pat_var f
     pat_var t
@@ -776,7 +776,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Typeable_h_5ca80fac89d12494__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1336 -> __Dict_Typeable t1337 -> TypeRep Tree t1336 t1337
+  function __ev_Typeable_h_5ca80fac89d12494__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1257 -> __Dict_Typeable t1258 -> TypeRep Tree t1257 t1258
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

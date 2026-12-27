@@ -446,6 +446,9 @@ function irPatternBoundNames(IR\Pattern $pattern): array
     if ($pattern instanceof IR\PatVar) {
         return [$pattern->name];
     }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...irPatternBoundNames($pattern->pattern)];
+    }
     if ($pattern instanceof IR\PatCon) {
         $names = [];
         foreach ($pattern->args as $arg) {
@@ -466,7 +469,7 @@ function irPatternBoundNames(IR\Pattern $pattern): array
 
         return $names;
     }
-    if ($pattern instanceof IR\PatCons) {
+    if ($pattern instanceof IR\PatCons || $pattern instanceof IR\PatStringCons) {
         return [...irPatternBoundNames($pattern->head), ...irPatternBoundNames($pattern->tail)];
     }
     if ($pattern instanceof IR\PatAs) {
@@ -475,7 +478,8 @@ function irPatternBoundNames(IR\Pattern $pattern): array
     if ($pattern instanceof IR\PatWild
         || $pattern instanceof IR\PatLit
         || $pattern instanceof IR\PatChar
-        || $pattern instanceof IR\PatNil) {
+        || $pattern instanceof IR\PatNil
+        || $pattern instanceof IR\PatStringNil) {
         return [];
     }
 

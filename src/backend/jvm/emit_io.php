@@ -93,6 +93,8 @@ function emitIoCall(EmitEnv $env, IR\IoCall $stmt): void
             $foreign->handleBox,
             $foreign->handleUnboxArgs,
             $foreign->nativeSig,
+            $foreign->packTrailingArg,
+            $foreign->packListArgs,
         );
         emitForeign($env, $call);
         if ($stmt->dest !== null) {

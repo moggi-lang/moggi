@@ -102,6 +102,63 @@ function structureAllChildIds(CheckedStructure $structure): array
     return $ids;
 }
 
+/**
+ * The names a pattern's view expressions reference from the enclosing scope.
+ *
+ * A view pattern evaluates its expression at the match, so its free names belong
+ * to the enclosing expression's free set — including through nested sub-patterns.
+ *
+ * @param array<string, true> $bound
+ * @return list<string>
+ */
+function structurePatternFreeVars(
+    int $patternId,
+    array $bound,
+    callable $evidenceParameter,
+    CheckedTerms $terms,
+): array {
+    $term = $terms->termForStructure($patternId);
+    if (! $term instanceof CheckedPattern) {
+        return [];
+    }
+
+    $structure = $terms->structure($patternId);
+    if ($structure === null) {
+        return [];
+    }
+
+    $free = [];
+    $expressionId = null;
+    if ($term->shape === PatternShape::View) {
+        $expressionId = structureChildId($structure, 'expression');
+        if ($expressionId !== null) {
+            $innerBound = $bound;
+            foreach ($term->children as $childId) {
+                $child = $terms->get($childId);
+                if ($child instanceof CheckedPattern) {
+                    $innerBound = [...$innerBound, ...$child->boundNames()];
+                }
+            }
+            $free = [
+                ...$free,
+                ...freeVarsStructure($expressionId, $innerBound, $evidenceParameter, $terms),
+            ];
+        }
+    }
+
+    foreach (structureAllChildIds($structure) as $childId) {
+        if ($childId === $expressionId) {
+            continue;
+        }
+        $free = [
+            ...$free,
+            ...structurePatternFreeVars($childId, $bound, $evidenceParameter, $terms),
+        ];
+    }
+
+    return $free;
+}
+
 /** The pattern names a structure id binds. */
 function structurePatternBoundSet(int $id, CheckedTerms $terms): array
 {
@@ -212,6 +269,10 @@ function freeVarsStructure(
     if ($term instanceof CheckedCase) {
         $free = freeVarsStructure($term->scrutinee, $bound, $evidenceParameter, $terms);
         foreach ($term->arms as $arm) {
+            $free = [
+                ...$free,
+                ...structurePatternFreeVars($arm->pattern, $bound, $evidenceParameter, $terms),
+            ];
             $armBound = [...$bound, ...structurePatternBoundSet($arm->pattern, $terms)];
             foreach ($arm->clauses as $clause) {
                 if ($clause['guard'] !== null) {
@@ -241,6 +302,13 @@ function freeVarsStructure(
 
         $free = [];
         foreach ($bindings as $binding) {
+            $patternId = structureChildId($binding, 'pattern');
+            if ($patternId !== null) {
+                $free = [
+                    ...$free,
+                    ...structurePatternFreeVars($patternId, $groupBound, $evidenceParameter, $terms),
+                ];
+            }
             $valueId = structureChildId($binding, 'value');
             if ($valueId !== null) {
                 $free = [...$free, ...freeVarsStructure($valueId, $groupBound, $evidenceParameter, $terms)];
@@ -319,6 +387,13 @@ function freeVarsStructure(
 
             $free = [];
             foreach ($bindings as $binding) {
+                $patternId = structureChildId($binding, 'pattern');
+                if ($patternId !== null) {
+                    $free = [
+                        ...$free,
+                        ...structurePatternFreeVars($patternId, $groupBound, $evidenceParameter, $terms),
+                    ];
+                }
                 $valueId = structureChildId($binding, 'value');
                 if ($valueId !== null) {
                     $free = [...$free, ...freeVarsStructure($valueId, $groupBound, $evidenceParameter, $terms)];
@@ -338,6 +413,10 @@ function freeVarsStructure(
 
             $free = freeVarsStructure($term->scrutinee, $bound, $evidenceParameter, $terms);
             foreach ($term->arms as $arm) {
+                $free = [
+                    ...$free,
+                    ...structurePatternFreeVars($arm->pattern, $bound, $evidenceParameter, $terms),
+                ];
                 $armBound = [...$bound, ...structurePatternBoundSet($arm->pattern, $terms)];
                 foreach ($arm->clauses as $clause) {
                     if ($clause['guard'] !== null) {

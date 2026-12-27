@@ -251,7 +251,64 @@ function matchAssociatedTypePattern(TypeCheckState $state, Ast\TypeNode $pattern
         return $target instanceof TUnit ? [] : null;
     }
 
+    if ($pattern instanceof Ast\TypeArrow) {
+        if ($target instanceof TArrow) {
+            $fromTarget = $target->from;
+            $toTarget = $target->to;
+        } elseif ($target instanceof TCon && $target->name === '->' && \count($target->args) === 2) {
+            $fromTarget = $target->args[0];
+            $toTarget = $target->args[1];
+        } else {
+            return null;
+        }
+
+        $subFrom = matchAssociatedTypePattern($state, $pattern->from, $fromTarget);
+        if ($subFrom === null) {
+            return null;
+        }
+        $subTo = matchAssociatedTypePattern($state, $pattern->to, $toTarget);
+        if ($subTo === null) {
+            return null;
+        }
+        foreach ($subTo as $name => $bound) {
+            $subFrom[$name] = $bound;
+        }
+
+        return $subFrom;
+    }
+
+    if ($pattern instanceof Ast\TypeQualified) {
+        $syn = $state->qualifiedTypeSynonyms[$pattern->module][$pattern->name] ?? null;
+        if (\is_array($syn) && ! isset($syn['family'])
+            && ($syn['params'] ?? []) === []
+            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+        ) {
+            $expanded = matchAssociatedTypePattern($state, $syn['rhs'], $target);
+            if ($expanded !== null) {
+                return $expanded;
+            }
+        }
+        $declaring = qualifiedTypeDeclaringModule($state, $pattern->module, $pattern->name);
+        if ($target instanceof TCon && $target->name === $pattern->name && $target->args === []
+            && (! \is_string($declaring) || $declaring === '' || ! \is_string($target->module ?? null) || $target->module === '' || $target->module === $declaring)
+        ) {
+            return [];
+        }
+
+        return null;
+    }
+
     if ($pattern instanceof Ast\TypeCon) {
+        $syn = $state->typeSynonyms[$pattern->name] ?? null;
+        if (\is_array($syn) && ! isset($syn['family'])
+            && ($syn['params'] ?? []) === []
+            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+        ) {
+            $expanded = matchAssociatedTypePattern($state, $syn['rhs'], $target);
+            if ($expanded !== null) {
+                return $expanded;
+            }
+        }
         if ($target instanceof TCon && $target->name === $pattern->name && $target->args === []) {
             return [];
         }
@@ -265,6 +322,31 @@ function matchAssociatedTypePattern(TypeCheckState $state, Ast\TypeNode $pattern
             return null;
         }
         [$headName, $argPatterns] = $flat;
+        $headAst = $pattern;
+        while ($headAst instanceof Ast\TypeApp) {
+            $headAst = $headAst->con;
+        }
+        if ($headAst instanceof Ast\TypeCon) {
+            $syn = $state->typeSynonyms[$headAst->name] ?? null;
+            if (\is_array($syn) && ! isset($syn['family'])
+                && ($syn['params'] ?? null) !== null
+                && \count($syn['params']) === \count($argPatterns)
+                && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
+            ) {
+                $synMapping = [];
+                foreach ($syn['params'] as $i => $paramName) {
+                    $synMapping[$paramName] = $argPatterns[$i];
+                }
+                $expanded = matchAssociatedTypePattern(
+                    $state,
+                    substituteTypeAstParams($syn['rhs'], $synMapping),
+                    $target,
+                );
+                if ($expanded !== null) {
+                    return $expanded;
+                }
+            }
+        }
         // A promoted constructor application (`'S n`) is a `TPromoted` in a
         // written type and can arrive as a `TCon` from an elaborated one; a
         // family equation matches either spelling of the same constructor.

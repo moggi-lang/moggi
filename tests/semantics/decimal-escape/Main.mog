@@ -1,0 +1,7 @@
+module Main where
+
+-- \1234 is the decimal code point 1234 (U+04D2), not an octal or hex escape.
+main :: IO ()
+main = do
+  putStrLn (show (fromEnum '\1234'))
+  putStrLn (show (fromEnum '\65'))

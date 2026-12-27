@@ -160,8 +160,8 @@ $moggi = static fn (array $args, int $timeout = 120): array => runCompiledProces
     $env,
     $root,
 );
-$run = $moggi(['run', $work . '/Main.mog', '--lib', $expectedRoot, '--lib', $tree]);
-$assert(($run['exitCode'] ?? 1) === 0, 'run failed: ' . ($run['stderr'] ?? ''));
+$run = compileAndRun([PHP_BINARY, $root . '/moggi.php'], $work . '/Main.mog', ['--lib', $expectedRoot, '--lib', $tree], 120, $env, $root);
+$assert(($run['exitCode'] ?? 1) === 0, 'compile and run failed: ' . ($run['stderr'] ?? ''));
 $assert(
     \str_ends_with((string) ($run['stdout'] ?? ''), "Hello, Moggi!\n1.0.0\n"),
     'run printed: ' . ($run['stdout'] ?? '') . "\nstderr: " . ($run['stderr'] ?? ''),

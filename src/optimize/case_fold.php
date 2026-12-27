@@ -945,6 +945,12 @@ function collectPatternLeaves(IR\Pattern $pattern, CtorTree|IR\Operand $value, a
         return $value instanceof IR\ConstChar && $value->value === $pattern->value;
     }
 
+    // A String pattern splits a host string, which no fold here models: leave it
+    // to the generated match rather than fold it away.
+    if ($pattern instanceof IR\PatStringNil || $pattern instanceof IR\PatStringCons) {
+        return false;
+    }
+
     if ($pattern instanceof IR\PatNil) {
         return ($value instanceof IR\ListLit && $value->elements === [])
             || ($value instanceof IR\Intrinsic && listFormShape($value->name) === 'list-nil' && $value->args === []);
@@ -1053,6 +1059,10 @@ function matchPattern(
         }
 
         return false;
+    }
+
+    if ($pattern instanceof IR\PatStringNil || $pattern instanceof IR\PatStringCons) {
+        return undecidedShape($value, $decisive);
     }
 
     if ($pattern instanceof IR\PatNil) {

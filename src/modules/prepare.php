@@ -224,9 +224,10 @@ function prepareProject(
                     ),
                     $instanceWorld,
                 ))->withProjectScopes(
-                    $projectClasses,
+                    classScopeForModule($projectClasses, $units, $moduleName),
                     $classScopes,
                     $moduleName,
+                    $projectClasses,
                 ),
                 $classScopeFns,
                 moduleLocalValueNames($units, $moduleName),
@@ -268,15 +269,21 @@ function prepareProject(
         }
 
         $contentKey = $units[$moduleName]['contentKey'] ?? null;
-        if ($contentKey !== null && !$shallow) {
+        // One key, computed once, from the fact prepare recorded: the program a
+        // module is *lowered* from decides `declaresForeign` in
+        // {@see PreparedProject::program()}, and a `-- |`-triggered reparse can
+        // replace the program between the check and the write. Recomputing it at
+        // the write site is how a product ends up under a key nothing reads.
+        $productKey = $contentKey === null ? null : $context->moduleProductKey(
+            $moduleName,
+            $contentKey,
+            ($units[$moduleName]['declaresForeign'] ?? false) === true,
+        );
+        if ($productKey !== null && !$shallow) {
             $cachedCheck = Cache\moduleGet(
                 $units[$moduleName]['cacheRelPath'],
                 'checked',
-                $context->moduleProductKey(
-                    $moduleName,
-                    $contentKey,
-                    programDeclaresForeign($units[$moduleName]['program']),
-                ),
+                $productKey,
                 $context->backendId,
             );
 
@@ -319,9 +326,10 @@ function prepareProject(
             $context->backendId,
             $instanceWorld,
         )->withProjectScopes(
-            $projectClasses,
+            classScopeForModule($projectClasses, $units, $moduleName),
             $classScopes,
             $moduleName,
+            $projectClasses,
         );
         $importContext = mergeClassScopeRefs(
             $importContext,
@@ -386,11 +394,7 @@ function prepareProject(
             Cache\modulePut(
                 $units[$moduleName]['cacheRelPath'],
                 'checked',
-                $context->moduleProductKey(
-                    $moduleName,
-                    $contentKey,
-                    programDeclaresForeign($units[$moduleName]['program']),
-                ),
+                $productKey,
                 [
                     'program' => $checkedFull,
                     'exportedInferredSchemes' => $exportedInferredSchemes,
@@ -399,8 +403,18 @@ function prepareProject(
             );
         }
 
-        $releasable = $releaseChecked && $contentKey !== null
-            && isset($units[$moduleName]['cacheRelPath']);
+        // Release only a product that is *on disk*: the program is dropped from
+        // memory here, so `program()` will read this very entry back, and a
+        // product that was not written (or was pruned) would make the lowering
+        // of a module the check just finished impossible.
+        $releasable = $releaseChecked && $productKey !== null
+            && isset($units[$moduleName]['cacheRelPath'])
+            && \is_file(Cache\modulePath(
+                $units[$moduleName]['cacheRelPath'],
+                'checked',
+                $productKey,
+                $context->backendId,
+            ));
         if (! $shallow && ! $releasable) {
             ProjectCache::rememberCheckedModule(
                 $cacheKey,
@@ -436,9 +450,10 @@ function prepareProject(
                 $context->backendId,
                 $instanceWorld,
             )->withProjectScopes(
-                $projectClasses,
+                classScopeForModule($projectClasses, $units, $moduleName),
                 $classScopes,
                 $moduleName,
+                $projectClasses,
             ),
             $classScopeFns,
             moduleLocalValueNames($units, $moduleName),
@@ -447,7 +462,11 @@ function prepareProject(
     }
 
     foreach ($importContexts as $moduleName => $importContext) {
-        $importContexts[$moduleName] = $importContext->withClassScopes($projectClasses, $classScopes);
+        $importContexts[$moduleName] = $importContext->withClassScopes(
+            classScopeForModule($projectClasses, $units, $moduleName),
+            $classScopes,
+            $projectClasses,
+        );
     }
 
     clearInternedTypeNodes();
@@ -790,7 +809,7 @@ function prepareProjectExtendingFocus(
     }
 
     $instanceWorld = InstanceWorld::forUnits($units);
-    $projectClasses = $sampleCtx->classes;
+    $projectClasses = $sampleCtx->projectClasses !== [] ? $sampleCtx->projectClasses : $sampleCtx->classes;
     $classScopes = $sampleCtx->classScopes;
 
     unset($classScopes[$focusModule]);
@@ -811,9 +830,10 @@ function prepareProjectExtendingFocus(
             $context->backendId,
             $instanceWorld,
         )->withProjectScopes(
-            $projectClasses,
+            classScopeForModule($projectClasses, $units, $focusModule),
             $classScopes,
             $focusModule,
+            $projectClasses,
         ),
         $classScopeFns,
         moduleLocalValueNames($units, $focusModule),
@@ -878,7 +898,7 @@ function prepareProjectExtendingFocus(
             $context->moduleProductKey(
                 $focusModule,
                 $contentKey,
-                programDeclaresForeign($units[$focusModule]['program']),
+                ($units[$focusModule]['declaresForeign'] ?? false) === true,
             ),
             [
                 'program' => $checkedFull,
@@ -989,27 +1009,34 @@ function computeModuleContentKeys(array $units, array $sortedModules, Compilatio
 /**
  * Relative path used to mirror a module under the project `.moggi/` cache.
  *
- * Prefers a path under the working directory when possible; modules outside
- * cwd (e.g. a stdlib resolved from another checkout) fall back to a `lib/`
- * mirror or a content-hashed leaf.
+ * A standard-library module always mirrors under `lib/`, whatever the working
+ * directory is. One cache is filled from several working directories: a package
+ * run (`cd libraries/crypto && moggi run testsuite`) and a run from the
+ * workspace root (`moggi compile libraries/crypto/tests/Suite.mog`) share it, and
+ * a cwd-dependent mirror would store the stdlib under `libraries/base/src/...`
+ * for one and `lib/...` for the other. The two never meet: the next run hydrates
+ * a module's interface from one mirror path and lowers it against the other, and
+ * a product written under one is invisible to the other, which is how a released
+ * program goes missing. Everything else is cwd-relative when it lies under cwd,
+ * or a content-hashed leaf.
  */
 function moduleCacheRelPath(string $path): string
 {
     $real = \realpath($path) ?: $path;
 
-    $cwd = \getcwd();
-    if ($cwd !== false && \str_starts_with($real, $cwd . DIRECTORY_SEPARATOR)) {
-        return \substr($real, \strlen($cwd) + 1);
-    }
-
-    if (isModuleUnderLibraryRoot($path)) {
-        $libRoot = locateStdlibRoot($path);
-        $realLib = $libRoot !== null ? (\realpath($libRoot) ?: $libRoot) : null;
-        if ($realLib !== null && \str_starts_with($real, $realLib . DIRECTORY_SEPARATOR)) {
+    $libRoot = isModuleUnderLibraryRoot($path) ? locateStdlibRoot($path) : null;
+    if ($libRoot !== null) {
+        $realLib = \realpath($libRoot) ?: $libRoot;
+        if (\str_starts_with($real, $realLib . DIRECTORY_SEPARATOR)) {
             return 'lib' . DIRECTORY_SEPARATOR . \substr($real, \strlen($realLib) + 1);
         }
 
         return 'lib' . DIRECTORY_SEPARATOR . \basename($real);
+    }
+
+    $cwd = \getcwd();
+    if ($cwd !== false && \str_starts_with($real, $cwd . DIRECTORY_SEPARATOR)) {
+        return \substr($real, \strlen($cwd) + 1);
     }
 
     return Cache\hashContent($real) . DIRECTORY_SEPARATOR . \basename($real);
@@ -1116,6 +1143,12 @@ function ensureUnitProgram(array &$units, string $moduleName, array $importedPat
     $unit['program'] = $program;
     $unit['parsed'] = true;
     unset($unit['tokens']);
+    // Recorded where the program appears, once per unit: a module parsed lazily
+    // during the check (not in the initial full-parse list) would otherwise reach
+    // its product write with the fact still unset, be written under the
+    // un-suffixed key, and then have `withoutParsedPrograms()` record `true` and
+    // send `program()` to the host-suffixed key for a product nobody wrote.
+    $unit['declaresForeign'] ??= programDeclaresForeign($program);
 }
 
 /**

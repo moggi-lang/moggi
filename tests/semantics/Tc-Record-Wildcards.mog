@@ -1,0 +1,16 @@
+data V2 = V2 { vx :: Int, vy :: Int }
+
+-- `V2{..}` binds every field of the record in the pattern.
+sumOf :: V2 -> Int
+sumOf V2{..} = vx + vy
+
+-- `{ vx, vy }` is a pun: each field takes the binding of the same name, and
+-- `{ V2.vx = e, .. }` names a field through its type and fills the rest in from
+-- the bindings in scope.
+punV2 :: Int -> Int -> V2
+punV2 vx vy = V2 { vx, vy }
+
+build :: Int -> V2
+build a = V2 { V2.vx = a, .. }
+  where
+    vy = a

@@ -136,7 +136,7 @@ program
   data StockFoo a
     constructor StockFoo
       field  :: a
-  function __ev_Typeable_StockFoo_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t58 -> TypeRep StockFoo t58
+  function __ev_Typeable_StockFoo_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t52 -> TypeRep StockFoo t52
     pat_var __ev_Typeable
     apply
       apply
@@ -161,7 +161,7 @@ program
           qualified_ref MoggiTypeable.kindFun
           qualified_ref MoggiTypeable.trLiftedRep
         qualified_ref MoggiTypeable.trLiftedRep
-  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
+  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op3d3d :: __Dict_Eq t64 -> StockFoo t64 -> StockFoo t64 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -183,7 +183,7 @@ program
           alt
             pat_wild _
             constructor_ref False
-  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t69 -> StockFoo t69 -> StockFoo t69 -> Bool
+  function __ev_Eq_StockFoo_1__m_b0000ec1c8_Op2f3d :: __Dict_Eq t64 -> StockFoo t64 -> StockFoo t64 -> Bool
     pat_var __ev_Eq
     pat_var __l
     pat_var __r
@@ -212,7 +212,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_StockFoo_1__m_b0000ec1c8_showsPrec :: __Dict_Show t92 -> Int -> StockFoo t92 -> String -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_showsPrec :: __Dict_Show t88 -> Int -> StockFoo t88 -> String -> String
     pat_var __ev_Show
     pat_var __d
     pat_var __x
@@ -244,7 +244,7 @@ program
                     variable __f0
                   variable __r
           variable __s
-  function __ev_Show_StockFoo_1__m_b0000ec1c8_show :: __Dict_Show t92 -> StockFoo t92 -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_show :: __Dict_Show t88 -> StockFoo t88 -> String
     pat_var __ev_Show
     pat_var x
     apply
@@ -254,7 +254,7 @@ program
           evidence_ref Show StockFoo a module=Main
         variable x
       string ""
-  function __ev_Show_StockFoo_1__m_b0000ec1c8_showList :: __Dict_Show t92 -> [StockFoo t92] -> String -> String
+  function __ev_Show_StockFoo_1__m_b0000ec1c8_showList :: __Dict_Show t88 -> [StockFoo t88] -> String -> String
     pat_var __ev_Show
     pat_var ls
     pat_var s

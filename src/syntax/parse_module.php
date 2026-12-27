@@ -93,15 +93,21 @@ function parseModuleExportList(ParserState $state): array
     $exports = [];
     $currentSection = null;
     $afterComma = false;
+    $pendingDoc = null;
 
     while (! isAt($state, TokenKind::RParen)) {
         while (isAt($state, TokenKind::DocSection)) {
             $currentSection = advance($state)->lexeme;
         }
-        // A `-- |` line above an export item documents that item; it is not
-        // itself an item, so it never needs a comma around it.
+        // A `-- |` in an export list documents the item that follows it. It is
+        // not itself an item, so it never needs a comma around it. The doc is
+        // not in the trivia (docs live on the AST), so it is kept on that item:
+        // throwing it away here lost the text the moment the file was formatted.
         while (isDocTokenKind(peek($state)->kind)) {
-            advance($state);
+            $token = advance($state);
+            if ($token->kind === TokenKind::DocComment) {
+                $pendingDoc = $pendingDoc === null ? $token->lexeme : $pendingDoc . "\n" . $token->lexeme;
+            }
         }
         if (isAt($state, TokenKind::RParen)) {
             break;
@@ -117,7 +123,12 @@ function parseModuleExportList(ParserState $state): array
         }
         $afterComma = false;
 
-        $exports[] = parseModuleExportItem($state, $currentSection);
+        $item = parseModuleExportItem($state, $currentSection);
+        if ($pendingDoc !== null) {
+            $item['doc'] = $pendingDoc;
+            $pendingDoc = null;
+        }
+        $exports[] = $item;
     }
 
     expect($state, TokenKind::RParen);
@@ -194,6 +205,13 @@ function parseModuleExportItem(ParserState $state, ?string $section = null): arr
 
     if (isAt($state, TokenKind::ConId)) {
         $name = advance($state)->lexeme;
+        // An export item may name its entity through a module: `Util.formatException`.
+        while (isAt($state, TokenKind::Op, 0, '.')
+            && (isAt($state, TokenKind::ConId, 1) || isAt($state, TokenKind::VarId, 1))
+        ) {
+            advance($state);
+            $name .= '.' . advance($state)->lexeme;
+        }
         $item = ['tag' => 'type', 'name' => $name];
         if (isAt($state, TokenKind::LParen)) {
             $item['children'] = parseModuleExportChildren($state);
@@ -205,7 +223,15 @@ function parseModuleExportItem(ParserState $state, ?string $section = null): arr
         return exportItemWithSpan($item, $start);
     }
 
-    $item = ['tag' => 'value', 'name' => expect($state, TokenKind::VarId)->lexeme];
+    $name = expect($state, TokenKind::VarId)->lexeme;
+    while (isAt($state, TokenKind::Op, 0, '.')
+        && (isAt($state, TokenKind::ConId, 1) || isAt($state, TokenKind::VarId, 1))
+    ) {
+        advance($state);
+        $name .= '.' . advance($state)->lexeme;
+    }
+
+    $item = ['tag' => 'value', 'name' => $name];
     if ($section !== null) {
         $item['section'] = $section;
     }
@@ -317,7 +343,7 @@ function parseImportDecl(ParserState $state): ImportDecl
 
     if (isAt($state, TokenKind::KwAs) || isAt($state, TokenKind::VarId, 0, 'as')) {
         advance($state);
-        $asName = expectImportName($state);
+        $asName = expectImportAlias($state);
         if ($kind === 'qualified') {
             $kind = 'qualifiedAs';
         }
@@ -326,6 +352,14 @@ function parseImportDecl(ParserState $state): ImportDecl
     $hiding = [];
     if (isAt($state, TokenKind::KwHiding)) {
         $hiding = parseHidingList($state);
+    }
+
+    // `import M as A (x, y)`: the list may follow the alias, which is the order
+    // GHC's own sources use.  It names what comes in, exactly as it would before
+    // the alias; the alias still gives the same names a qualified spelling.
+    if ($items === [] && $hiding === [] && isAt($state, TokenKind::LParen)) {
+        $kind = 'named';
+        $items = parseImportItems($state);
     }
 
     $line = 0;
@@ -416,7 +450,7 @@ function parseImportItem(ParserState $state): Ast\ImportItem
         $pattern = true;
     }
 
-    $name = parseImportChildName($state);
+    $name = parseImportNameOnly($state);
     $asName = null;
     $methods = null;
 
@@ -446,33 +480,97 @@ function parseImportItem(ParserState $state): Ast\ImportItem
     return new Ast\ImportItem($name, $asName, methods: $methods, pattern: $pattern);
 }
 
-function parseImportChildName(ParserState $state): string
+/**
+ * The name of one import item, without any `(..)`/`(child, …)` group after it.
+ *
+ * An operator is parenthesized (`(<>)`), and so is the operator a type's child
+ * list names (`NonEmpty((:|))`).
+ */
+function parseImportNameOnly(ParserState $state): string
 {
-    if (! isAt($state, TokenKind::LParen)) {
-        return expectImportName($state);
+    if (isAt($state, TokenKind::LParen)) {
+        advance($state);
+        $token = expect($state, TokenKind::Op);
+        expect($state, TokenKind::RParen);
+
+        return $token->lexeme;
     }
 
-    advance($state);
-    $token = expect($state, TokenKind::Op);
-    expect($state, TokenKind::RParen);
+    return expectImportName($state);
+}
 
-    return $token->lexeme;
+function parseImportChildName(ParserState $state): string
+{
+    return parseImportNameOnly($state);
 }
 
 function parseHidingList(ParserState $state): array
 {
     expect($state, TokenKind::KwHiding);
     expect($state, TokenKind::LParen);
-    $names = [parseImportChildName($state)];
+    $names = [parseHidingEntry($state)];
 
     while (isAt($state, TokenKind::Comma)) {
         advance($state);
-        $names[] = parseImportChildName($state);
+        $names[] = parseHidingEntry($state);
     }
 
     expect($state, TokenKind::RParen);
 
     return $names;
+}
+
+/**
+ * One entry of a hiding list.
+ *
+ * A hiding list may name a whole group: `hiding (Item(..))` hides the type
+ * together with every constructor, field selector and class method it brings.
+ * The entry keeps its parentheses — `Item(..)` — so that the exporter, which
+ * alone knows what the type declares, can expand it.
+ */
+function parseHidingEntry(ParserState $state): string
+{
+    $name = parseImportChildName($state);
+
+    if (! isAt($state, TokenKind::LParen)) {
+        return $name;
+    }
+
+    advance($state);
+    $children = [];
+    while (! isAt($state, TokenKind::RParen)) {
+        $children[] = isAt($state, TokenKind::Op, 0, '..')
+            ? advance($state)->lexeme
+            : parseImportChildName($state);
+        if (isAt($state, TokenKind::Comma)) {
+            advance($state);
+        }
+    }
+    expect($state, TokenKind::RParen);
+
+    return $name . '(' . \implode(',', $children) . ')';
+}
+
+/**
+ * An import alias.
+ *
+ * It may be dotted: `import GetOpt.Declarative.Types as GetOpt.Declarative`
+ * re-exports a facade under the module name its users expect, and that name is
+ * spelled like a module path.
+ */
+function expectImportAlias(ParserState $state): string
+{
+    $name = expectImportName($state);
+
+    while (isAt($state, TokenKind::Op, 0, '.')
+        && isAt($state, TokenKind::ConId, 1)
+        && isTightProjectionDot($state, peek($state), peekAt($state, 1))
+    ) {
+        advance($state);
+        $name .= '.' . advance($state)->lexeme;
+    }
+
+    return $name;
 }
 
 function expectImportName(ParserState $state): string

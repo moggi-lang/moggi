@@ -248,6 +248,13 @@ function canContinueTypeInfix(string $lexeme, bool $anyOperator): bool
  */
 function parseTypeAtom(ParserState $state): Ast\TypeNode
 {
+    // `!` marks a strict field in Haskell. Moggi's fields are already evaluated
+    // strictly, so the annotation says nothing extra here: it is accepted and
+    // ignored rather than rejected as a stray operator.
+    while (isAt($state, TokenKind::Op, 0, '!')) {
+        advance($state);
+    }
+
     $headStart = peek($state);
     $head = parseTypeHead($state);
 

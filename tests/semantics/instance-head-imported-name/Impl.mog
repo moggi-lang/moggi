@@ -1,0 +1,10 @@
+module Impl where
+
+import Prov (Version (..))
+
+-- The instance belongs to `Prov.Version`: this module imports the type and
+-- does not declare it. Selecting the instance at a use site therefore has to
+-- resolve the head's spelling the way this module resolves it.
+instance Eq Version where
+  (==) Version Version = True
+  (==) _ _ = False

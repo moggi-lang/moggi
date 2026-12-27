@@ -280,7 +280,7 @@ function planEmission(
         externalFns: $externalFns,
         externalFnRuntimeArity: $externalFnRuntimeArity,
         constructorRenames: $interface->constructorRenames(),
-        importedData: $interface->data(),
+        importedData: $interface->dataLayout(),
         requiredModules: $requiredModules,
     );
 

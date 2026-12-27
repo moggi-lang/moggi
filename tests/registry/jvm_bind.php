@@ -220,8 +220,8 @@ main = do
   putStrLn greeterVersion
 MOG . "\n");
 
-$run = $moggi(['run', $work . '/Main.mog', '--backend', 'jvm', '--lib', $gen, '--lib', $tree], 300);
-$assert(($run['exitCode'] ?? 1) === 0, 'run failed: ' . ($run['stderr'] ?? ''));
+$run = compileAndRun([PHP_BINARY, $root . '/moggi.php'], $work . '/Main.mog', ['--backend', 'jvm', '--lib', $gen, '--lib', $tree], 300, $env, $root);
+$assert(($run['exitCode'] ?? 1) === 0, 'compile and run failed: ' . ($run['stderr'] ?? ''));
 $expected = "Hello, Moggi!\nHi: Moggi\nYo, Mo!Yo, Mo!\n1.0.0\n";
 $assert(\str_ends_with((string) ($run['stdout'] ?? ''), $expected), 'run printed: ' . ($run['stdout'] ?? '') . "\nstderr: " . ($run['stderr'] ?? ''));
 

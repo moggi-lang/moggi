@@ -325,6 +325,19 @@ function splitFrontier(CheckedPattern $term, Ast\AstNode $site, LowerCtx $ctx): 
 
             return [new PatTuple($elements), $steps];
 
+        case PatternShape::StringCons:
+            if (! $site instanceof Ast\PatCons) {
+                throw new \RuntimeException("the string pattern term was published from `" . $site::class . "`");
+            }
+
+            return [
+                new PatStringCons(
+                    frontierChild(patternTermById($term->children[0], $ctx, $term), $site->head, $ctx, $steps),
+                    frontierChild(patternTermById($term->children[1], $ctx, $term), $site->tail, $ctx, $steps),
+                ),
+                $steps,
+            ];
+
         case PatternShape::Cons:
             if (! $site instanceof Ast\PatCons) {
                 throw new \RuntimeException("the list pattern term was published from `" . $site::class . "`");
@@ -371,6 +384,25 @@ function splitFrontier(CheckedPattern $term, Ast\AstNode $site, LowerCtx $ctx): 
             }
 
             return [new PatCon($ctx->constructorRenames[$name] ?? $name, $args), $steps];
+
+        case PatternShape::As:
+            if (! $site instanceof Ast\PatAs) {
+                throw new \RuntimeException("the as-pattern term was published from `" . $site::class . "`");
+            }
+            [$inner, $steps] = splitFrontier(
+                patternTermById($term->children[0], $ctx, $term),
+                $site->pattern,
+                $ctx,
+            );
+
+            return [
+                new PatAs(
+                    $term->name ?? throw new \RuntimeException("the as-pattern at {$term->origin} publishes no name"),
+                    $term->binder,
+                    $inner,
+                ),
+                $steps,
+            ];
 
         default:
             throw new \RuntimeException(

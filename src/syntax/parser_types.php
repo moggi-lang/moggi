@@ -19,6 +19,8 @@ final class Token
         public readonly int $line,
         public readonly int $col,
         public readonly ?int $endCol = null,
+        /** Marker for the `__section` token an operator section inserts. */
+        public readonly bool $syntheticSection = false,
     ) {
     }
 }
@@ -83,6 +85,13 @@ final class ParserState
          * @var list<\Moggi\Syntax\Ast\AstNode>
          */
         public array $pendingDecls = [],
+        /**
+         * How many nested expression positions (lambda body, `if` branch, do
+         * statement, tuple or list element, record field…) enclose the parser.
+         * Only the declaration's own right-hand side may carry a `where`, so a
+         * non-zero depth stops a nested expression from swallowing the clause.
+         */
+        public int $exprDepth = 0,
     ) {
     }
 

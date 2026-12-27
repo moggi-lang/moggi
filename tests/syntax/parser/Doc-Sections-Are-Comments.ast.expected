@@ -1,0 +1,40 @@
+program
+  function beforeLetIn :: Int
+    let
+      binding
+        pat_var local
+        integer 4
+      variable local
+  function beforeClosingParen :: Int
+    integer 1
+  function beforeTupleEnd :: Tuple2 Int Int
+    tuple
+      integer 1
+      integer 2
+  function beforeThenElse :: Int -> Int
+    pat_var n
+    case
+      infix >
+        variable n
+        integer 0
+      alt
+        pat_con True
+        integer 1
+      alt
+        pat_con False
+        integer 0
+  function insideType :: Int -> Int
+    pat_var x
+    variable x
+  data Constructors
+    constructor First
+    constructor Second
+  function afterWhereTail :: Int
+    where
+      variable helper
+      binding
+        pat_var helper
+        integer 5
+  class SectionTail a
+    method sectionMethod :: a -> Int
+  instance SectionTail Int

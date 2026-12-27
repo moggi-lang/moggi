@@ -1,0 +1,30 @@
+-- `String` is opaque, so `[]` and `c : cs` on it are patterns of their own:
+-- `[]` matches the empty string, `c : cs` binds the first scalar as a `Char`
+-- and the rest as a `String`. Only a real binding of head and tail compiles
+-- here: `first` is used at `Char` and `rest` at `String`, so a pattern that
+-- bound a list would not typecheck.
+import Data.String (singleton)
+
+first :: String -> Maybe Char
+first s = case s of
+  [] -> Nothing
+  c : _ -> Just c
+
+rest :: String -> String
+rest s = case s of
+  [] -> ""
+  _ : cs -> cs
+
+splitAtHead :: String -> (Char, String)
+splitAtHead s = case s of
+  c : cs -> (c, cs)
+  [] -> ('x', s)
+
+clauses :: String -> String
+clauses [] = "empty"
+clauses (c : cs) = singleton c <> cs
+
+nested :: String -> String
+nested s = case s of
+  'a' : 'b' : tail' -> tail'
+  _ -> s

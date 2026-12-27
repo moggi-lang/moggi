@@ -35,8 +35,6 @@ use function Moggi\Backend\Managed\managedModuleFacts;
 use function Moggi\Backend\Meta\constructorArityMap;
 use function Moggi\Backend\Meta\constructorArityMapFromRegistry;
 use function Moggi\Backend\Meta\functionIsCaf;
-use function Moggi\Backend\Meta\newtypeConstructorMap;
-use function Moggi\Backend\Meta\newtypeConstructorMapFromRegistry;
 use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\IR\Callables\arityBySymbol;
 use function Moggi\IR\Callables\captureMeta;

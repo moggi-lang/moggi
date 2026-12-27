@@ -238,28 +238,68 @@ function buildConstructorModules(Ast\Program $program, array $importedData = [],
     return $modules;
 }
 
-/** @return array<string, true> */
+/**
+ * Constructors whose wrapper is erased at runtime, by name.
+ *
+ * The index is keyed by the bare name a pattern or a call writes, and several
+ * declarations can answer for one name: `Crypto.Cipher.ChaCha` has
+ * `newtype State = State Core` while `Crypto.MAC.Poly1305` has
+ * `data State = State Key [ByteString]`, and a module may declare its own
+ * `State` beside both. Erasing the wrong one costs fields, not speed: a module
+ * that writes `State encState macState aadLength plainLength limit` over its own
+ * five-field `State` would bind one field and lose the rest.
+ *
+ * So the name is decided by the declaration the module itself makes, and among
+ * imports a data declaration beats a newtype one. Only a name every visible
+ * declaration calls a newtype is erased.
+ *
+ * @return array<string, true>
+ */
 function buildNewtypeIndex(Ast\Program $program, array $importedData = []): array
 {
-    $index = [];
+    $importedNewtype = [];
+    $importedDataNames = [];
     foreach ($importedData as $info) {
-        if (! ($info['newtype'] ?? false)) {
-            continue;
-        }
-
-        foreach ($info['constructors'] ?? [] as $ctor) {
-            $index[$ctor['name']] = true;
+        $isNewtype = ($info['newtype'] ?? false) === true;
+        foreach ($info['constructors'] ?? [] as $key => $ctor) {
+            $name = \is_array($ctor)
+                ? ($ctor['name'] ?? (\is_string($key) ? $key : null))
+                : (\is_string($ctor) ? $ctor : null);
+            if (! \is_string($name) || $name === '') {
+                continue;
+            }
+            if ($isNewtype) {
+                $importedNewtype[$name] = true;
+            } else {
+                $importedDataNames[$name] = true;
+            }
         }
     }
 
+    $ownNewtype = [];
+    $ownNames = [];
     foreach ($program->items as $item) {
-        if (! $item instanceof Ast\DataDecl || ! $item->isNewtype) {
+        if (! $item instanceof Ast\DataDecl) {
             continue;
         }
 
         foreach ($item->constructors as $ctor) {
-            $index[$ctor->name] = true;
+            $ownNames[$ctor->name] = true;
+            if ($item->isNewtype) {
+                $ownNewtype[$ctor->name] = true;
+            }
         }
+    }
+
+    $index = [];
+    foreach ($importedNewtype as $name => $_) {
+        if (! isset($importedDataNames[$name]) && ! isset($ownNames[$name])) {
+            $index[$name] = true;
+        }
+    }
+
+    foreach ($ownNewtype as $name => $_) {
+        $index[$name] = true;
     }
 
     return $index;
@@ -560,6 +600,8 @@ function lowerPatternTerm(CheckedPattern $term, LowerCtx $ctx): Pattern
         ),
         PatternShape::Nil => new PatNil(),
         PatternShape::Cons => new PatCons($lower($term->children[0]), $lower($term->children[1])),
+        PatternShape::StringNil => new PatStringNil(),
+        PatternShape::StringCons => new PatStringCons($lower($term->children[0]), $lower($term->children[1])),
         PatternShape::Con => new PatCon(
             $ctx->constructorRenames[$term->name] ?? ($term->name
                 ?? throw new \RuntimeException("the constructor pattern at {$term->origin} publishes no name")),
@@ -918,6 +960,10 @@ function freeVarsInGroupNode(Ast\AstNode $expr, array $bound, callable $evidence
 
     $free = [];
     foreach ($bindings as $binding) {
+        $free = [
+            ...$free,
+            ...patternFreeVarsSet($binding->pattern, $groupBound, $evidenceParameter, $terms),
+        ];
         $free = [...$free, ...freeVarsExpr($binding->value, $groupBound, $evidenceParameter, $terms)];
     }
 
@@ -951,7 +997,12 @@ function freeVarsInCaseNode(Ast\CaseExpr $expr, array $bound, callable $evidence
 
     $free = freeVarsExpr(materializeTermStructure($term->scrutinee, $terms), $bound, $evidenceParameter, $terms);
     foreach ($term->arms as $arm) {
-        $armBound = [...$bound, ...patternBoundSet(materializeTermStructure($arm->pattern, $terms), $terms)];
+        $pattern = materializeTermStructure($arm->pattern, $terms);
+        $free = [
+            ...$free,
+            ...patternFreeVarsSet($pattern, $bound, $evidenceParameter, $terms),
+        ];
+        $armBound = [...$bound, ...patternBoundSet($pattern, $terms)];
         foreach ($arm->clauses as $clause) {
             if ($clause['guard'] !== null) {
                 $free = [...$free, ...freeVarsExpr(materializeTermStructure($clause['guard'], $terms), $armBound, $evidenceParameter, $terms)];
@@ -979,6 +1030,10 @@ function freeVarsLet(array $bindings, Ast\AstNode $body, array $bound, callable 
 
     $free = [];
     foreach ($bindings as $binding) {
+        $free = [
+            ...$free,
+            ...patternFreeVarsSet($binding->pattern, $groupBound, $evidenceParameter, $terms),
+        ];
         $free = [...$free, ...freeVarsExpr($binding->value, $groupBound, $evidenceParameter, $terms)];
     }
 
@@ -1017,6 +1072,10 @@ function freeVarsInCaseAlts(array $alts, array $bound, callable $evidenceParamet
 {
     $free = [];
     foreach ($alts as $alt) {
+        $free = [
+            ...$free,
+            ...patternFreeVarsSet($alt->pattern, $bound, $evidenceParameter, $terms),
+        ];
         $free = [...$free, ...freeVarsExpr(
             $alt->body,
             [...$bound, ...patternBoundSet($alt->pattern, $terms)],
@@ -1117,6 +1176,67 @@ function patternBoundSet(Ast\AstNode $pattern, CheckedTerms $terms): array
     $term = $terms->termFor($pattern);
 
     return $term instanceof CheckedPattern ? $term->boundNames() : patternBoundNames($pattern);
+}
+
+/**
+ * Free variables of the expressions a pattern evaluates (its view functions).
+ *
+ * @param array<string, true> $bound
+ * @return list<string>
+ */
+function patternFreeVarsSet(Ast\AstNode $pattern, array $bound, callable $evidenceParameter, CheckedTerms $terms): array
+{
+    if ($pattern instanceof Ast\PatView) {
+        return [
+            ...freeVarsExpr(
+                $pattern->expression,
+                [...$bound, ...patternBoundSet($pattern->pattern, $terms)],
+                $evidenceParameter,
+                $terms,
+            ),
+            ...patternFreeVarsSet($pattern->pattern, $bound, $evidenceParameter, $terms),
+        ];
+    }
+
+    if ($pattern instanceof Ast\PatCon) {
+        $free = [];
+        foreach ($pattern->args as $arg) {
+            $free = [...$free, ...patternFreeVarsSet($arg, $bound, $evidenceParameter, $terms)];
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatCons) {
+        return [
+            ...patternFreeVarsSet($pattern->head, $bound, $evidenceParameter, $terms),
+            ...patternFreeVarsSet($pattern->tail, $bound, $evidenceParameter, $terms),
+        ];
+    }
+
+    if ($pattern instanceof Ast\PatTuple) {
+        $free = [];
+        foreach ($pattern->elements as $element) {
+            $free = [...$free, ...patternFreeVarsSet($element, $bound, $evidenceParameter, $terms)];
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatRecord) {
+        $free = [];
+        foreach ($pattern->fields as $field) {
+            $free = [...$free, ...patternFreeVarsSet($field->pattern, $bound, $evidenceParameter, $terms)];
+        }
+
+        return $free;
+    }
+
+    if ($pattern instanceof Ast\PatAs) {
+        return patternFreeVarsSet($pattern->pattern, $bound, $evidenceParameter, $terms);
+    }
+
+    return [];
 }
 
 /**

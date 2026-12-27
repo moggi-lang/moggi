@@ -31,9 +31,11 @@ use function Moggi\Optimize\Effects\scanBody;
  * nothing was removed from is returned as the same object.
  *
  * @param array<string, Module> $modulesByName moduleName => optimized IR module
+ * @param bool $exportedAreRoots whether exports are roots (libraries) or only the
+ *   reachable declarations are kept (executables)
  * @return array{modules: array<string, Module>, removed: int, kept: int, total: int}
  */
-function treeShakeModules(array $modulesByName): array
+function treeShakeModules(array $modulesByName, bool $exportedAreRoots = true): array
 {
     $total = 0;
     $hasEntry = false;
@@ -73,7 +75,7 @@ function treeShakeModules(array $modulesByName): array
 
     foreach ($modulesByName as $moduleName => $module) {
         foreach ($module->functions as $function) {
-            if ($function->shape->entryKind !== null || $function->shape->export) {
+            if ($function->shape->entryKind !== null || ($exportedAreRoots && $function->shape->export)) {
                 $mark($moduleName . '::' . $function->name);
             }
         }

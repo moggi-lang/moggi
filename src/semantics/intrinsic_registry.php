@@ -64,6 +64,9 @@ function typeSchemes(): array
         'stringNe#' => scheme(new TArrow($str, new TArrow($str, $bool)), []),
         'stringCompare#' => scheme(new TArrow($str, new TArrow($str, $ordering)), []),
         'stringAppend#' => scheme(new TArrow($str, new TArrow($str, $str)), []),
+        // The two halves of a `c : cs` pattern over a `String`.
+        'stringHead#' => scheme(new TArrow($str, $char), []),
+        'stringTail#' => scheme(new TArrow($str, $str), []),
         'stringCons#' => scheme(new TArrow($char, new TArrow($str, $str)), []),
         'bytesEq#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),
         'bytesNe#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),

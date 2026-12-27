@@ -305,6 +305,16 @@ final class ImportInterface
          * @var array<string, \Moggi\Semantics\Kinds\Kind>
          */
         public readonly array $importedKinds = [],
+        /**
+         * Declarations whose type name an import hides while leaving a
+         * constructor or field selector visible. They are not types in scope,
+         * but lowering and emission still need their layout.
+         *
+         * @var array<string, array<string, mixed>>
+         */
+        public readonly array $hiddenData = [],
+        /** @var array<string, array<string, mixed>> hidden data declarations needed to resolve exported data representations and instance contexts */
+        public readonly array $supportData = [],
     ) {
     }
 
@@ -517,6 +527,12 @@ final class ImportInterface
     }
 
     /** @return array<string, array<string, mixed>> */
+    public function supportData(): array
+    {
+        return $this->supportData;
+    }
+
+    /** @return array<string, array<string, mixed>> */
     public function data(): array
     {
         $data = [];
@@ -527,6 +543,30 @@ final class ImportInterface
         }
 
         return $data;
+    }
+
+    /**
+     * Every visible data declaration plus the hidden declarations whose
+     * constructors or fields are still imported, for layout consumers only.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function dataLayout(): array
+    {
+        $layout = $this->data();
+        foreach ($this->hiddenData as $name => $info) {
+            $key = $name;
+            if (isset($layout[$key])) {
+                if ($layout[$key] === $info) {
+                    continue;
+                }
+                $key = $name . '#hidden';
+                $info['name'] = $name;
+            }
+            $layout[$key] = $info;
+        }
+
+        return $layout;
     }
 
     /** @return array<string, array<string, array<string, mixed>>> data declarations by prefix */
@@ -790,6 +830,8 @@ final class ImportInterface
             qualifiedData: $this->qualifiedData,
             qualifiedTypeSynonyms: $this->qualifiedTypeSynonyms,
             importedKinds: $this->importedKinds,
+            hiddenData: $this->hiddenData,
+            supportData: $this->supportData,
         );
     }
 }

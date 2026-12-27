@@ -246,6 +246,7 @@ function registerData(TypeCheckState $state, Ast\DataDecl $decl): void
         Kinds\peelParamKinds($dataKind, \count($params)),
     ) ?: [];
     $state->data[$decl->name]['paramKinds'] = $paramKinds;
+
     $localParamKinds = \array_combine(
         $params,
         Kinds\peelParamKinds(Kinds\instantiateKindVars($state, $dataKind), \count($params)),
@@ -257,7 +258,9 @@ function registerData(TypeCheckState $state, Ast\DataDecl $decl): void
     try {
         foreach ($decl->constructors as $ctor) {
             if (constructorNameExists($state, $ctor->name)) {
-                throw typeFail($state, "duplicate data constructor `{$ctor->name}`", $ctor);
+                if (! shadowImportedConstructorValue($state, $ctor->name)) {
+                    throw typeFail($state, "duplicate data constructor `{$ctor->name}`", $ctor);
+                }
             }
 
             validateConstructorFieldTypeVars($state, $ctor, $params);
@@ -391,13 +394,61 @@ function constructorNameExists(TypeCheckState $state, string $name): bool
         return true;
     }
 
+    $here = $state->currentModule ?? $state->module ?? null;
     foreach ($state->data as $data) {
-        if (isset($data['constructors'][$name])) {
-            return true;
+        if (! isset($data['constructors'][$name])) {
+            continue;
         }
+        $declaredIn = $data['declaringModule'] ?? ($data['result'] ?? null)?->module ?? null;
+        if (($data['imported'] ?? false) === true
+            || (\is_string($declaredIn) && \is_string($here) && $declaredIn !== '' && $declaredIn !== $here)
+        ) {
+            continue;
+        }
+
+        return true;
     }
 
     return false;
+}
+
+/**
+ * Remove an imported constructor (and its imported value binding) when a local
+ * data declaration uses the same constructor name. A local declaration shadows
+ * imported names in the value namespace; it must not look like a duplicate of
+ * the imported constructor, and metadata lookup must see the local one.
+ */
+function shadowImportedConstructorValue(TypeCheckState $state, string $name): bool
+{
+    $here = $state->currentModule ?? $state->module ?? null;
+    $foundImported = false;
+
+    foreach ($state->data as $dataName => $data) {
+        if (! \is_array($data) || ! isset($data['constructors'][$name])) {
+            continue;
+        }
+        $declaredIn = $data['declaringModule'] ?? ($data['result'] ?? null)?->module ?? null;
+        $fromElsewhere = ($data['imported'] ?? false) === true
+            || (\is_string($declaredIn) && \is_string($here) && $declaredIn !== '' && $declaredIn !== $here);
+        if (! $fromElsewhere) {
+            continue;
+        }
+        $foundImported = true;
+        unset($state->data[$dataName]['constructors'][$name]);
+        if (isset($state->moduleData[$declaredIn][$dataName]['constructors'][$name])) {
+            unset($state->moduleData[$declaredIn][$dataName]['constructors'][$name]);
+        }
+    }
+
+    if ($foundImported) {
+        unset(
+            $state->env[$name],
+            $state->constructorRenames[$name],
+            $state->promoted[$name],
+        );
+    }
+
+    return $foundImported;
 }
 
 function validateConstructorFieldTypeVars(TypeCheckState $state, Ast\ConstructorDecl $ctor, array $params): void
@@ -609,6 +660,24 @@ function gadtConstructorShape(
         'bound' => \array_keys($bound),
         'context' => $context,
     ];
+}
+
+function registerPendingTypeSynonym(TypeCheckState $state, string $name): void
+{
+    $decl = $state->pendingTypeSynonymDecls[$name] ?? null;
+    if (! $decl instanceof Ast\TypeSynonymDecl) {
+        return;
+    }
+    if (isset($state->pendingTypeSynonymRegistering[$name])) {
+        throw typeFail($state, "cyclic type synonym `{$name}`", $decl);
+    }
+    $state->pendingTypeSynonymRegistering[$name] = true;
+    unset($state->pendingTypeSynonymDecls[$name]);
+    try {
+        registerTypeSynonym($state, $decl);
+    } finally {
+        unset($state->pendingTypeSynonymRegistering[$name]);
+    }
 }
 
 function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): void
@@ -1077,6 +1146,13 @@ function registerClass(TypeCheckState $state, Ast\ClassDecl $decl, string $modul
                 }
             }
 
+            // `default name :: type` (DefaultSignatures) is parsed and kept on
+            // the declaration, but the body of an inherited default is checked
+            // against the method's own signature: the constraints the body
+            // needs surface there and are solved at the instance site. The
+            // written default signature is therefore not resolved here (it may
+            // name a class the module declares further down, as QuickCheck's
+            // `CoArbitrary` does with `GCoArbitrary`).
             $methods[$methodName] = [
                 'type' => $methodType,
                 'userConstraints' => $methodUserConstraints,
@@ -1387,12 +1463,65 @@ function registerClassAssociatedTypes(TypeCheckState $state, Ast\ClassDecl $decl
             'resultKind' => $resultKind,
             'kind' => $fullKind,
             'class' => $decl->name,
+            // The `= …` a class may write: an instance that leaves the type out
+            // takes this one.  Null when the class declares no default.
+            'default' => $assoc->default,
         ];
         $associatedTypes[$famName] = $entry;
         installAssociatedFamily($state, $famName, $entry);
     }
 
     return $associatedTypes;
+}
+
+/**
+ * Whether a type reference names an associated type family.
+ *
+ * A module's own data type or type synonym shadows an imported associated
+ * family with the same spelling (`Item` in `Test.Hspec.Core.Tree` next to
+ * `Moggi.IsList.Item`). The family table is flat by short name, so check the
+ * local declaration before treating the reference as the family.
+ */
+function typeIsAssociatedFamily(TypeCheckState $state, TCon $type): bool
+{
+    if (! isset($state->associatedFamilies[$type->name])) {
+        return false;
+    }
+
+    $here = $state->currentModule ?? $state->module ?? null;
+    if (! \is_string($here) || $here === '') {
+        return true;
+    }
+
+    $module = $type->module;
+    $localRef = ! \is_string($module) || $module === '' || $module === $here;
+
+    $data = $state->data[$type->name] ?? null;
+    if (\is_array($data)) {
+        $declaredIn = $data['declaringModule'] ?? null;
+        if (! \is_string($declaredIn) || $declaredIn === '') {
+            $declaredIn = ($data['result'] ?? null)?->module ?? null;
+        }
+        // A concrete data type from the module the reference names is not an
+        // associated family that happens to share its short spelling.
+        if ($localRef && (! ($data['imported'] ?? false) || $declaredIn === $here)) {
+            return false;
+        }
+        if (! $localRef && \is_string($declaredIn) && $declaredIn === $module) {
+            return false;
+        }
+    }
+
+    if (! $localRef) {
+        return true;
+    }
+
+    $synonym = $state->typeSynonyms[$type->name] ?? null;
+    if (\is_array($synonym) && ($synonym['module'] ?? null) === $here) {
+        return false;
+    }
+
+    return true;
 }
 
 /**

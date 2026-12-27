@@ -1,0 +1,4 @@
+tests/semantics/Bad-Io-In-Data.mog:4:17: type error: IO values are forbidden outside an IO-returning function
+
+  4 | data Bad = Bad (IO ())
+    |                 ^^

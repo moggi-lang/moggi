@@ -74,6 +74,15 @@ final class KindInferCtx
     public array $promoted = [];
 
     /**
+     * Kinds of imported data types by their import prefix, so a qualified type
+     * such as `JobQueue.Result` is read from its own module rather than a
+     * same-named unqualified type in scope.
+     *
+     * @var array<string, array<string, Kind>>
+     */
+    public array $qualified = [];
+
+    /**
      * The declared parameter kinds of every class in scope, by class name.
      *
      * A class is the authority on its own parameters' kinds: `class Functor f`
@@ -128,6 +137,7 @@ function kindInferCtxFromState(TypeCheckState $state): KindInferCtx
     $ctx->varKinds = $state->varKinds;
     $ctx->promoted = $state->promoted;
     $ctx->classParams = stateClassParamKinds($state);
+    $ctx->qualified = stateQualifiedTypeKinds($state);
 
     return $ctx;
 }
@@ -173,8 +183,43 @@ function newKindInferCtx(TypeCheckState $state): KindInferCtx
     $ctx->env = kindEnvForState($state);
     $ctx->promoted = $state->promoted;
     $ctx->classParams = stateClassParamKinds($state);
+    $ctx->qualified = stateQualifiedTypeKinds($state);
 
     return $ctx;
+}
+
+/**
+ * The kind of every data type reachable through a qualified import prefix.
+ *
+ * @return array<string, array<string, Kind>>
+ */
+function stateQualifiedTypeKinds(TypeCheckState $state): array
+{
+    $kinds = [];
+    foreach ($state->qualifiedData as $prefix => $entries) {
+        foreach ($entries as $name => $info) {
+            if (! \is_array($info)) {
+                continue;
+            }
+            $kind = kindFromDataInfo($info);
+            $kinds[$prefix][$name] = $kind;
+            $canonical = canonicalTypeConName($name);
+            if ($canonical !== $name) {
+                $kinds[$prefix][$canonical] = $kind;
+            }
+        }
+    }
+    foreach ($state->qualifiedTypeSynonyms as $prefix => $entries) {
+        foreach ($entries as $name => $info) {
+            if (! \is_array($info) || isset($kinds[$prefix][$name])) {
+                continue;
+            }
+            $params = $info['params'] ?? [];
+            $kinds[$prefix][$name] = dataKind(\is_array($params) ? \count($params) : 0);
+        }
+    }
+
+    return $kinds;
 }
 
 /**
@@ -450,7 +495,14 @@ function inferKindAst(KindInferCtx $ctx, Ast\TypeNode $typeAst): Kind
 
             return inferKindAst($ctx, $typeAst->body);
         })(),
-        Ast\TypeQualified::class => kindOfTypeConAst($ctx, $typeAst->name),
+        Ast\TypeQualified::class => (static function () use ($ctx, $typeAst): Kind {
+            $qualified = $ctx->qualified[$typeAst->module][$typeAst->name] ?? null;
+            if ($qualified !== null) {
+                return pruneKind($ctx, instantiateKindVarsIn($qualified, $ctx));
+            }
+
+            return kindOfTypeConAst($ctx, $typeAst->name);
+        })(),
         Ast\TypeForall::class => (static function () use ($ctx, $typeAst): Kind {
             $saved = [];
             foreach ($typeAst->binders as $i => $binder) {
@@ -521,7 +573,23 @@ function kindOfTypeConAst(KindInferCtx $ctx, string $name): Kind
     // named after the primitive (`type Int = Int#`) would see no kind for
     // `Int#` and register itself at a fresh kind variable.
     $canonical = canonicalTypeConName($name);
-    $declared = $ctx->env[$name] ?? $ctx->env[$canonical] ?? null;
+    if ($name !== $canonical) {
+        // A primitive keeps its own spelling out of the canonical table, so a
+        // local declaration of `Int` (for example `type Int = Int#`) must not
+        // hide the kind of `Int#` from the synonym's own right-hand side.
+        $exact = $ctx->env[$name] ?? null;
+        if ($exact !== null) {
+            return pruneKind($ctx, instantiateKindVarsIn($exact, $ctx));
+        }
+        $primitive = \Moggi\Semantics\IntrinsicRegistry\allPrimitiveTypeTable()[$name] ?? null;
+        if ($primitive !== null) {
+            $kind = dataKind($primitive['kindArity']);
+            $ctx->env[$name] = $kind;
+
+            return $kind;
+        }
+    }
+    $declared = $ctx->env[$canonical] ?? null;
     if ($declared !== null) {
         return pruneKind($ctx, instantiateKindVarsIn($declared, $ctx));
     }
@@ -1001,18 +1069,102 @@ function kindOfAppliedTypeCon(TypeCheckState $state, TCon $type, array $varKinds
         return peelKind(pruneKind($ctx, $varKinds[$name]), $applied);
     }
 
+    // A resolved head names one declaration, and its own module's kind decides
+    // even when a same-named type from another module filled the flat tables:
+    // base has a unary `Data.Semigroup.Product` and a ternary
+    // `Data.Functor.Product`, both reached by one program.
+    $module = $type->module;
+    if (\is_string($module) && $module !== '') {
+        $scoped = $state->kindEnvByModule[$module][canonicalTypeConName($name)] ?? null;
+        if ($scoped !== null && kindArity($scoped) >= $applied) {
+            return peelKind(pruneKind($ctx, instantiateKindVars($state, $scoped)), $applied);
+        }
+    }
+
     return kindOfTypeCon($state, $name, $applied);
 }
 
 function kindOfTypeCon(TypeCheckState $state, string $name, int $appliedArgs): Kind
 {
+    $full = kindOfTypeConHead($state, $name, $appliedArgs);
+
+    return kindArity($full) >= $appliedArgs ? peelKind($full, $appliedArgs) : new KType();
+}
+
+/**
+ * The kind a type constructor head is applied at, before its arguments are
+ * peeled off.
+ *
+ * The flat tables hold one kind per name, written by whichever module
+ * registered last, so a name two declarations share answers from the wrong one:
+ * base has a unary `Data.Semigroup.Product` and a ternary
+ * `Data.Functor.Product`, and `Type.Reflection`'s nullary `data Rep` shares its
+ * name with the `Generic` family's type function. A kind that cannot take this
+ * many arguments is not this application's, so when exactly one declaration of
+ * the name can, that one answers.
+ */
+function kindOfTypeConHead(TypeCheckState $state, string $name, int $appliedArgs): Kind
+{
     $canonical = canonicalTypeConName($name);
+    $hasKind = isset($state->kindEnvByArity[$canonical][$appliedArgs])
+        || isset($state->kindEnv[$canonical]);
+    if (! $hasKind && isset($state->pendingDataDecls[$canonical])) {
+        $pending = $state->pendingDataDecls[$canonical];
+        try {
+            $kind = inferDataKind($state, $pending);
+        } catch (\InvalidArgumentException $e) {
+            $kind = null;
+        }
+        if ($kind instanceof Kind) {
+            registerTypeKind($state, $pending->name, $kind);
+        }
+    }
+
     $full = $state->kindEnvByArity[$canonical][$appliedArgs]
         ?? $state->kindEnv[$canonical]
         ?? new KType();
-    $full = instantiateKindVars($state, $full);
 
-    return kindArity($full) >= $appliedArgs ? peelKind($full, $appliedArgs) : new KType();
+    if ($appliedArgs > 0 && kindArity($full) < $appliedArgs) {
+        $pending = $state->pendingDataDecls[$canonical] ?? null;
+        if ($pending !== null) {
+            try {
+                $kind = inferDataKind($state, $pending);
+            } catch (\InvalidArgumentException $e) {
+                $kind = null;
+            }
+            if ($kind instanceof Kind) {
+                registerTypeKind($state, $pending->name, $kind);
+                $full = $kind;
+            }
+        }
+    }
+
+    if ($appliedArgs > 0 && kindArity($full) < $appliedArgs) {
+        $fit = null;
+        $fitSpelling = null;
+        foreach ($state->kindEnvByModule as $moduleKinds) {
+            $candidate = $moduleKinds[$canonical] ?? null;
+            if ($candidate === null || kindArity($candidate) < $appliedArgs) {
+                continue;
+            }
+
+            $spelling = kindToString($candidate);
+            if ($fitSpelling !== null && $fitSpelling !== $spelling) {
+                $fit = null;
+
+                break;
+            }
+
+            $fit = $candidate;
+            $fitSpelling = $spelling;
+        }
+
+        if ($fit !== null) {
+            $full = $fit;
+        }
+    }
+
+    return instantiateKindVars($state, $full);
 }
 
 /**
@@ -1077,6 +1229,41 @@ function assertKind(
         );
     }
     commitKindInferCtx($state, $ctx);
+}
+
+/**
+ * Whether this state knows the kind of a type's outermost constructor.
+ *
+ * A type constructor can reach a module through an imported interface without
+ * the module ever importing the declaration: a module that imports
+ * `Test.QuickCheck.Arbitrary` reads `Gen` in the class's method signatures, and
+ * `Gen`'s own declaration lives in `Test.QuickCheck.Gen`, which it does not
+ * import. The kind is then absent from every table this state has — local,
+ * by-arity and by-module — so there is nothing to compare and nothing to
+ * refute; the kind was checked where that declaration lives.
+ */
+function kindIsKnown(TypeCheckState $state, Type $type): bool
+{
+    $type = prune($state, $type);
+
+    if ($type instanceof TVar || $type instanceof TVarApp) {
+        return isset($state->varKinds[$type->name]);
+    }
+
+    if (! $type instanceof TCon) {
+        // Arrows, tuples, literals and anything else carry their kind
+        // structurally; those are still judged.
+        return true;
+    }
+
+    $canonical = canonicalTypeConName($type->name);
+    if (isset($state->kindEnv[$canonical]) || isset($state->kindEnvByArity[$canonical])) {
+        return true;
+    }
+
+    $module = $type->module;
+
+    return \is_string($module) && $module !== '' && isset($state->kindEnvByModule[$module][$canonical]);
 }
 
 /**
@@ -1317,6 +1504,25 @@ function signatureKindErrors(TypeCheckState $facts, Type $type, array $parameter
  * `Int` are the names a module writes. Registering `IO#`'s kind under `IO#`
  * would put it where nothing looks.
  */
+/**
+ * Drop kind entries a local declaration shadows.
+ *
+ * A module's own data type or type synonym wins over an imported one of the
+ * same spelling. The imported kind may already be in the flat tables and in
+ * the module-scoped table under the current module, so clear those before the
+ * local declaration records its own kind.
+ */
+function forgetLocalTypeKind(TypeCheckState $state, string $name): void
+{
+    $canonical = canonicalTypeConName($name);
+    unset($state->kindEnv[$canonical], $state->kindEnvByArity[$canonical]);
+
+    $here = $state->currentModule ?? $state->module ?? null;
+    if (\is_string($here) && $here !== '') {
+        unset($state->kindEnvByModule[$here][$canonical]);
+    }
+}
+
 function registerTypeKind(TypeCheckState $state, string $name, Kind $kind, ?string $module = null): void
 {
     $canonical = canonicalTypeConName($name);
@@ -1333,6 +1539,25 @@ function registerTypeKind(TypeCheckState $state, string $name, Kind $kind, ?stri
     if (\is_string($declaredIn) && $declaredIn !== '') {
         $state->kindEnvByModule[$declaredIn][$canonical] = $kind;
     }
+}
+
+/**
+ * Record a type constructor's kind for the module that declares it, and only
+ * there.
+ *
+ * {@see registerTypeKind} writes the flat tables too, which hold one kind per
+ * short name and therefore cannot hold `Crypto.ECC.Simple.Types.Point` (arity
+ * one) beside `Crypto.PubKey.ECC.P256.Point` (arity zero). A qualified
+ * reference names neither ambiguously — `Simple.Point` is the first — so its
+ * kind is filed under the module that declared it and read back from there.
+ */
+function registerModuleScopedTypeKind(TypeCheckState $state, string $name, Kind $kind, string $module): void
+{
+    if ($module === '') {
+        return;
+    }
+
+    $state->kindEnvByModule[$module][canonicalTypeConName($name)] ??= $kind;
 }
 
 /** How many arguments a constructor of this kind takes before the result is a type. */

@@ -186,7 +186,14 @@ function allFieldNames(TypeCheckState $state): array
 function fieldCandidates(TypeCheckState $state, string $fieldName): array
 {
     $candidates = [];
+    $here = $state->currentModule ?? $state->module ?? null;
     foreach ($state->data as $dataName => $data) {
+        $declaring = $data['declaringModule'] ?? null;
+        $imported = ($data['imported'] ?? false) === true
+            || (\is_string($declaring) && $declaring !== '' && $here !== null && $declaring !== $here);
+        if ($imported && ! isset($data['fieldSelectors'][$fieldName])) {
+            continue;
+        }
         foreach ($data['constructors'] as $ctor) {
             foreach ($ctor['fields'] as $index => $name) {
                 if ($name === $fieldName) {
@@ -211,6 +218,16 @@ function lookupConstructorMeta(TypeCheckState $state, string $ctorName): ?array
         }
 
         return ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+    }
+
+    foreach ($state->moduleData as $types) {
+        foreach ($types as $dataName => $data) {
+            if (! \is_array($data) || ! isset($data['constructors'][$ctorName])) {
+                continue;
+            }
+
+            return ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        }
     }
 
     return null;
@@ -272,6 +289,29 @@ function instantiateFieldTypeForObject(TypeCheckState $state, Type $objectType, 
 
 function recordValueFields(TypeCheckState $state, Ast\RecordCon $expr, array $meta): array
 {
+    if ($expr->wildcard) {
+        // `Foo{x = e, ..}` takes every remaining field from the variable of the
+        // same name. Spelling those fields out keeps the rest of the pipeline —
+        // lowering, the printer — unaware of the shorthand.
+        $expr->wildcard = false;
+        $written = [];
+        foreach ($expr->fields as $field) {
+            $written[$field->name] = true;
+        }
+        foreach ($meta['fields'] as $fieldName) {
+            if (\str_starts_with($fieldName, '$') || isset($written[$fieldName])) {
+                continue;
+            }
+            $expr->fields[] = new Ast\RecordField(
+                $fieldName,
+                new Ast\Variable($fieldName, $expr->line, $expr->col, $expr->endCol),
+                $expr->line,
+                $expr->col,
+                $expr->endCol,
+            );
+        }
+    }
+
     $byName = [];
     foreach ($expr->fields as $field) {
         if (isset($byName[$field->name])) {

@@ -71,6 +71,16 @@ final class TypeCheckState
     public array $data = [];
 
     /**
+     * Data declarations by declaring module and type name, including types an
+     * import list hides or reaches only through a qualified import. A module may
+     * define its own type with the same short name; this table lets a type that
+     * carries its declaring module find the declaration it names.
+     *
+     * @var array<string, array<string, array<string, mixed>>>
+     */
+    public array $moduleData = [];
+
+    /**
      * Type synonyms: name → `{params: list<string>, rhs: TypeNode}`.
      *
      * @var array<string, array{params: list<string>, rhs: Ast\TypeNode}>
@@ -361,6 +371,31 @@ final class TypeCheckState
     public array $declaredTypeNames = [];
 
     /**
+     * The module's data declarations by canonical name, as the module starts
+     * registering them.
+     *
+     * A record field may name a data type declared further down the same module.
+     * Its head is not registered yet, so {@see \Moggi\Semantics\Kinds\kindOfTypeConHead()}
+     * answers the field's kind from the declaration itself, which is the kind the
+     * declaration's own registration would record.
+     *
+     * @var array<string, Ast\DataDecl>
+     */
+    public array $pendingDataDecls = [];
+
+    /**
+     * Type synonyms declared in the current module that have not been registered
+     * yet. A synonym may be used before its own declaration; registering it on
+     * first reference gives the use its real arity and body.
+     *
+     * @var array<string, Ast\TypeSynonymDecl>
+     */
+    public array $pendingTypeSynonymDecls = [];
+
+    /** @var array<string, true> */
+    public array $pendingTypeSynonymRegistering = [];
+
+    /**
      * The instance world this module is checked against — the prepared
      * project's, or the module's own at the single-module boundary.
      *
@@ -426,6 +461,16 @@ final class TypeCheckState
 
     /** @var list<Ast\ExprHole> */
     public array $holes = [];
+
+    /**
+     * `[]` and `c : cs` patterns whose scrutinee is still an unbound flexible
+     * type variable: the same pattern fits a list and a `String`, so the
+     * choice is postponed until the body (or generalisation) settles the
+     * variable's type. Keyed by variable name.
+     *
+     * @var array<string, list<array{node: Ast\AstNode, kind: string, headType?: Type, tailType?: Type}>>
+     */
+    public array $deferredPatterns = [];
 
     /**
      * Type variables that belong to a restricted (monomorphic) declaration.

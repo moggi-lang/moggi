@@ -262,7 +262,19 @@ function resolveMagicHashTypeIfInScope(
 function resolvePromotedType(TypeCheckState $state, string $name, Ast\AstNode|Ast\TypeNode|null $at = null): Type
 {
     if (! isset($state->promoted[$name])) {
-        if (constructorNameExists($state, $name)) {
+        $localConstructor = constructorNameExists($state, $name);
+        if (! $localConstructor) {
+            foreach ($state->pendingDataDecls as $pendingDecl) {
+                foreach ($pendingDecl->constructors as $pendingCtor) {
+                    if ($pendingCtor->name === $name) {
+                        $localConstructor = true;
+
+                        break 2;
+                    }
+                }
+            }
+        }
+        if ($localConstructor) {
             throw typeFail(
                 $state,
                 "data constructor `{$name}` is not promotable (fields must have promotable kinds)",
@@ -323,6 +335,12 @@ function unqualifiedTypeDeclaration(
     string $name,
     Ast\AstNode|Ast\TypeNode|null $at = null,
 ): ?string {
+    if (isset($state->pendingTypeSynonymDecls[$name])
+        && ! isset($state->typeSynonyms[$name])
+        && ! isset($state->data[$name])
+    ) {
+        registerPendingTypeSynonym($state, $name);
+    }
     $synonym = $state->typeSynonyms[$name] ?? null;
     $data = $state->data[$name] ?? null;
 
@@ -407,7 +425,24 @@ function resolveTypeCon(TypeCheckState $state, string $name, array $expanding, A
             $module = ($info['result'] ?? null)?->module ?? null;
         }
 
+        $here = $state->currentModule ?? null;
+        if (isset($state->declaredTypeNames[$name])
+            && \is_string($here)
+            && $here !== ''
+            && (($info['imported'] ?? false) !== true || $module === $here)
+        ) {
+            $module = $here;
+        }
+
         return new TCon($name, [], \is_string($module) && $module !== '' ? $module : null);
+    }
+
+    if ($declaration === null
+        && isset($state->declaredTypeNames[$name])
+        && \is_string($state->currentModule ?? null)
+        && $state->currentModule !== ''
+    ) {
+        return new TCon($name, [], $state->currentModule);
     }
 
     if (isUndeclaredNominalTypeCon($state, $name)) {
@@ -570,6 +605,22 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
     };
 
     if ($con instanceof Ast\TypeQualified) {
+        $qualifiedSyn = $state->qualifiedTypeSynonyms[$con->module][$con->name] ?? null;
+        if (\is_array($qualifiedSyn)
+            && ($qualifiedSyn['family'] ?? false) !== true
+            && (isset($qualifiedSyn['body']) || isset($qualifiedSyn['rhs']))
+        ) {
+            return expandQualifiedSynonymApp(
+                $state,
+                $con->module,
+                $con->name,
+                $qualifiedSyn,
+                $argAsts,
+                $expanding,
+                $con,
+            );
+        }
+
         $qualifiedHead = resolveQualifiedType($state, $con->module, $con->name, $expanding, $con);
 
         if (! $qualifiedHead instanceof TCon) {
@@ -581,6 +632,12 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
             $args[] = astTypeArgument($state, $argAst, $expanding);
         }
 
+        $qualifiedKind = qualifiedTypeKind($state, $qualifiedHead);
+        $writtenInfo = $state->qualifiedData[$con->module][$con->name] ?? null;
+        if (\is_array($writtenInfo)) {
+            $qualifiedKind = Kinds\kindFromDataInfo($writtenInfo);
+        }
+
         applyTypeAppKinds(
             $state,
             $qualifiedHead->name,
@@ -588,7 +645,7 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
             $argAsts,
             $con,
             isVarHead: false,
-            knownKind: qualifiedTypeKind($state, $qualifiedHead),
+            knownKind: $qualifiedKind,
         );
 
         return new TCon($qualifiedHead->name, $args, $qualifiedHead->module);
@@ -634,7 +691,15 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
         );
     }
 
-    applyTypeAppKinds($state, $resolvedHead->name, $args, $argAsts, $con, isVarHead: false);
+    applyTypeAppKinds(
+        $state,
+        $resolvedHead->name,
+        $args,
+        $argAsts,
+        $con,
+        isVarHead: false,
+        knownHead: $resolvedHead,
+    );
 
     return new TCon($resolvedHead->name, $args, $resolvedHead->module);
 }
@@ -653,7 +718,41 @@ function qualifiedTypeKind(TypeCheckState $state, TCon $head): ?Kinds\Kind
         return null;
     }
 
-    return $state->kindEnvByModule[$module][Kinds\canonicalTypeConName($head->name)] ?? null;
+    $module = $head->module;
+    if (! \is_string($module) || $module === '') {
+        return null;
+    }
+
+    $canonical = Kinds\canonicalTypeConName($head->name);
+    $kind = $state->kindEnvByModule[$module][$canonical] ?? null;
+    if ($kind !== null) {
+        return $kind;
+    }
+
+    // A prefix table carries the declarations its imports reach, and each one
+    // names the module that declared it, so the kind is read there too: the
+    // flat tables hold one entry per name, filled by whichever module wrote it
+    // last, and a name another module also declares (`Product` in both
+    // `Data.Functor.Product` and `Data.Semigroup`) cannot be answered from them.
+    foreach ($state->qualifiedModules as $prefix => $namespace) {
+        if ($namespace !== $module) {
+            continue;
+        }
+        $info = $state->qualifiedData[$prefix][$head->name] ?? null;
+        if (! \is_array($info)) {
+            continue;
+        }
+        $declaring = $info['declaringModule'] ?? $namespace;
+        if ($declaring !== $module) {
+            continue;
+        }
+        $kind = Kinds\kindFromDataInfo($info);
+        Kinds\registerModuleScopedTypeKind($state, $head->name, $kind, $module);
+
+        return $kind;
+    }
+
+    return null;
 }
 
 /**
@@ -803,6 +902,63 @@ function expandSynonymApp(
 }
 
 /**
+ * Expand an imported type synonym under a qualified name, then apply any
+ * remaining arguments.
+ *
+ * @param array<string, mixed> $syn the exported synonym entry
+ * @param list<Ast\TypeNode> $argAsts
+ * @param array<string, true> $expanding
+ */
+function expandQualifiedSynonymApp(
+    TypeCheckState $state,
+    string $module,
+    string $name,
+    array $syn,
+    array $argAsts,
+    array $expanding,
+    Ast\AstNode|Ast\TypeNode $at,
+): Type {
+    $key = $module . '.' . $name;
+    if (isset($expanding[$key])) {
+        throw typeFail($state, "cyclic type synonym `{$name}`", $at);
+    }
+
+    $params = $syn['params'] ?? [];
+    $arity = \count($params);
+    if (\count($argAsts) < $arity) {
+        throw typeFail(
+            $state,
+            "type synonym `{$name}` applied to too few arguments (expected {$arity})",
+            $at,
+        );
+    }
+
+    $body = $syn['body'] ?? null;
+    if ($body instanceof Type) {
+        $bodyMapping = [];
+        for ($i = 0; $i < $arity; ++$i) {
+            $bodyMapping[$params[$i]] = astType($state, $argAsts[$i], $expanding);
+        }
+        $headType = substitute($body, $bodyMapping);
+    } else {
+        $mapping = [];
+        for ($i = 0; $i < $arity; ++$i) {
+            $mapping[$params[$i]] = $argAsts[$i];
+        }
+        $rhs = $syn['rhs'] ?? throw typeFail($state, "type synonym `{$name}` has no body", $at);
+        $expanded = substituteTypeAstParams($rhs, $mapping);
+        $headType = astType($state, $expanded, [...$expanding, $key => true]);
+    }
+
+    $remaining = \array_slice($argAsts, $arity);
+    if ($remaining === []) {
+        return $headType;
+    }
+
+    return applyTypeHeadToArgAsts($state, $headType, $remaining, $expanding, $at);
+}
+
+/**
  * @param list<Ast\TypeNode> $argAsts
  */
 function applyTypeHeadToArgAsts(
@@ -827,7 +983,15 @@ function applyTypeHeadToArgAsts(
         ...$argAsts,
     ];
 
-    applyTypeAppKinds($state, $headType->name, $allArgs, $allAsts, $at, isVarHead: false);
+    applyTypeAppKinds(
+        $state,
+        $headType->name,
+        $allArgs,
+        $allAsts,
+        $at,
+        isVarHead: false,
+        knownHead: $headType,
+    );
 
     return new TCon($headType->name, $allArgs, $headType->module);
 }
@@ -852,6 +1016,7 @@ function applyTypeAppKinds(
     Ast\AstNode|Ast\TypeNode $headAt,
     bool $isVarHead,
     ?Kinds\Kind $knownKind = null,
+    ?TCon $knownHead = null,
 ): void {
     if ($isVarHead) {
         if (! isset($state->varKinds[$headName])) {
@@ -860,14 +1025,19 @@ function applyTypeAppKinds(
         $headKind = $state->varKinds[$headName];
     } elseif ($knownKind !== null) {
         $headKind = Kinds\instantiateKindVars($state, $knownKind);
+    } elseif ($knownHead !== null
+        && ($scopedKind = qualifiedTypeKind($state, $knownHead)) !== null
+        && Kinds\kindArity($scopedKind) >= \count($args)
+    ) {
+        // The kind of the declaration this head names, read from its own module:
+        // base declares a ternary `Data.Functor.Product` and a unary
+        // `Data.Semigroup.Product`, and the name-keyed tables keep only one.
+        // A kind that cannot take these arguments is not this application's:
+        // `Rep a` is the `Generic` family's kind, while the name table also
+        // holds `Type.Reflection`'s nullary `data Rep`.
+        $headKind = Kinds\instantiateKindVars($state, $scopedKind);
     } else {
-        $canonical = Kinds\canonicalTypeConName($headName);
-        $headKind = Kinds\instantiateKindVars(
-            $state,
-            $state->kindEnvByArity[$canonical][\count($args)]
-                ?? $state->kindEnv[$headName]
-                ?? new Kinds\KType(),
-        );
+        $headKind = Kinds\kindOfTypeConHead($state, $headName, \count($args));
     }
 
     $label = $isVarHead ? "type variable `{$headName}`" : "type constructor `{$headName}`";

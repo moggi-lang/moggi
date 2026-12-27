@@ -332,12 +332,28 @@ final class ClassMethodSig
         public array $params = [],
         public ?AstNode $body = null,
         public bool $infixDefinition = false,
+        /**
+         * `default name :: type` inside the class body (DefaultSignatures):
+         * the signature the default body is checked against at each instance,
+         * which may add constraints the method's own signature does not carry.
+         * Null when the source wrote no default signature.
+         */
+        public ?TypeNode $defaultType = null,
+        /**
+         * The names one signature covers, when the class body wrote
+         * `x, y :: τ`, in source order; null for an ordinary signature.
+         *
+         * @var null|list<string>
+         */
+        public ?array $sharedSignatureNames = null,
+        /** This method's index in {@see self::$sharedSignatureNames}. */
+        public int $sharedSignaturePosition = 0,
     ) {
     }
 
     public function childValues(): array
     {
-        return [$this->type, $this->params, $this->body];
+        return [$this->type, $this->defaultType, $this->params, $this->body];
     }
 }
 
@@ -356,6 +372,11 @@ final class AssociatedTypeDecl extends AstNode
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
+        /**
+         * The default equation of an associated type, as written in the class:
+         * `type Arg e = ()`.  An instance that leaves the type out uses this.
+         */
+        public ?TypeNode $default = null,
     ) {
         parent::__construct($line, $col, $endCol);
     }
@@ -477,6 +498,9 @@ final class Binding extends AstNode
 
 final class Alt extends AstValue
 {
+    /** @var null|array<string, mixed> GADT assumptions in scope for this alternative. */
+    public ?array $gadtSnapshot = null;
+
     public function __construct(
         public AstNode $pattern,
         public AstNode $body,
@@ -1068,6 +1092,38 @@ final class FunctionDecl extends AstNode
      * records which one the source used. Kept after clause merging: it belongs to the declaration.
      */
     public bool $infixDefinition = false;
+
+    /**
+     * The names one signature covers, when the source wrote `a, b, c :: τ`.
+     *
+     * Each name is a declaration of its own, but they share one signature, so
+     * the formatter needs the list to put the comma form back instead of
+     * writing one line per name. The list holds every name of the group in
+     * source order, this declaration's own included; null for an ordinary
+     * signature.
+     *
+     * @var null|list<string>
+     */
+    public ?array $sharedSignatureNames = null;
+
+    /** This declaration's index in {@see self::$sharedSignatureNames}. */
+    public int $sharedSignaturePosition = 0;
+
+    /**
+     * The pattern and the value of a pattern binding (`(a, b) = e`), when this
+     * declaration is the first name such a binding defines.
+     *
+     * The binding is turned into one nullary declaration per name, each a `case`
+     * over the pattern, because that is the shape the checker and the backends
+     * work with. The source form is kept here so the formatter prints the one
+     * binding the author wrote instead of those declarations.
+     *
+     * @var null|array{0: AstNode, 1: AstNode}
+     */
+    public ?array $sourcePatternBinding = null;
+
+    /** A later name of a pattern binding: its declaration is a projection, not a binding of its own. */
+    public bool $patternBindingContinuation = false;
 }
 
 /**
@@ -1471,6 +1527,12 @@ final class ListLit extends AstNode
 
 final class Lambda extends AstNode
 {
+    /**
+     * For a `\case` lambda, the column its alternatives start at: an argument on
+     * a later line at or left of that column is not part of the lambda's body.
+     */
+    public ?int $caseAlternativeCol = null;
+
     /** @param array<int, LambdaParam> $params */
     public function __construct(
         public array $params,
@@ -1495,9 +1557,9 @@ final class LetExpr extends AstNode
 {
     /**
      * @param array<int, Binding> $bindings
-     * @param bool $generalizeBindings false for `let` desugared from a `do`
-     *   statement, whose bindings are typed monomorphically so their type is
-     *   fixed by the surrounding effect context (e.g. `IO`).
+     * @param bool $generalizeBindings false only when a caller explicitly
+     *   wants the group monomorphic; `do` `let` statements keep the normal
+     *   let generalization and monomorphism restriction.
      */
     public function __construct(
         public array $bindings,
@@ -1589,6 +1651,16 @@ final class DoExpr extends AstNode
     public function __construct(public array $stmts, int $line = 0, int $col = 0, int $endCol = 0)
     {
         parent::__construct($line, $col, $endCol);
+    }
+
+    /**
+     * The real children: once inference has desugared the statements, walking
+     * the original statements as well would visit nodes that inference replaced
+     * in the desugared tree (every rewritten infix), including stale obligations.
+     */
+    public function childValues(): array
+    {
+        return $this->desugared !== null ? [$this->desugared] : $this->stmts;
     }
 }
 
@@ -1924,16 +1996,28 @@ final class IoCase extends AstNode implements IoStatementExpression
 
 final class RecordCon extends AstNode
 {
-    /** @param list<RecordField> $fields */
+    /**
+     * `Foo{x = e, ..}`: every remaining field comes from the binding of the
+     * same name. The checker fills them in once it knows `Foo`'s fields.
+     *
+     * @param list<RecordField> $fields
+     */
     public function __construct(
         public string $name,
         public array $fields,
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
+        public bool $wildcard = false,
     ) {
         parent::__construct($line, $col, $endCol);
     }
+
+    /** The resolved `Module::Ctor` symbol of a qualified constructor, when one was written. */
+    public ?string $resolvedOrigin = null;
+
+    /** The constructor's field order, recorded by the checker for qualified constructors. */
+    public ?array $resolvedFieldOrder = null;
 }
 
 final class RecordUpdate extends AstNode
@@ -1947,6 +2031,13 @@ final class RecordUpdate extends AstNode
 
     /** True when the record is a `newtype`, whose update is the new field's value. */
     public bool $fieldOnNewtype = false;
+
+    /**
+     * True for `r {x = e, ..}`: the update leaves some fields out and the type
+     * checker fills them from the variables of the same name, as it does for a
+     * construction, then clears this flag.
+     */
+    public bool $wildcard = false;
 
     /** @param list<RecordField> $fields */
     public function __construct(
@@ -2006,10 +2097,11 @@ final class PatVar extends AstNode
 }
 
 /**
- * `name@pattern`: match `pattern` and bind the whole matched value as `name`.
+ * `name@pattern`: bind `name` to the whole value and match `pattern` against it.
  *
- * The name is a binder like any variable pattern (`binderId`), and the value it
- * binds is the one the sub-pattern matched, at the sub-pattern's type.
+ * The name is a binder of its own, allocated and resolved exactly as a `PatVar`'s
+ * is, so a use in the clause's body names this binding; the sub-pattern matches
+ * the same value the name stands for.
  */
 final class PatAs extends AstNode
 {
@@ -2049,6 +2141,12 @@ final class PatChar extends AstNode
 
 final class PatNil extends AstNode
 {
+    /**
+     * True when this `[]` matched a `String`, whose empty case the compiler
+     * tests with its own operation rather than a list's.
+     */
+    public bool $onString = false;
+
     public function __construct(int $line = 0, int $col = 0, int $endCol = 0)
     {
         parent::__construct($line, $col, $endCol);
@@ -2057,6 +2155,12 @@ final class PatNil extends AstNode
 
 final class PatCons extends AstNode
 {
+    /**
+     * True when this `c : cs` matched a `String`: the head is a `Char` and the
+     * tail a `String`, so the match is one split of the string, not of a list.
+     */
+    public bool $onString = false;
+
     public function __construct(
         public AstNode $head,
         public AstNode $tail,
@@ -2126,13 +2230,19 @@ final class PatTuple extends AstNode
 
 final class PatRecord extends AstNode
 {
-    /** @param list<PatField> $fields */
+    /**
+     * `Foo{..}`: every field is bound, under its own name, without spelling the
+     * labels out. The checker fills the fields in once it knows the constructor.
+     *
+     * @param list<PatField> $fields
+     */
     public function __construct(
         public string $name,
         public array $fields,
         int $line = 0,
         int $col = 0,
         int $endCol = 0,
+        public bool $wildcard = false,
     ) {
         parent::__construct($line, $col, $endCol);
     }

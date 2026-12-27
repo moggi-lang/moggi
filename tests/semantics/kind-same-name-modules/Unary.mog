@@ -1,0 +1,10 @@
+module Unary (Product, unaryProduct, unaryOf) where
+
+-- A unary `Product`, the shape `Data.Semigroup` gives the name.
+data Product a = Product a
+
+unaryProduct :: Product Int
+unaryProduct = Product 7
+
+unaryOf :: Product Int -> Int
+unaryOf (Product n) = n

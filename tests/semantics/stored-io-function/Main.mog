@@ -1,0 +1,14 @@
+module Main where
+
+-- An action is a description: storing one performs nothing, and it runs only
+-- where an IO-returning function runs it. QuickCheck's `data Callback` needs
+-- this shape.
+data Callback = Callback (Int -> IO ())
+
+run :: Callback -> Int -> IO ()
+run (Callback k) n = k n
+
+main :: IO ()
+main = do
+  let cb = Callback (\n -> print n)
+  run cb 7

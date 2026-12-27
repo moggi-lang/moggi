@@ -10,16 +10,30 @@ use function Moggi\Syntax\isConstructorOperator;
 /**
  * @return list<Ast\PatField>
  */
+/**
+ * Parse the `{ … }` of a record pattern.
+ *
+ * A `..` inside it (`Foo{..}`) binds every remaining field under its own name;
+ * the checker expands it once the constructor's fields are known.
+ *
+ * @return array{fields: list<Ast\PatField>, wildcard: bool}
+ */
 function parseRecordPatFields(ParserState $state): array
 {
     expect($state, TokenKind::LBrace);
     $fields = [];
+    $wildcard = false;
 
     while (! isAt($state, TokenKind::RBrace)) {
-        $label = expect($state, TokenKind::VarId);
-        expectOp($state, '=');
-        $pattern = parsePattern($state);
-        $fields[] = new Ast\PatField($label->lexeme, $pattern, $label->line, $label->col, $label->col + \strlen($label->lexeme));
+        if (isAt($state, TokenKind::Op, 0, '..')) {
+            advance($state);
+            $wildcard = true;
+        } else {
+            $label = expect($state, TokenKind::VarId);
+            expectOp($state, '=');
+            $pattern = parsePattern($state);
+            $fields[] = new Ast\PatField($label->lexeme, $pattern, $label->line, $label->col, $label->col + \strlen($label->lexeme));
+        }
 
         if (isAt($state, TokenKind::Comma)) {
             advance($state);
@@ -28,7 +42,7 @@ function parseRecordPatFields(ParserState $state): array
 
     expect($state, TokenKind::RBrace);
 
-    return $fields;
+    return ['fields' => $fields, 'wildcard' => $wildcard];
 }
 
 /**
@@ -105,6 +119,20 @@ function parsePatternApplication(ParserState $state): Ast\AstNode
  */
 function parsePatternAtom(ParserState $state): Ast\AstNode
 {
+    // A negative numeric literal, `-1`: Haskell reads the sign as part of the
+    // literal in a pattern, so `f (-1) = …` matches one value rather than
+    // applying a negation.
+    if (isAt($state, TokenKind::Op, 0, '-') && isAt($state, TokenKind::Integer, 1)) {
+        $minus = advance($state);
+        $token = advance($state);
+        $pattern = spanned(new Ast\PatLit(integerLitValue('-' . $token->lexeme)), $minus);
+        if ((string) (int) $token->lexeme !== $token->lexeme) {
+            $pattern->digits = '-' . $token->lexeme;
+        }
+
+        return $pattern;
+    }
+
     if (isAt($state, TokenKind::Integer)) {
         $token = advance($state);
         $pattern = spanned(new Ast\PatLit(integerLitValue($token->lexeme)), $token);
@@ -133,6 +161,16 @@ function parsePatternAtom(ParserState $state): Ast\AstNode
         return spanned(new Ast\PatWild(), $token);
     }
 
+    // `x@p`: the name binds the whole value and `p` matches that same value.
+    // Haskell puts the sub-pattern at atom level, so `x@(Just y)` needs its
+    // parentheses while `x@y` does not.
+    if (isAt($state, TokenKind::VarId) && isAt($state, TokenKind::Op, 1, '@')) {
+        $token = advance($state);
+        advance($state);
+
+        return spanned(new Ast\PatAs($token->lexeme, parsePatternAtom($state)), $token);
+    }
+
     if (isAt($state, TokenKind::VarId)) {
         $token = advance($state);
 
@@ -158,7 +196,9 @@ function parsePatternAtom(ParserState $state): Ast\AstNode
         }
 
         if (isAt($state, TokenKind::LBrace)) {
-            return spanned(new Ast\PatRecord($name, parseRecordPatFields($state)), $token);
+            $record = parseRecordPatFields($state);
+
+            return spanned(new Ast\PatRecord($name, $record['fields'], wildcard: $record['wildcard']), $token);
         }
 
         $con = spanned(new Ast\PatCon($name, []), $token);
@@ -276,7 +316,7 @@ function tryParseViewPattern(ParserState $state, Token $open): ?Ast\AstNode
     $saved = $state->pos;
 
     try {
-        $expression = parseExprWithWhere($state);
+        $expression = parseNestedExpr($state);
         expectOp($state, '->');
         $pattern = parsePattern($state);
         $close = expect($state, TokenKind::RParen);
@@ -336,6 +376,8 @@ function startsPattern(ParserState $state): bool
     $kind = peek($state)->kind;
 
     return $kind === TokenKind::Integer
+        || ($kind === TokenKind::Op && peek($state)->lexeme === '-'
+            && isAt($state, TokenKind::Integer, 1))
         || $kind === TokenKind::StringLit
         || $kind === TokenKind::CharLit
         || $kind === TokenKind::VarId
@@ -479,6 +521,7 @@ function substitutePatternSynonymFormals(Ast\AstNode $pattern, array $arguments)
             $pattern->line,
             $pattern->col,
             $pattern->endCol,
+            $pattern->wildcard,
         ),
         default => clone $pattern,
     };
@@ -509,10 +552,7 @@ function patternSynonymBinderNames(Ast\AstNode $pattern): array
             static fn (Ast\PatField $field): array => patternSynonymBinderNames($field->pattern),
             $pattern->fields,
         ) ?: []),
-        Ast\PatAs::class => [
-            $pattern->name,
-            ...patternSynonymBinderNames($pattern->pattern),
-        ],
+        Ast\PatAs::class => [$pattern->name, ...patternSynonymBinderNames($pattern->pattern)],
         Ast\PatView::class => patternSynonymBinderNames($pattern->pattern),
         default => [],
     };
