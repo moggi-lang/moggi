@@ -588,7 +588,10 @@ function projectInstancesFromProgram(
 /** The type constructor an instance head is spelled with, or null when it is not a name. */
 function instanceHeadSpelling(mixed $head): ?string
 {
-    if ($head instanceof Ast\TypeCon || $head instanceof Ast\TypePromoted) {
+    if ($head instanceof Ast\TypeCon
+        || $head instanceof Ast\TypePromoted
+        || $head instanceof Ast\TypeQualified
+    ) {
         return $head->name;
     }
 

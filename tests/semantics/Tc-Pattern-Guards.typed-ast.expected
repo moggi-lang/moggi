@@ -33,6 +33,11 @@ program
           alt
             pat_con True
             integer 0
+          alt
+            pat_con False
+            apply
+              variable error
+              string "pattern guard failed"
   function several :: Int -> Int
     pat_var x
     case
@@ -59,6 +64,11 @@ program
               alt
                 pat_con True
                 integer -1
+              alt
+                pat_con False
+                apply
+                  variable error
+                  string "pattern guard failed"
       alt
         pat_wild _
         case
@@ -66,53 +76,36 @@ program
           alt
             pat_con True
             integer -1
+          alt
+            pat_con False
+            apply
+              variable error
+              string "pattern guard failed"
   function alternative :: Maybe Int -> Int
     pat_var m
     case
       variable m
       alt
-        pat_var __caseScrutinee_16_17
-        let
-          binding
-            pat_var __caseRest_16_17_1
-            lambda
-              pat_var __caseRestUnit_16_17_1
-              case
-                variable __caseScrutinee_16_17
-                alt
-                  pat_wild _
-                  integer 99
-          let
-            binding
-              pat_var __caseRest_16_17_0
-              lambda
-                pat_var __caseRestUnit_16_17_0
-                case
-                  variable __caseScrutinee_16_17
-                  alt
-                    pat_con Just
-                      pat_var x
-                    case
-                      apply
-                        variable lookup'
-                        variable x
-                      alt
-                        pat_con Just
-                          pat_var y
-                        variable y
-                      alt
-                        pat_wild _
-                        apply
-                          variable __caseRest_16_17_1
-                          tuple
-                  alt
-                    pat_wild _
-                    apply
-                      variable __caseRest_16_17_1
-                      tuple
-            apply
-              variable __caseRest_16_17_0
-              tuple
+        pat_con Just
+          pat_var x
+        case
+          apply
+            variable lookup'
+            variable x
+          alt
+            pat_con Just
+              pat_var y
+            variable y
+          alt
+            pat_wild _
+            case
+              variable m
+              alt
+                pat_wild _
+                integer 99
+      alt
+        pat_wild _
+        integer 99
   function helper :: Int -> Int
     pat_var n
     where
@@ -140,3 +133,8 @@ program
                 alt
                   pat_con True
                   integer 0
+                alt
+                  pat_con False
+                  apply
+                    variable error
+                    string "pattern guard failed"

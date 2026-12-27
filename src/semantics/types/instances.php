@@ -2773,12 +2773,13 @@ function matchInstanceHeadVars(
     }
 
     if ($pattern instanceof Ast\TypeQualified) {
-        $module = qualifiedTypeDeclaringModule($state, $pattern->module, $pattern->name)
-            ?? $state->qualifiedModules[$pattern->module]
-            ?? $pattern->module;
+        $module = $headModuleOverride
+            ?? qualifiedTypeDeclaringModule($state, $pattern->module, $pattern->name)
+            ?? $state->qualifiedModules[$pattern->module];
         if ($target instanceof TCon) {
             return $target->name === $pattern->name
-                && ($target->module === null || $target->module === $module) ? [] : null;
+                && ($module === null || $target->module === null || $target->module === $module)
+                ? [] : null;
         }
         if ($target instanceof TPromoted) {
             return $target->name === $pattern->name ? [] : null;
@@ -2823,9 +2824,9 @@ function matchInstanceHeadVars(
             $headModule = $headModuleOverride ?? instanceHeadDeclaringModule($state, $headName);
         } elseif ($headCon instanceof Ast\TypeQualified) {
             $headName = $headCon->name;
-            $headModule = qualifiedTypeDeclaringModule($state, $headCon->module, $headName)
-                ?? $state->qualifiedModules[$headCon->module]
-                ?? $headCon->module;
+            $headModule = $headModuleOverride
+                ?? qualifiedTypeDeclaringModule($state, $headCon->module, $headName)
+                ?? $state->qualifiedModules[$headCon->module];
         } elseif ($headCon instanceof Ast\TypePromoted) {
             $headName = $headCon->name;
         }

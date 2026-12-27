@@ -1508,6 +1508,7 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
     } else {
         $meta = lookupConstructorMeta($state, $expr->name)
             ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
+        $expr->resolvedFieldOrder = $meta['fields'] ?? null;
     }
     recordValueFields($state, $expr, $meta);
 

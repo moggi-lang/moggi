@@ -581,24 +581,6 @@ final class PatTuple implements Pattern
     }
 }
 
-/**
- * `name@pattern`: bind the name to the whole value, then match the sub-pattern
- * against that same value.
- *
- * Only binding paths see this node: the match that tests a value uses the
- * sub-pattern, because the name is bound by a `let` beside the match and
- * nothing about the value's shape depends on it.
- */
-final class PatAs implements Pattern
-{
-    public function __construct(
-        public string $name,
-        public ?int $binderId,
-        public Pattern $pattern,
-    ) {
-    }
-}
-
 /* ---------------------------------------------------------------------------
    Operands
    --------------------------------------------------------------------------- */

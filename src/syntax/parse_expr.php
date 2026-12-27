@@ -471,9 +471,6 @@ function parseLambdaParam(ParserState $state): Ast\LambdaParam
     if (isAt($state, TokenKind::Op, 0, '::')) {
         advance($state);
         $type = parseTypeAtom($state);
-    } elseif ($pattern->patternType !== null) {
-        $type = $pattern->patternType;
-        $pattern->patternType = null;
     }
 
     return spannedRange(new Ast\LambdaParam($pattern, $type), $pattern, $type ?? $pattern);

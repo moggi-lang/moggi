@@ -1258,15 +1258,18 @@ function brokenNodeDoc(Ast\AstNode $expression, int $indent): Doc
         ]))]);
     }
     if ($expression instanceof Ast\Lambda && ! $expression->section) {
+        $surface = surfaceLambda($expression);
+        $lambdaParams = $surface[0] ?? $expression->params;
+        $lambdaBody = $surface[1] ?? $expression->body;
         $params = [];
-        foreach ($expression->params as $param) {
+        foreach ($lambdaParams as $param) {
             $params[] = printParam($param->pattern ?? $param);
         }
         $head = '\\' . \implode(' ', $params) . ' ->';
 
         return Doc::concat([
             Doc::text($head),
-            Doc::nest(2, Doc::concat([Doc::line(), brokenBodyDoc($expression->body, $indent + 2)])),
+            Doc::nest(2, Doc::concat([Doc::line(), brokenBodyDoc($lambdaBody, $indent + 2)])),
         ]);
     }
     if ($expression instanceof Ast\FieldAccess && ! isAtomicExpression($expression->object)) {
@@ -1771,14 +1774,26 @@ function caseExpressionDoc(Ast\CaseExpr $case): Doc
             $alts[] = Doc::text($line);
         }
         $pattern = printPattern($alt->pattern);
-        $trailing = Trivia::takeTrailing($alt->pattern->line);
+        $patternLine = $alt->pattern->line > 0 ? $alt->pattern->line : ($alt->body->line ?? 0);
+        $trailing = Trivia::takeTrailing($patternLine);
         $suffix = $trailing === null ? '' : ' ' . $trailing['text'];
 
         // A guarded alternative: the pattern heads the block and each clause
-        // sits one step in, the way a guarded binding's clauses do.
-        $guards = $alt->body instanceof Ast\GuardsExpr
-            ? $alt->body
-            : $alt->body->guardSource();
+        // sits one step in, the way a guarded binding's clauses do. A trailing
+        // `where` belongs to the whole guard block and prints after the clauses.
+        $guards = null;
+        $guardWhere = null;
+        if ($alt->body instanceof Ast\Where) {
+            $inner = $alt->body->expr;
+            $guards = $inner instanceof Ast\GuardsExpr ? $inner : $inner->guardSource();
+            if ($guards !== null) {
+                $guardWhere = $alt->body;
+            }
+        } elseif ($alt->body instanceof Ast\GuardsExpr) {
+            $guards = $alt->body;
+        } else {
+            $guards = $alt->body->guardSource();
+        }
         if ($guards !== null) {
             $alts[] = Doc::line();
             $alts[] = Doc::text($pattern . $suffix);
@@ -1798,6 +1813,13 @@ function caseExpressionDoc(Ast\CaseExpr $case): Doc
                     Doc::line(),
                     Doc::text('| ' . $guard . ' ->'),
                     Doc::nest(2, Doc::concat([Doc::line(), altBodyDoc($clause->body)])),
+                ]));
+            }
+            if ($guardWhere !== null) {
+                $alts[] = Doc::nest(2, Doc::concat([
+                    Doc::line(),
+                    Doc::text('where'),
+                    Doc::nest(4, Doc::concat([Doc::line(), printBindings($guardWhere->bindings)])),
                 ]));
             }
             continue;
@@ -1893,12 +1915,33 @@ function doExpressionDoc(Ast\DoExpr $do): Doc
         $body[] = Doc::line();
         $body[] = statementDoc($stmt, 2);
         $trailing = Trivia::takeTrailing($stmt->line ?? 0);
+        if ($trailing === null) {
+            $endLine = statementEndLine($stmt);
+            if ($endLine !== ($stmt->line ?? 0)) {
+                $trailing = Trivia::takeTrailing($endLine);
+            }
+        }
         if ($trailing !== null) {
             $body[] = Doc::text(' ' . $trailing['text']);
         }
     }
 
     return Doc::concat([Doc::text('do'), Doc::nest(2, Doc::concat($body))]);
+}
+
+/** The last source line any node of a statement reaches. */
+function statementEndLine(Ast\AstNode $node): int
+{
+    $end = \max($node->line ?? 0, $node->endLine ?? 0);
+    if ($node instanceof Ast\AstWalkable) {
+        foreach ($node->childValues() as $child) {
+            if ($child instanceof Ast\AstNode) {
+                $end = \max($end, statementEndLine($child));
+            }
+        }
+    }
+
+    return $end;
 }
 
 function doLetHasBlock(Ast\DoLet $let): bool
@@ -2815,6 +2858,53 @@ function indented(int $columns, Doc $doc): Doc
  * parses to the same tree.
  */
 
+/**
+ * The surface parameters of a lambda that `desugarLambdaPatterns()` rebuilt
+ * around a generated `__lamN` binder and a case, or null when the lambda is
+ * not that shape. Printing the pattern back lets the parser rebuild the same
+ * desugared tree without exposing the generated binder.
+ *
+ * @return array{0: list<Ast\LambdaParam>, 1: Ast\AstNode}|null
+ */
+function surfaceLambda(Ast\Lambda $lambda): ?array
+{
+    if ($lambda->section) {
+        return null;
+    }
+
+    $params = [];
+    $body = $lambda->body;
+    $changed = false;
+    foreach ($lambda->params as $param) {
+        $name = $param->pattern instanceof Ast\PatVar ? $param->pattern->name : null;
+        if ($name !== null && \preg_match('/^__lam[0-9]+$/', $name) === 1) {
+            if (! $body instanceof Ast\CaseExpr
+                || ! $body->scrutinee instanceof Ast\Variable
+                || $body->scrutinee->name !== $name
+                || \count($body->alts) !== 1
+                || ! $body->alts[0] instanceof Ast\Alt
+            ) {
+                return null;
+            }
+            $alt = $body->alts[0];
+            $params[] = new Ast\LambdaParam(
+                $alt->pattern,
+                $param->type,
+                $alt->pattern->line,
+                $alt->pattern->col,
+                $alt->pattern->endCol,
+            );
+            $body = $alt->body;
+            $changed = true;
+
+            continue;
+        }
+        $params[] = $param;
+    }
+
+    return $changed ? [$params, $body] : null;
+}
+
 /** A binding's parameter: a constructor with arguments keeps its parentheses. */
 function printParam(Ast\AstNode $pattern): string
 {
@@ -3039,19 +3129,22 @@ function expressionDocNode(Ast\AstNode $expression): Doc
         return applyDoc($expression);
     }
     if ($expression instanceof Ast\Lambda && ! $expression->section) {
+        $surface = surfaceLambda($expression);
+        $lambdaParams = $surface[0] ?? $expression->params;
+        $lambdaBody = $surface[1] ?? $expression->body;
         $params = [];
-        foreach ($expression->params as $param) {
+        foreach ($lambdaParams as $param) {
             $params[] = printParam($param->pattern ?? $param);
         }
         $head = '\\' . \implode(' ', $params) . ' ->';
-        if (containsBlock($expression->body)) {
+        if (containsBlock($lambdaBody)) {
             return Doc::concat([
                 Doc::text($head),
-                Doc::nest(2, Doc::concat([Doc::line(), expressionDoc($expression->body)])),
+                Doc::nest(2, Doc::concat([Doc::line(), expressionDoc($lambdaBody)])),
             ]);
         }
 
-        return Doc::concat([Doc::text($head . ' '), expressionDoc($expression->body)]);
+        return Doc::concat([Doc::text($head . ' '), expressionDoc($lambdaBody)]);
     }
     if ($expression instanceof Ast\LetExpr) {
         return letDoc($expression);
@@ -3173,7 +3266,7 @@ function comprehensionPartDoc(Ast\AstNode $expression, bool $comments): Doc
  */
 function listCompBindingDoc(Doc $head, array $comp): Doc
 {
-    if (! $head->hasHardLine && ! comprehensionHeaderComments($comp)) {
+    if (! $head->hasHardLine && ! comprehensionHeaderComments($comp) && ! containsBlock($comp)) {
         $inline = renderFlat($head) . ' = ' . renderFlat(listCompInlineDoc($comp, false));
         if (displayWidth($inline) <= WIDTH) {
             return Doc::text($inline);
@@ -3561,14 +3654,17 @@ function inlineDoc(Ast\AstNode $expression, bool $comments = true): Doc
         if ($expression->section) {
             return sectionInlineDoc($expression->body, $comments);
         }
+        $surface = surfaceLambda($expression);
+        $lambdaParams = $surface[0] ?? $expression->params;
+        $lambdaBody = $surface[1] ?? $expression->body;
         $params = [];
-        foreach ($expression->params as $param) {
+        foreach ($lambdaParams as $param) {
             $params[] = printParam($param->pattern ?? $param);
         }
 
         return Doc::concat([
             Doc::text('\\' . \implode(' ', $params) . ' -> '),
-            inlineChildDoc($expression->body, $comments),
+            inlineChildDoc($lambdaBody, $comments),
         ]);
     }
     if ($expression instanceof Ast\RecordCon) {
@@ -3832,15 +3928,28 @@ function sectionInlineDoc(Ast\AstNode $body, bool $comments): Doc
     throw new FormatError('an operator section this printer cannot rebuild is not supported yet');
 }
 
-/** A string literal as source: `json_encode` escapes exactly what the lexer accepts. */
+/** A string literal as source, using the escapes the lexer accepts. */
 function literalString(string $value): string
 {
-    $encoded = \json_encode($value, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
-    if ($encoded === false) {
+    $encoded = \preg_replace_callback(
+        '/["\\\\\x00-\x1F\x7F]/',
+        static function (array $match): string {
+            return match ($match[0]) {
+                '"' => '\\"',
+                '\\' => '\\\\',
+                "\n" => '\\n',
+                "\r" => '\\r',
+                "\t" => '\\t',
+                default => \sprintf('\\u{%X}', \ord($match[0])),
+            };
+        },
+        $value,
+    );
+    if ($encoded === null) {
         throw new FormatError('a string literal that does not encode');
     }
 
-    return $encoded;
+    return '"' . $encoded . '"';
 }
 
 function literalChar(int $value): string
