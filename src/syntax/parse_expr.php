@@ -450,6 +450,7 @@ function parseLambdaCase(ParserState $state, Token $start): Ast\AstNode
     }
     $scrutinee = new Ast\Variable($scrutineeName, $start->line, $start->col, $start->col);
     $case = spannedRange(new Ast\CaseExpr($scrutinee, $alternatives), $start, $scrutinee);
+    $case = desugarCasePatternGuards($case);
     $lambda = spannedRange(
         new Ast\Lambda([new Ast\LambdaParam(new Ast\PatVar($scrutineeName, $start->line, $start->col, $start->col))], $case),
         $start,

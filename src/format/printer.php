@@ -1366,20 +1366,20 @@ function brokenLetDoc(Ast\LetExpr $let, int $indent): Doc
         ? Doc::text($onlyLine)
         : Doc::concat([
             Doc::text($head),
-            Doc::nest(2, Doc::concat([Doc::line(), brokenBodyDoc($binding->value, $indent + 2)])),
+            Doc::nest(6, Doc::concat([Doc::line(), brokenBodyDoc($binding->value, $indent + 6)])),
         ]);
 
     $inLine = 'in ' . printExpression($let->body);
     if ($indent + displayWidth($inLine) <= WIDTH) {
-        return Doc::concat([$doc, Doc::line(), Doc::text($inLine)]);
+        return Doc::align(Doc::concat([$doc, Doc::line(), Doc::text($inLine)]));
     }
 
-    return Doc::concat([
+    return Doc::align(Doc::concat([
         $doc,
         Doc::line(),
         Doc::text('in'),
         Doc::nest(2, Doc::concat([Doc::line(), brokenBodyDoc($let->body, $indent + 2)])),
-    ]);
+    ]));
 }
 
 /**

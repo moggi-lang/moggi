@@ -1065,13 +1065,17 @@ function projectStubConstraints(
                     ? $field->con
                     : new Ast\TypeApp($field->con, $underArgs);
 
-                return [new Ast\TypeApp(new Ast\TypeCon($className), [$under])];
+                $constraint = new Ast\TypeApp(new Ast\TypeCon($className), [$under]);
+
+                return typeNodeMentionsVar($constraint) ? [$constraint] : [];
             }
 
             return [];
         }
         if ($field !== null) {
-            return [new Ast\TypeApp(new Ast\TypeCon($className), [$field])];
+            $constraint = new Ast\TypeApp(new Ast\TypeCon($className), [$field]);
+
+            return typeNodeMentionsVar($constraint) ? [$constraint] : [];
         }
 
         return [];

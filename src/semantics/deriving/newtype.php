@@ -105,10 +105,12 @@ function deriveViaNewtype(
         $methods[] = synthesizeDelegateMethod($methodName, $plan, $rep['ctor'], $ref);
     }
 
+    $constraint = newtypeDelegationConstraint($state, $decl, $ref, $facts);
+
     return new DerivedInstance(
         $ref->name,
         $head,
-        [newtypeDelegationConstraint($state, $decl, $ref, $facts)],
+        typeNodeMentionsVar($constraint) ? [$constraint] : [],
         $methods,
         $ref,
         strategy: 'Newtype',

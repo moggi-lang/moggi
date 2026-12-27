@@ -2775,7 +2775,8 @@ function matchInstanceHeadVars(
     if ($pattern instanceof Ast\TypeQualified) {
         $module = $headModuleOverride
             ?? qualifiedTypeDeclaringModule($state, $pattern->module, $pattern->name)
-            ?? $state->qualifiedModules[$pattern->module];
+            ?? $state->qualifiedModules[$pattern->module]
+            ?? null;
         if ($target instanceof TCon) {
             return $target->name === $pattern->name
                 && ($module === null || $target->module === null || $target->module === $module)
@@ -2826,7 +2827,8 @@ function matchInstanceHeadVars(
             $headName = $headCon->name;
             $headModule = $headModuleOverride
                 ?? qualifiedTypeDeclaringModule($state, $headCon->module, $headName)
-                ?? $state->qualifiedModules[$headCon->module];
+                ?? $state->qualifiedModules[$headCon->module]
+                ?? null;
         } elseif ($headCon instanceof Ast\TypePromoted) {
             $headName = $headCon->name;
         }
