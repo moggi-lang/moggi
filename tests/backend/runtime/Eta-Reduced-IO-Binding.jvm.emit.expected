@@ -174,9 +174,11 @@ public class moggi.Main {
          4: aload_2
          5: aload_3
          6: invokestatic  #101                // Method __w_report:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-         9: areturn
-        10: aconst_null
-        11: areturn
+         9: astore        4
+        11: aconst_null
+        12: areturn
+        13: aconst_null
+        14: areturn
 
   public static java.lang.Object greet(java.lang.Object);
     Code:

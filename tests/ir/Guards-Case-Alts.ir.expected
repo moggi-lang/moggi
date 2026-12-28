@@ -13,7 +13,8 @@ module
         arm m when t4
             t2 = "positive-double"
         let m__0 = n
-        arm m__0 when @Moggi.Internal.Base::otherwise
+        t5 = call Moggi.Internal.Base::otherwise()
+        arm m__0 when t5
             t2 = "not-positive-double"
         arm _
             t2 = "unused"

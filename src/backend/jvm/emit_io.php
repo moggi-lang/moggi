@@ -6,6 +6,7 @@ namespace Moggi\Backend\Jvm\Codegen;
 use Moggi\Backend\Jvm\Classfile\ClassBuilder;
 use Moggi\Backend\Jvm\Classfile\CodeBuilder;
 use Moggi\Backend\Jvm\Classfile\ConstantPool;
+use Moggi\Debug\SourceMapBuilder;
 use Moggi\IR;
 use function Moggi\Backend\Meta\lambdaCaptureNamesInBlock;
 use function Moggi\IR\Visit\boundLocalsInBlock;
@@ -31,6 +32,7 @@ function emitPendingIoThunkMethods(
     array $newtypeConstructors = [],
     array $localCallables = [],
     array $foreignInterfaces = [],
+    ?SourceMapBuilder $sourceMap = null,
 ): void {
     while (($pending = $ioThunkRegistry->pending()) !== []) {
         $ioThunkRegistry->markEmitted();
@@ -49,14 +51,22 @@ function emitPendingIoThunkMethods(
                 0x0009,
                 $maxLocals,
                 $paramV,
-                static function (CodeBuilder $c, ConstantPool $cp) use ($owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $params, $arity, $body, $result, $newtypeConstructors, $localCallables, $foreignInterfaces): void {
-                    $env = new EmitEnv($c, $cp, $owner, $functionArity, $externalFns, $arity, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, null, $localCallables, $foreignInterfaces);
+                static function (CodeBuilder $c, ConstantPool $cp) use ($owner, $name, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $params, $arity, $body, $result, $newtypeConstructors, $localCallables, $foreignInterfaces, $sourceMap): void {
+                    $env = new EmitEnv($c, $cp, $owner, $functionArity, $externalFns, $arity, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, $sourceMap, $localCallables, $foreignInterfaces);
                     foreach ($params as $i => $p) {
                         $env->locals[$p] = $i;
                     }
                     emitBlock($env, $body);
                     emitOperand($env, $result);
                     $env->c->areturn();
+                    if ($sourceMap !== null) {
+                        foreach ($env->c->lineTable() as $entry) {
+                            $loc = $env->locByLine[$entry['line']] ?? null;
+                            if ($loc !== null) {
+                                $sourceMap->addFrame($env->owner, $name, $loc);
+                            }
+                        }
+                    }
                 }
             );
         }

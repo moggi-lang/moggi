@@ -892,8 +892,7 @@ function lowerIoGuards(Ast\GuardsExpr $expr, LowerCtx $ctx): bool
         $clauseBody = materializeTermId($clause['body'], $ctx);
         $armCtx = newArmCtx($ctx, $clauseBody);
         $armCtx->externalFnNames = $ctx->externalFnNames;
-        $armCtx->functionArity = $ctx->functionArity;
-        $armCtx->ioActionStore = $ctx->ioActionStore;
+                        $armCtx->functionArity = $ctx->functionArity;
         $guards = [lowerArmGuard($guardSite, $armCtx, [])];
         if (! lowerIoFunctionBody($clauseBody, $armCtx)) {
             return false;
@@ -921,7 +920,18 @@ function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
     $term = plannedCase($expr, $ctx);
     $scrutinee = lowerExpr(materializeTermId($term->scrutinee, $ctx), $ctx);
     $arms = [];
+    $clauses = [];
     $guardsAlwaysHold = true;
+    $hasView = false;
+
+    foreach ($term->arms as $arm) {
+        $patternSite = materializeTermId($arm->pattern, $ctx);
+        if (patternHasView(plannedPattern($patternSite, $ctx), $ctx)) {
+            $hasView = true;
+
+            break;
+        }
+    }
 
     foreach ($term->arms as $arm) {
         $lastGuard = $arm->lastGuard();
@@ -929,15 +939,21 @@ function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
             $guardsAlwaysHold = $guardsAlwaysHold && guardIsConstantTrue(materializeTermId($lastGuard, $ctx), $ctx->trueBindings);
         }
 
+        $patternSite = materializeTermId($arm->pattern, $ctx);
         foreach ($arm->clauses as $clause) {
             $clauseBody = materializeTermId($clause['body'], $ctx);
             $guardSite = $clause['guard'] === null
                 ? null
                 : materializeTermId($clause['guard'], $ctx);
+            if ($hasView) {
+                $clauses[] = ['site' => $patternSite, 'body' => $clauseBody, 'guard' => $guardSite];
+
+                continue;
+            }
             $armCtx = newArmCtx($ctx, $clauseBody);
             $armCtx->externalFnNames = $ctx->externalFnNames;
             $armCtx->functionArity = $ctx->functionArity;
-            $pattern = lowerPattern(materializeTermId($arm->pattern, $ctx), $ctx);
+            $pattern = lowerPattern($patternSite, $ctx);
             bindPattern($pattern, $scrutinee, $armCtx);
             $guards = [];
             if ($clause['guard'] !== null) {
@@ -956,6 +972,20 @@ function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
                 $guards,
             );
         }
+    }
+
+    if ($hasView) {
+        if ($clauses === []) {
+            return false;
+        }
+        $ok = true;
+        $chain = ioClauseChain($clauses, 0, $scrutinee, $ctx, $ok);
+        if (! $ok) {
+            return false;
+        }
+        \array_push($ctx->items, ...$chain->items);
+
+        return true;
     }
 
     $ctx->items[] = new IoMatch($scrutinee, $arms, exhaustive: $term->exhaustive && $guardsAlwaysHold);

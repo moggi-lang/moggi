@@ -10,30 +10,30 @@ module
       t1 = dict_call __ev_Foldable->foldl(f, z, xs)
       ret t1
   function len()
-      t2 = call listLength(@__ev_Foldable_List__m_99c1b9391b, @joined)
-      ret t2
-  function total()
-      t4 = call __ev_Foldable_List__m_99c1b9391b()
-      t3 = dict_call t4->sum(@__ev_Num_Int__m_2b42372ca6, @joined)
+      t3 = call listLength(@__ev_Foldable_List__m_99c1b9391b, [1, 2, 3, 4, 5])
       ret t3
-  function doubled()
-      t5 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ0, @joined)
+  function total()
+      t6 = call __ev_Foldable_List__m_99c1b9391b()
+      t5 = dict_call t6->sum(@__ev_Num_Int__m_2b42372ca6, intrinsic listAppend#([1, 2, 3], [4, 5]))
       ret t5
+  function doubled()
+      t8 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ0, [1, 2, 3, 4, 5])
+      ret t8
   function leftFold()
-      t6 = call listFoldl(@__ev_Foldable_List__m_99c1b9391b, @λ1, 0, @joined)
-      ret t6
+      t10 = call listFoldl(@__ev_Foldable_List__m_99c1b9391b, @λ1, 0, [1, 2, 3, 4, 5])
+      ret t10
   function built()
       ret [1, 2, 3]
   function fromCons()
-      t7 = call Data.List::tail(@built)
-      ret intrinsic listCons#(1, t7)
+      t12 = call Data.List::tail([1, 2, 3])
+      ret intrinsic listCons#(1, t12)
   function same()
-      t9 = call __ev_Eq_List_1__m_99c1b9391b(@__ev_Eq_Int__m_505d948dec)
-      t8 = dict_call t9->==(@built, [1, 2, 3])
-      ret t8
+      t15 = call __ev_Eq_List_1__m_99c1b9391b(@__ev_Eq_Int__m_505d948dec)
+      t14 = dict_call t15->==(intrinsic listCons#(1, intrinsic listCons#(2, intrinsic listCons#(3, []))), [1, 2, 3])
+      ret t14
   function builtLen()
-      t10 = call listLength(@__ev_Foldable_List__m_99c1b9391b, @built)
-      ret t10
+      t17 = call listLength(@__ev_Foldable_List__m_99c1b9391b, [1, 2, 3])
+      ret t17
   function sumHead(xs)
       match_return xs
         arm x : _
@@ -45,8 +45,8 @@ module
         arm []
             ret 0
         arm x : rest
-            t13 = call sumList(intrinsic listTail#(xs))
-            ret intrinsic intAdd#(intrinsic listHead#(xs), t13)
+            t20 = call sumList(intrinsic listTail#(xs))
+            ret intrinsic intAdd#(intrinsic listHead#(xs), t20)
   function headOrZero(xs)
       match_return xs
         arm []
@@ -62,85 +62,87 @@ module
   function xs()
       ret [1, 2, 3, 4, 5]
   function taken()
-      t16 = call Data.List::take(3, @xs)
-      ret t16
+      t24 = call Data.List::take(3, [1, 2, 3, 4, 5])
+      ret t24
   function dropped()
-      t17 = call Data.List::drop(2, @xs)
-      ret t17
+      t26 = call Data.List::drop(2, [1, 2, 3, 4, 5])
+      ret t26
   function evens()
-      t20 = call Data.List::filter(@λ2, @xs)
-      ret t20
-  function triples()
-      t21 = call Data.List::replicate(3, 7)
-      ret t21
-  function zipped()
-      t22 = call Data.List::zip(@taken, @dropped)
-      ret t22
-  function found()
-      t24 = call __ev_Foldable_List__m_99c1b9391b()
-      t23 = dict_call t24->elem(@__ev_Eq_Int__m_505d948dec, 3, @xs)
-      ret t23
-  function whileTaken()
-      t27 = call Data.List::takeWhile(@λ3, @xs)
-      ret t27
-  function whileDropped()
-      t30 = call Data.List::dropWhile(@λ4, @xs)
+      t30 = call Data.List::filter(@λ2, [1, 2, 3, 4, 5])
       ret t30
-  function compDoubled()
-      t31 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ5, [1, 2, 3, 4])
+  function triples()
+      t31 = call Data.List::replicate(3, 7)
       ret t31
-  function compEvens()
-      t35 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ6, [1, 2, 3, 4, 5])
-      ret t35
-  function pairs()
-      t40 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ7, [1, 2])
-      ret t40
-  function emptyGuard()
-      t42 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ9, [1, 2, 3])
-      ret t42
-  function format(__ev_Show, xs)
-      t44 = call __ev_Show_List_1__m_99c1b9391b(__ev_Show)
-      t43 = dict_call t44->show(xs)
-      ret t43
-  function shown()
-      t45 = call format(@__ev_Show_Bool__m_885aafb575, [@True, @False])
+  function zipped()
+      t36 = call Data.List::take(3, [1, 2, 3, 4, 5])
+      t38 = call Data.List::drop(2, [1, 2, 3, 4, 5])
+      t34 = call Data.List::zip(t36, t38)
+      ret t34
+  function found()
+      t37 = call __ev_Foldable_List__m_99c1b9391b()
+      t36 = dict_call t37->elem(@__ev_Eq_Int__m_505d948dec, 3, [1, 2, 3, 4, 5])
+      ret t36
+  function whileTaken()
+      t41 = call Data.List::takeWhile(@λ3, [1, 2, 3, 4, 5])
+      ret t41
+  function whileDropped()
+      t45 = call Data.List::dropWhile(@λ4, [1, 2, 3, 4, 5])
       ret t45
+  function compDoubled()
+      t46 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ5, [1, 2, 3, 4])
+      ret t46
+  function compEvens()
+      t50 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ6, [1, 2, 3, 4, 5])
+      ret t50
+  function pairs()
+      t55 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ7, [1, 2])
+      ret t55
+  function emptyGuard()
+      t57 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, @λ9, [1, 2, 3])
+      ret t57
+  function format(__ev_Show, xs)
+      t59 = call __ev_Show_List_1__m_99c1b9391b(__ev_Show)
+      t58 = dict_call t59->show(xs)
+      ret t58
+  function shown()
+      t60 = call format(@__ev_Show_Bool__m_885aafb575, [@True, @False])
+      ret t60
   function λ0(x)
       ret [intrinsic intMul#(x, 2)]
   function λ1(acc, x)
       ret intrinsic intAdd#(acc, x)
   function λ2(x)
-      t19 = call __ev_Foldable_List__m_99c1b9391b()
-      t18 = dict_call t19->elem(@__ev_Eq_Int__m_505d948dec, x, [2, 4])
-      ret t18
+      t28 = call __ev_Foldable_List__m_99c1b9391b()
+      t27 = dict_call t28->elem(@__ev_Eq_Int__m_505d948dec, x, [2, 4])
+      ret t27
   function λ3(x)
-      t26 = call __ev_Foldable_List__m_99c1b9391b()
-      t25 = dict_call t26->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2, 3])
-      ret t25
+      t39 = call __ev_Foldable_List__m_99c1b9391b()
+      t38 = dict_call t39->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2, 3])
+      ret t38
   function λ4(x)
-      t29 = call __ev_Foldable_List__m_99c1b9391b()
-      t28 = dict_call t29->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2])
-      ret t28
+      t43 = call __ev_Foldable_List__m_99c1b9391b()
+      t42 = dict_call t43->elem(@__ev_Eq_Int__m_505d948dec, x, [1, 2])
+      ret t42
   function λ5(x)
       ret [intrinsic intMul#(x, 2)]
   function λ6(x)
-      t33 = call __ev_Foldable_List__m_99c1b9391b()
-      t32 = dict_call t33->elem(@__ev_Eq_Int__m_505d948dec, x, [3, 4, 5])
-      match_return t32
+      t48 = call __ev_Foldable_List__m_99c1b9391b()
+      t47 = dict_call t48->elem(@__ev_Eq_Int__m_505d948dec, x, [3, 4, 5])
+      match_return t47
         arm True
             ret [x]
         arm False
             ret []
   function λ8(y)
-      t37 = call __ev_Foldable_List__m_99c1b9391b()
-      t36 = dict_call t37->elem(@__ev_Eq_Int__m_505d948dec, intrinsic intAdd#(x, y), [21, 22])
-      match_return t36
+      t52 = call __ev_Foldable_List__m_99c1b9391b()
+      t51 = dict_call t52->elem(@__ev_Eq_Int__m_505d948dec, intrinsic intAdd#(x, y), [21, 22])
+      match_return t51
         arm True
             ret [intrinsic intAdd#(x, y)]
         arm False
             ret []
   function λ7(x)
-      t39 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, partial λ8(x), [10, 20])
-      ret t39
+      t54 = call Data.Foldable::concatMap(@__ev_Foldable_List__m_99c1b9391b, partial λ8(x), [10, 20])
+      ret t54
   function λ9(x)
       ret []

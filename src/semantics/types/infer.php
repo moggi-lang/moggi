@@ -779,13 +779,22 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
     if (lookupConstructorMeta($state, $op) !== null) {
         $left = $expr->left;
         $right = $expr->right;
+        $line = $expr->line;
+        $col = $expr->col;
+        $endCol = $expr->endCol;
         $surface = $expr;
         $expr = new Ast\Apply(
             new Ast\Apply(
-                new Ast\ConstructorRef($op),
+                new Ast\ConstructorRef($op, $line, $col, $endCol),
                 $left,
+                $line,
+                $col,
+                $endCol,
             ),
             $right,
+            $line,
+            $col,
+            $endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -795,12 +804,13 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
         $left = $expr->left;
         $right = $expr->right;
         $surface = $expr;
-        $expr = new Ast\Apply(
-            new Ast\Apply(
-                new Ast\OperatorRef($op),
-                $left,
-            ),
+        $expr = infixApplicationNode(
+            $op,
+            $left,
             $right,
+            $expr->line,
+            $expr->col,
+            $expr->endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -823,8 +833,14 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
             new Ast\Apply(
                 $callee,
                 $left,
+                $expr->line,
+                $expr->col,
+                $expr->endCol,
             ),
             $right,
+            $expr->line,
+            $expr->col,
+            $expr->endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -1441,6 +1457,13 @@ function assertNoPendingConstraintsInExpr(TypeCheckState $state, Ast\AstNode $ex
         if ($pending === []) {
             return;
         }
+        $pending = \array_values(\array_filter(
+            $pending,
+            static fn (Ast\PendingConstraint $constraint): bool => !(constraintIsErased($constraint) && erasedConstraintSatisfied($state, $constraint)),
+        ));
+        if ($pending === []) {
+            return;
+        }
 
         throw typeFail($state, describeUnresolvedConstraints($state, $pending), $at ?? $node);
     });
@@ -1763,6 +1786,7 @@ function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array 
     $dataName = $objectType->name;
     [$constructor, $positions] = recordUpdateConstructor($state, $expr, $dataName, $data);
     $expr->constructor = $constructor;
+    $expr->resolvedFieldOrder = $data['constructors'][$constructor]['fields'] ?? null;
     $expr->fieldOnNewtype = (bool) ($data['newtype'] ?? false);
     $declaringModule = $data['declaringModule'] ?? ($data['result'] ?? null)?->module ?? $objectType->module;
 

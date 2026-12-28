@@ -291,14 +291,7 @@ function lowerVariable(Ast\Variable $expr, LowerCtx $ctx): Operand
     }
 
     $operand = variableOperand($expr, $ctx);
-    if ($operand instanceof FnRef
-        && \str_starts_with($operand->name, '__letrec')
-        && functionArityFor($operand->name, $ctx) === 0
-    ) {
-        // A nullary recursive local binding is a thunk. Its captures are
-        // supplied by the call legalizer, so referencing it evaluates the
-        // thunk; a bare function reference would have no runtime arity left
-        // for a closure partial once the captures are prepended.
+    if ($operand instanceof FnRef && functionArityFor($operand->name, $ctx) === 0) {
         return lowerCall(
             $operand->name,
             [],
@@ -1560,8 +1553,21 @@ function lowerBindingGroups(CheckedLetGroup $term, LowerCtx $ctx): void
             }
             [$rhs] = peelBindingAnnotation($binding->value);
             $value = lowerExpr($rhs, $ctx);
-            bindPatternWithViews($binding->pattern, $value, $ctx);
             $site = plannedPattern($binding->pattern, $ctx);
+            if ($value instanceof FnRef
+                && functionArityFor($value->name, $ctx) === 0
+                && $site->shape === PatternShape::Var
+                && $site->name !== null
+            ) {
+                $ctx->entries[$site->name] = $value;
+                $ctx->env[$site->name] = $value;
+                if ($site->binder !== null) {
+                    $ctx->binders[$site->binder] = $value;
+                }
+
+                continue;
+            }
+            bindPatternWithViews($binding->pattern, $value, $ctx);
             if ($value instanceof FnRef && $site->shape === PatternShape::Var && $site->name !== null) {
                 $ctx->entries[$site->name] = $value;
             }

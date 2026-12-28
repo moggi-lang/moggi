@@ -196,6 +196,7 @@ function optimize(Module $module, ?Facts $owner = null): Module
         $functions = $module->functions;
 
         publishModuleFacts($functions, $moduleName, $facts);
+        $publishedBeforeFinalFolds = table($functions, $moduleName);
         $workers = workerDeclarations($module);
         $effects = $analysis->modelFor($functions, $moduleName, $facts);
         $functions = PassCheckpoints\runOnFunctions(
@@ -233,7 +234,7 @@ function optimize(Module $module, ?Facts $owner = null): Module
             'legalize-callables-final',
             $module,
             $functions,
-            legalizeCallables(...),
+            static fn (array $fns): array => legalizeCallables($fns, false, $publishedBeforeFinalFolds),
             false,
         );
 

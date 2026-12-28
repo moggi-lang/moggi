@@ -38,7 +38,7 @@ use function Moggi\Optimize\Support\tempUseCountsInItems;
  *
  * @param list<IR\FunctionDecl> $functions
  */
-function legalizeCallables(array $functions, bool $normalizeCaptures = false): array
+function legalizeCallables(array $functions, bool $normalizeCaptures = false, ?CallableTable $previousTable = null): array
 {
     if ($normalizeCaptures) {
         $functions = \array_map(
@@ -57,7 +57,11 @@ function legalizeCallables(array $functions, bool $normalizeCaptures = false): a
     for ($round = 0, $limit = 2 * \count($functions) + 4; $round < $limit; ++$round) {
         $rewritten = \array_map(
             static fn (IR\FunctionDecl $function): IR\FunctionDecl => $function->withBody(
-                new IR\Block(bindLambdaCapturesItems($function->body->items, $table)),
+                new IR\Block(bindLambdaCapturesItems(
+                    $function->body->items,
+                    $table,
+                    $round === 0 ? $previousTable : null,
+                )),
             ),
             $functions,
         );
@@ -161,23 +165,23 @@ function prependPublishedCaptures(array $args, ?array $layout): array
  * @param list<IR\Stmt> $items
  * @return list<IR\Stmt>
  */
-function bindLambdaCapturesItems(array $items, CallableTable $table): array
+function bindLambdaCapturesItems(array $items, CallableTable $table, ?CallableTable $previousTable = null): array
 {
     return \array_map(
-        static fn (IR\Stmt $item): IR\Stmt => bindLambdaCapturesStmt($item, $table),
+        static fn (IR\Stmt $item): IR\Stmt => bindLambdaCapturesStmt($item, $table, $previousTable),
         $items,
     );
 }
 
-function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
+function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table, ?CallableTable $previousTable = null): IR\Stmt
 {
     if ($stmt instanceof IR\Call) {
-        return legalizeCall($stmt, $table);
+        return legalizeCall($stmt, $table, $previousTable);
     }
 
     if ($stmt instanceof IR\IoCall) {
         $args = \array_map(
-            static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table),
+            static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table, $previousTable),
             $stmt->args,
         );
         $args = prependPublishedCaptures($args, publishedLayout($table, $stmt->callee));
@@ -188,16 +192,16 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
     if ($stmt instanceof IR\IoAssignAction) {
         return new IR\IoAssignAction(
             $stmt->dest,
-            new IR\Block(bindLambdaCapturesItems($stmt->body->items, $table)),
-            bindLambdaCapturesOperand($stmt->result, $table),
+            new IR\Block(bindLambdaCapturesItems($stmt->body->items, $table, $previousTable)),
+            bindLambdaCapturesOperand($stmt->result, $table, $previousTable),
             $stmt->srcLoc,
         );
     }
 
     if ($stmt instanceof IR\MatchStmt) {
         return new IR\MatchStmt(
-            bindLambdaCapturesOperand($stmt->scrutinee, $table),
-            legalizeMatchArms($stmt->arms, $table),
+            bindLambdaCapturesOperand($stmt->scrutinee, $table, $previousTable),
+            legalizeMatchArms($stmt->arms, $table, $previousTable),
             $stmt->dest,
             $stmt->exhaustive,
         );
@@ -205,21 +209,21 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
 
     if ($stmt instanceof IR\MatchReturn) {
         return new IR\MatchReturn(
-            bindLambdaCapturesOperand($stmt->scrutinee, $table),
-            legalizeMatchArms($stmt->arms, $table),
+            bindLambdaCapturesOperand($stmt->scrutinee, $table, $previousTable),
+            legalizeMatchArms($stmt->arms, $table, $previousTable),
             $stmt->exhaustive,
         );
     }
 
     if ($stmt instanceof IR\IoMatch) {
         return new IR\IoMatch(
-            bindLambdaCapturesOperand($stmt->scrutinee, $table),
-            legalizeMatchArms($stmt->arms, $table),
+            bindLambdaCapturesOperand($stmt->scrutinee, $table, $previousTable),
+            legalizeMatchArms($stmt->arms, $table, $previousTable),
             $stmt->exhaustive,
         );
     }
 
-    $rewrite = static fn (IR\Operand $operand): IR\Operand => bindLambdaCapturesOperand($operand, $table);
+    $rewrite = static fn (IR\Operand $operand): IR\Operand => bindLambdaCapturesOperand($operand, $table, $previousTable);
 
     $rewritten = $stmt instanceof IR\CallValue
         ? new IR\CallValue(
@@ -232,7 +236,7 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
 
     return mapStmtNestedBlocks(
         $rewritten,
-        static fn (IR\Block $block): IR\Block => new IR\Block(bindLambdaCapturesItems($block->items, $table)),
+        static fn (IR\Block $block): IR\Block => new IR\Block(bindLambdaCapturesItems($block->items, $table, $previousTable)),
     );
 }
 
@@ -248,18 +252,18 @@ function bindLambdaCapturesStmt(IR\Stmt $stmt, CallableTable $table): IR\Stmt
  * @param list<IR\MatchArm> $arms
  * @return list<IR\MatchArm>
  */
-function legalizeMatchArms(array $arms, CallableTable $table): array
+function legalizeMatchArms(array $arms, CallableTable $table, ?CallableTable $previousTable = null): array
 {
-    $operand = static fn (IR\Operand $op): IR\Operand => bindLambdaCapturesOperand($op, $table);
+    $operand = static fn (IR\Operand $op): IR\Operand => bindLambdaCapturesOperand($op, $table, $previousTable);
 
     return \array_map(
         static fn (IR\MatchArm $arm): IR\MatchArm => new IR\MatchArm(
             $arm->pattern,
-            new IR\Block(bindLambdaCapturesItems($arm->body->items, $table)),
+            new IR\Block(bindLambdaCapturesItems($arm->body->items, $table, $previousTable)),
             mapGuards(
                 $arm->guards,
                 $operand,
-                static fn (IR\Stmt $inner): IR\Stmt => bindLambdaCapturesStmt($inner, $table),
+                static fn (IR\Stmt $inner): IR\Stmt => bindLambdaCapturesStmt($inner, $table, $previousTable),
             ),
         ),
         $arms,
@@ -275,10 +279,10 @@ function legalizeMatchArms(array $arms, CallableTable $table): array
  * is never a `Call` — it is a `Partial` whose published arity is the runtime one — so there is no
  * second shape to disambiguate.
  */
-function legalizeCall(IR\Call $call, CallableTable $table): IR\Stmt
+function legalizeCall(IR\Call $call, CallableTable $table, ?CallableTable $previousTable = null): IR\Stmt
 {
     $args = \array_map(
-        static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table),
+        static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table, $previousTable),
         $call->args,
     );
     $layout = publishedLayout($table, $call->callee);
@@ -315,10 +319,10 @@ function legalizeCallee(IR\Operand $callee, int $supplied, CallableTable $table)
  * A partial of a lifted function counts its captures in `arity` as well, so one
  * built from the declared parameters alone is widened to the full arity.
  */
-function bindCapturedPartial(IR\Partial $partial, CallableTable $table): IR\Partial
+function bindCapturedPartial(IR\Partial $partial, CallableTable $table, ?CallableTable $previousTable = null): IR\Partial
 {
     $args = \array_map(
-        static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table),
+        static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table, $previousTable),
         $partial->args,
     );
     $layout = publishedLayout($table, $partial->fn);
@@ -350,7 +354,7 @@ function bindCapturedPartial(IR\Partial $partial, CallableTable $table): IR\Part
  * keeps the two sides agreeing on which argument is which, so a slot is never handed another
  * slot's dictionary.
  */
-function orderHiddenArgs(IR\Partial $partial, CallableTable $table): IR\Partial
+function orderHiddenArgs(IR\Partial $partial, CallableTable $table, ?CallableTable $previousTable = null): IR\Partial
 {
     $layout = publishedLayout($table, $partial->fn);
     if ($layout === null) {
@@ -358,12 +362,37 @@ function orderHiddenArgs(IR\Partial $partial, CallableTable $table): IR\Partial
     }
 
     $vector = $layout['captures'];
-    if ($vector === [] || \count($partial->args) !== \count($vector)) {
+    $hiddenCount = \count($vector);
+    if ($hiddenCount === 0 || \count($partial->args) < $hiddenCount) {
         return $partial;
     }
 
+    $hidden = \array_slice($partial->args, 0, $hiddenCount);
+    $applied = \array_slice($partial->args, $hiddenCount);
+
+    if ($previousTable !== null) {
+        $previousLayout = publishedLayout($previousTable, $partial->fn);
+        $previousVector = $previousLayout['captures'] ?? [];
+        if ($previousVector !== []
+            && $previousVector !== $vector
+            && \count($previousVector) === $hiddenCount
+            && \count(\array_unique($previousVector)) === $hiddenCount
+            && \count(\array_diff($vector, $previousVector)) === 0
+            && \count(\array_diff($previousVector, $vector)) === 0
+        ) {
+            $oldPosition = \array_flip($previousVector);
+            $positional = [];
+            foreach ($vector as $name) {
+                $positional[] = $hidden[$oldPosition[$name]];
+            }
+            if ($positional !== $hidden) {
+                return new IR\Partial($partial->fn, $partial->arity, [...$positional, ...$applied]);
+            }
+        }
+    }
+
     $byName = [];
-    foreach ($partial->args as $arg) {
+    foreach ($hidden as $arg) {
         if (! ($arg instanceof IR\Local) || ! \in_array($arg->name, $vector, true)) {
             return $partial;
         }
@@ -380,16 +409,17 @@ function orderHiddenArgs(IR\Partial $partial, CallableTable $table): IR\Partial
         $ordered[] = $byName[$name];
     }
 
-    foreach ($ordered as $index => $arg) {
+    $reordered = [...$ordered, ...$applied];
+    foreach ($reordered as $index => $arg) {
         if ($arg !== $partial->args[$index]) {
-            return new IR\Partial($partial->fn, $partial->arity, $ordered);
+            return new IR\Partial($partial->fn, $partial->arity, $reordered);
         }
     }
 
     return $partial;
 }
 
-function bindLambdaCapturesOperand(IR\Operand $operand, CallableTable $table): IR\Operand
+function bindLambdaCapturesOperand(IR\Operand $operand, CallableTable $table, ?CallableTable $previousTable = null): IR\Operand
 {
     if ($operand instanceof IR\FnRef) {
         $layout = publishedLayout($table, $operand->name);
@@ -405,17 +435,17 @@ function bindLambdaCapturesOperand(IR\Operand $operand, CallableTable $table): I
     }
 
     return match ($operand::class) {
-        IR\Partial::class => orderHiddenArgs(bindCapturedPartial($operand, $table), $table),
+        IR\Partial::class => orderHiddenArgs(bindCapturedPartial($operand, $table, $previousTable), $table, $previousTable),
         IR\Intrinsic::class => new IR\Intrinsic(
             $operand->name,
-            \array_map(static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table), $operand->args),
+            \array_map(static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table, $previousTable), $operand->args),
             $operand->srcLoc,
         ),
         IR\ListLit::class => new IR\ListLit(
-            \array_map(static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table), $operand->elements),
+            \array_map(static fn (IR\Operand $arg): IR\Operand => bindLambdaCapturesOperand($arg, $table, $previousTable), $operand->elements),
         ),
         IR\DictMethod::class => new IR\DictMethod(
-            bindLambdaCapturesOperand($operand->evidence, $table),
+            bindLambdaCapturesOperand($operand->evidence, $table, $previousTable),
             $operand->method,
             $operand->localEvidence,
         ),

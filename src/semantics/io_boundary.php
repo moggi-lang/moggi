@@ -46,7 +46,15 @@ function validateFunction(Ast\FunctionDecl $fn, string $source, string $filename
     }
 
     if (functionReturnsIo($fn->type)) {
-        if ($fn->params === [] && hasLeadingArrow($fn->type)) {
+        $userParams = 0;
+        foreach ($fn->params as $param) {
+            if ($param instanceof Ast\PatVar && \str_starts_with($param->name, '__ev_')) {
+                continue;
+            }
+            ++$userParams;
+        }
+
+        if ($userParams < arrowArity($fn->type)) {
             $inner = lambdaChainBody($fn->body);
             if ($inner !== null) {
                 validateStraightLineIoBody($inner, $source, $filename);
@@ -94,6 +102,19 @@ function hasLeadingArrow(?Ast\TypeNode $type): bool
     return $type !== null && stripConstraints($type) instanceof Ast\TypeArrow;
 }
 
+/** Number of leading arrows in a declared type, ignoring foralls and constraints. */
+function arrowArity(?Ast\TypeNode $type): int
+{
+    $cursor = $type === null ? null : stripConstraints($type);
+    $arity = 0;
+    while ($cursor instanceof Ast\TypeArrow) {
+        ++$arity;
+        $cursor = stripConstraints($cursor->to);
+    }
+
+    return $arity;
+}
+
 /**
  * The body of the innermost lambda in `f = \a -> \b -> <body>`, or null when
  * `$expr` is not a lambda at all.
@@ -114,8 +135,8 @@ function lambdaChainBody(Ast\AstNode $expr): ?Ast\AstNode
 
 function stripConstraints(Ast\TypeNode $type): Ast\TypeNode
 {
-    if ($type instanceof Ast\TypeConstrained) {
-        return $type->body;
+    while ($type instanceof Ast\TypeConstrained || $type instanceof Ast\TypeForall) {
+        $type = $type->body;
     }
 
     return $type;
@@ -345,6 +366,11 @@ function validateIoIntrinsic(Ast\IntrinsicCall $expr, string $source, string $fi
 function validateIoBindContinuation(Ast\AstNode $expr, string $source, string $filename): void
 {
     if ($expr instanceof Ast\Lambda) {
+        if (! exprReturnsIo($expr->body) && exprIsIoContinuation($expr->body)) {
+            validateIoBindContinuation($expr->body, $source, $filename);
+
+            return;
+        }
         validateStraightLineIoBody($expr->body, $source, $filename);
 
         return;

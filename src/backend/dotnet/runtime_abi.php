@@ -4237,12 +4237,13 @@ function rtCallStackFramesIl(): string
       class [System.Diagnostics.StackTrace]System.Diagnostics.StackFrame[] frames,
       class [System.Runtime]System.Text.StringBuilder sb,
       int32 i,
-      int32 line,
       class [System.Diagnostics.StackTrace]System.Diagnostics.StackFrame f,
       class [System.Runtime]System.Reflection.MethodBase mb,
       class [System.Runtime]System.Type dt,
       string typeName,
-      string file)
+      string methodName,
+      int32 ilOff,
+      string line)
 
     ldc.i4.1
     newobj instance void [System.Diagnostics.StackTrace]System.Diagnostics.StackTrace::.ctor(bool)
@@ -4252,6 +4253,10 @@ function rtCallStackFramesIl(): string
     stloc frames
     newobj instance void [System.Runtime]System.Text.StringBuilder::.ctor()
     stloc sb
+    ldloc sb
+    ldstr "-\t-\t-\t-\t0\t0\n"
+    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
+    pop
     ldc.i4.0
     stloc i
 
@@ -4283,59 +4288,27 @@ function rtCallStackFramesIl(): string
     stloc typeName
     ldloc typeName
     brfalse Next
-    ldloc typeName
-    ldstr "Moggi.Rt.RT"
-    call bool [System.Runtime]System.String::op_Equality(string, string)
-    brtrue Next
-
-    ldloc f
-    callvirt instance int32 [System.Diagnostics.StackTrace]System.Diagnostics.StackFrame::GetFileLineNumber()
-    stloc line
-
-    ldloc f
-    callvirt instance string [System.Diagnostics.StackTrace]System.Diagnostics.StackFrame::GetFileName()
-    stloc file
-
-    ldloc sb
-    ldstr "-"
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 9
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
-    ldstr "-"
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 9
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
-    ldloc typeName
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 46
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
     ldloc mb
     callvirt instance string [System.Runtime]System.Reflection.MemberInfo::get_Name()
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 9
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
+    stloc methodName
+    ldloc f
+    callvirt instance int32 [System.Diagnostics.StackTrace]System.Diagnostics.StackFrame::GetILOffset()
+    stloc ilOff
+    ldloc ilOff
+    ldc.i4.0
+    blt Next
 
-    ldloc file
-    call bool [System.Runtime]System.String::IsNullOrEmpty(string)
-    brtrue NoFile
-    ldloc file
-    br UseFile
-
-    NoFile:
-    ldstr "-"
-
-    UseFile:
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 9
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
+    ldloc typeName
+    ldloc methodName
+    ldloc ilOff
+    call string Moggi.Frames::LookupCallSite(string, string, int32)
+    stloc line
     ldloc line
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(int32)
-    ldc.i4.s 9
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
-    ldstr "0"
+    brfalse Next
+
+    ldloc sb
+    ldloc line
     callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
-    ldc.i4.s 10
-    callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
     pop
 
     Next:

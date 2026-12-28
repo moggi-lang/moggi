@@ -2362,7 +2362,7 @@ function addRtFrameAppenders(ClassBuilder $b): void
         'callStackFrames',
         '()Ljava/lang/String;',
         0x0009,
-        5,
+        6,
         [],
         static function (CodeBuilder $c, ConstantPool $cp): void {
             $locals = ['java/lang/StringBuilder', '[Ljava/lang/StackTraceElement;', 'int', 'java/lang/StackTraceElement', 'java/lang/String'];
@@ -2371,6 +2371,9 @@ function addRtFrameAppenders(ClassBuilder $b): void
             $c->dup();
             $c->invokespecial($cp->methodRef('java/lang/StringBuilder', '<init>', '()V'), 0, false);
             $c->astore(0);
+            $c->aload(0);
+            rtAppendString($c, $cp, "-\t-\t-\t-\t0\t0\n");
+            $c->pop_();
             $c->invokestatic(
                 $cp->methodRef('java/lang/Thread', 'currentThread', '()Ljava/lang/Thread;'),
                 0,
@@ -2402,48 +2405,33 @@ function addRtFrameAppenders(ClassBuilder $b): void
             $c->checkcast($cp->class_('java/lang/StackTraceElement'));
             $c->astore(3);
 
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
-            $c->ldc($cp->string_('moggi.rt.'));
-            $c->invokevirtual($cp->methodRef('java/lang/String', 'startsWith', '(Ljava/lang/String;)Z'), 1, true);
-            $c->ifne('next');
-
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
-            $c->ldc($cp->string_('java.lang.reflect.'));
-            $c->invokevirtual($cp->methodRef('java/lang/String', 'startsWith', '(Ljava/lang/String;)Z'), 1, true);
-            $c->ifne('next');
-
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getFileName', '()Ljava/lang/String;'), 0, true);
-            $c->astore(4);
-
-            $c->aload(0);
-            rtAppendString($c, $cp, "-\t");
-            rtAppendString($c, $cp, "-\t");
+            $c->new_($cp->class_('java/lang/StringBuilder'));
+            $c->dup();
+            $c->invokespecial($cp->methodRef('java/lang/StringBuilder', '<init>', '()V'), 0, false);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
             rtAppendTop($c, $cp);
-            rtAppendChar($c, $cp, 46);
+            rtAppendChar($c, $cp, 35);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getMethodName', '()Ljava/lang/String;'), 0, true);
             rtAppendTop($c, $cp);
-            rtAppendString($c, $cp, "\t");
-            $c->aload(4);
-            $c->ifnonnull('has_file');
-            rtAppendString($c, $cp, '-');
-            $c->goto_('file_done');
-            $c->label('has_file');
-            $c->noteFrame($locals, ['java/lang/StringBuilder']);
-            $c->aload(4);
-            rtAppendTop($c, $cp);
-            $c->label('file_done');
-            $c->noteFrame($locals, ['java/lang/StringBuilder']);
-            rtAppendString($c, $cp, "\t");
+            rtAppendChar($c, $cp, 35);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getLineNumber', '()I'), 0, true);
             rtAppendInt($c, $cp);
-            rtAppendString($c, $cp, "\t0\n");
+            $c->invokevirtual($cp->methodRef('java/lang/StringBuilder', 'toString', '()Ljava/lang/String;'), 0, true);
+            $c->invokestatic(
+                $cp->methodRef('moggi/rt/Frames', 'lookupCallSite', '(Ljava/lang/String;)Ljava/lang/String;'),
+                1,
+                true,
+            );
+            $c->astore(4);
+            $c->aload(4);
+            $c->ifnull('next');
+
+            $c->aload(0);
+            $c->aload(4);
+            $c->invokevirtual($cp->methodRef('java/lang/StringBuilder', 'append', '(Ljava/lang/String;)Ljava/lang/StringBuilder;'), 1, true);
             $c->pop_();
 
             $c->label('next');

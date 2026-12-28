@@ -57,11 +57,12 @@ function loadDocProject(
     }
 
     try {
+        $releaseChecked = \Moggi\Cache\cacheEnabled();
         if ($docClosure !== null) {
             [$root, $files] = $docClosure;
-            $prepared = prepareProjectCached($files, $root, $context);
+            $prepared = prepareProjectCached($files, $root, $context, releaseChecked: $releaseChecked);
         } else {
-            $prepared = loadPreparedProject($inputPath, $extraLibDirs, $context);
+            $prepared = loadPreparedProject($inputPath, $extraLibDirs, $context, $releaseChecked);
         }
     } finally {
         \Moggi\Semantics\Effects\ElaborationPublishing::$enabled = $publishing;
@@ -165,14 +166,14 @@ function parsedModulesFromPrepared(PreparedProject $prepared, string $docRoot = 
     return $modules;
 }
 
-function loadPreparedProject(string $inputPath, array $extraLibDirs, CompilationContext $context): PreparedProject
+function loadPreparedProject(string $inputPath, array $extraLibDirs, CompilationContext $context, bool $releaseChecked = false): PreparedProject
 {
     [$root, $files] = resolveDocFileClosure($inputPath, $extraLibDirs, $context->backendId);
     if ($files === []) {
         throw new \InvalidArgumentException("no .mog files found under {$inputPath}");
     }
 
-    return prepareProjectCached($files, $root, $context->withSources($files));
+    return prepareProjectCached($files, $root, $context->withSources($files), releaseChecked: $releaseChecked);
 }
 
 /**

@@ -98,9 +98,13 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         $state->constructorRenames[$local] = $canonical;
     }
 
+    $scopeModule = $state->currentModule ?? $state->module ?? '';
     foreach ($interface->typeSynonyms() as $name => $type) {
         $state->typeSynonyms[$name] = $type;
         installTypeSynonymKind($state, $name, $type);
+        if (\is_string($scopeModule) && $scopeModule !== '' && isset($type['kind']) && $type['kind'] instanceof Kinds\Kind) {
+            Kinds\registerModuleScopedTypeKind($state, $name, $type['kind'], $scopeModule);
+        }
 
         // A synonym's body can name a family this module never imported; its
         // equations came along with the synonym and reduce it here.
@@ -123,7 +127,11 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         if (\is_string($declaring) && $declaring !== '') {
             $state->moduleData[$declaring][$name] = $info;
         }
-        Kinds\registerTypeKind($state, $name, Kinds\kindFromDataInfo($info), $info['declaringModule'] ?? '');
+        $kind = Kinds\kindFromDataInfo($info);
+        Kinds\registerTypeKind($state, $name, $kind, $info['declaringModule'] ?? '');
+        if (\is_string($scopeModule) && $scopeModule !== '') {
+            Kinds\registerModuleScopedTypeKind($state, $name, $kind, $scopeModule);
+        }
         Kinds\installPromotedFromDataInfo($state, $name, $info);
     }
 

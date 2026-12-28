@@ -25,7 +25,8 @@ module
         arm m when t7
             ret "positive-double"
         let m__0 = n
-        arm m__0 when @Moggi.Internal.Base::otherwise
+        t8 = call Moggi.Internal.Base::otherwise()
+        arm m__0 when t8
             ret "not-positive-double"
         arm _
             ret "other"

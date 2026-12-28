@@ -327,7 +327,7 @@ function checkedTermsIn(Ast\AstNode $root): CheckedTerms
                 $fields,
                 $node instanceof Ast\RecordUpdate ? $sid($node->object) : null,
                 $node instanceof Ast\RecordUpdate ? $node->fieldOnNewtype : false,
-                $node instanceof Ast\RecordCon ? ($node->resolvedFieldOrder ?? null) : null,
+                $node->resolvedFieldOrder ?? null,
             ));
 
             return;

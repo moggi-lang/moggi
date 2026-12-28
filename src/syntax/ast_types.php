@@ -1535,6 +1535,9 @@ final class Lambda extends AstNode
      */
     public ?int $caseAlternativeCol = null;
 
+    /** Whether the source wrote this lambda as `\case alternatives`. */
+    public bool $lambdaCase = false;
+
     /** @param array<int, LambdaParam> $params */
     public function __construct(
         public array $params,
@@ -2057,6 +2060,9 @@ final class RecordUpdate extends AstNode
 
     /** True when the record is a `newtype`, whose update is the new field's value. */
     public bool $fieldOnNewtype = false;
+
+    /** The update constructor's field order, recorded by the checker. */
+    public ?array $resolvedFieldOrder = null;
 
     /**
      * True for `r {x = e, ..}`: the update leaves some fields out and the type

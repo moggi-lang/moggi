@@ -260,8 +260,10 @@ function prepareProject(
                 $moduleName,
                 $memoized->exportedInferredSchemes,
             );
-            $checked[$moduleName] = $memoized->program;
-            $units[$moduleName]['checkedProgram'] = $memoized->program;
+            if (! $releaseChecked) {
+                $checked[$moduleName] = $memoized->program;
+                $units[$moduleName]['checkedProgram'] = $memoized->program;
+            }
             publishModuleExports($units, $moduleName, $context);
             addModuleClassScope($units, $moduleName, $projectClasses, $classScopes, $classScopeFns, $context->backendId);
 
@@ -301,6 +303,8 @@ function prepareProject(
                     ProjectCache::rememberCheckedModule($cacheKey, $fromDisk, ! isStdlibSourcePath($path));
                     $checked[$moduleName] = $fromDisk->program;
                     $units[$moduleName]['checkedProgram'] = $fromDisk->program;
+                } else {
+                    unset($cachedCheck, $fromDisk);
                 }
                 publishModuleExports($units, $moduleName, $context);
                 addModuleClassScope($units, $moduleName, $projectClasses, $classScopes, $classScopeFns, $context->backendId);

@@ -313,6 +313,13 @@ function matchAssociatedTypePattern(TypeCheckState $state, Ast\TypeNode $pattern
             return [];
         }
 
+        if (($syn['body'] ?? null) instanceof Type) {
+            $bodyAst = internalTypeToAst($syn['body'], $state->subst);
+            if (! ($bodyAst instanceof Ast\TypeCon && $bodyAst->name === $pattern->name)) {
+                return matchAssociatedTypePattern($state, $bodyAst, $target);
+            }
+        }
+
         return null;
     }
 

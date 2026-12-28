@@ -396,20 +396,10 @@ final class FunctionDecl implements IrNode
             if (! $copy->shape->kind->takesCaptures()) {
                 $copy->captures = null;
             } else {
-                $free = \Moggi\IR\Visit\freeLocalsInBlock(
+                $copy->captures = \Moggi\IR\Visit\freeLocalsInBlock(
                     $copy->body,
                     \array_fill_keys($copy->params, true),
                 );
-                $freeSet = \array_fill_keys($free, true);
-                $seen = [];
-                $ordered = [];
-                foreach ([...($this->captures ?? []), ...$free] as $capture) {
-                    if (isset($freeSet[$capture]) && ! isset($seen[$capture])) {
-                        $ordered[] = $capture;
-                        $seen[$capture] = true;
-                    }
-                }
-                $copy->captures = $ordered;
             }
         }
 

@@ -457,6 +457,7 @@ function parseLambdaCase(ParserState $state, Token $start): Ast\AstNode
         $case,
     );
     $lambda->caseAlternativeCol = $alternativeCol;
+    $lambda->lambdaCase = true;
 
     return $lambda;
 }
@@ -1430,6 +1431,18 @@ function parseAtom(ParserState $state): Ast\AstNode
 
         if ($token->lexeme === '_') {
             return spanned(new Ast\ExprHole(), $token);
+        }
+
+        if ($token->lexeme === '__LINE__') {
+            return spanned(new Ast\IntegerLit($token->line), $token);
+        }
+
+        if ($token->lexeme === '__FILE__') {
+            $file = \Moggi\Debug\normalizeDisplayPath(
+                \Moggi\Debug\normalizeDisplayPath($state->filename),
+            );
+
+            return spanned(new Ast\StringLit($file), $token);
         }
 
         return spanned(new Ast\Variable($token->lexeme), $token);

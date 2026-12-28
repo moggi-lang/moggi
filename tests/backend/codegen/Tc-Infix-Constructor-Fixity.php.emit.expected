@@ -2,7 +2,7 @@
 
 namespace Tc\Infix\Constructor\Fixity;
 
-const __MOGGI_MAP = [[49 => 2, 50 => 2], ['Tc\\Infix\\Constructor\\Fixity\\nested' => 0, 'Tc\\Infix\\Constructor\\Fixity\\ok' => 1], [], [], [[0, 0, 14, 1], [1, 0, 18, 6], [1, 0, 19, 24]], ['Tc.Infix.Constructor.Fixity.nested', 'Tc.Infix.Constructor.Fixity.ok'], ['tests/backend/codegen/Tc-Infix-Constructor-Fixity.mog']];
+const __MOGGI_MAP = [[40 => 0, 45 => 2, 46 => 2], ['Tc\\Infix\\Constructor\\Fixity\\nested' => 0, 'Tc\\Infix\\Constructor\\Fixity\\ok' => 1], [], [], [[0, 0, 15, 10], [1, 0, 18, 6], [1, 0, 19, 24]], ['Tc.Infix.Constructor.Fixity.nested', 'Tc.Infix.Constructor.Fixity.ok'], ['tests/backend/codegen/Tc-Infix-Constructor-Fixity.mog']];
 
 require_once __DIR__ . '/../../../libraries/base/src/Data/Eq.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/List.php';
@@ -41,18 +41,12 @@ function nested() {
 }
 
 function ok() {
-    if (((nested())[0] ?? null) === ':>') {
-        $__scrut_0 = nested();
-        $x = $__scrut_0[1];
-        $xs = $__scrut_0[2];
-        if (($x === 1) === true) {
-            $__t11 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
-            $__t10 = ($__t11["=="])($xs, \Moggi\listCons(2, \Moggi\listCons(3, null)));
-            $__t9 = $__t10;
-        }
-        elseif (($x === 1) === false) {
-            $__t9 = false;
-        }
-        return $__t9;
+    if ((1 === 1) === true) {
+        $__t12 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
+        $__t11 = ($__t12["=="])(\Moggi\listCons(2, \Moggi\listCons(3, null)), \Moggi\listCons(2, \Moggi\listCons(3, null)));
+        return $__t11;
+    }
+    elseif ((1 === 1) === false) {
+        return false;
     }
 }

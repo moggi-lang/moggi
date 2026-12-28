@@ -52,6 +52,9 @@ function installConstraintMethods(
         }
 
         foreach ($classInfo['methods'] as $methodName => $methodInfo) {
+            if (isset($state->localDeclNames[$methodName])) {
+                continue;
+            }
             $substituted = substituteClassMethod(
                 $state,
                 $methodInfo['type'],

@@ -1258,6 +1258,9 @@ function brokenNodeDoc(Ast\AstNode $expression, int $indent): Doc
         ]))]);
     }
     if ($expression instanceof Ast\Lambda && ! $expression->section) {
+        if ($expression->lambdaCase && $expression->body instanceof Ast\CaseExpr) {
+            return lambdaCaseExpressionDoc($expression->body);
+        }
         $surface = surfaceLambda($expression);
         $lambdaParams = $surface[0] ?? $expression->params;
         $lambdaBody = $surface[1] ?? $expression->body;
@@ -1767,6 +1770,22 @@ function printCase(Doc $head, Ast\CaseExpr $case): Doc
  */
 function caseExpressionDoc(Ast\CaseExpr $case): Doc
 {
+    $head = containsBlock($case->scrutinee)
+        ? Doc::concat([Doc::text('case ('), expressionDoc($case->scrutinee), Doc::text(') of')])
+        : Doc::text('case ' . printExpression($case->scrutinee) . ' of');
+
+    return Doc::concat([$head, Doc::nest(2, caseAlternativesDoc($case))]);
+}
+
+/** `\case` as an expression: the alternatives sit two columns under it. */
+function lambdaCaseExpressionDoc(Ast\CaseExpr $case): Doc
+{
+    return Doc::concat([Doc::text('\\case'), Doc::nest(2, caseAlternativesDoc($case))]);
+}
+
+/** The alternatives of a `case` or `\case`, one per line. */
+function caseAlternativesDoc(Ast\CaseExpr $case): Doc
+{
     $alts = [];
     foreach ($case->alts as $alt) {
         foreach (commentLines(Trivia::takeBefore($alt->pattern->line, $alt->pattern->col), 0) as $line) {
@@ -1853,11 +1872,7 @@ function caseExpressionDoc(Ast\CaseExpr $case): Doc
         $alts[] = Doc::nest(2, Doc::concat([Doc::line(), $body]));
     }
 
-    $head = containsBlock($case->scrutinee)
-        ? Doc::concat([Doc::text('case ('), expressionDoc($case->scrutinee), Doc::text(') of')])
-        : Doc::text('case ' . printExpression($case->scrutinee) . ' of');
-
-    return Doc::concat([$head, Doc::nest(2, Doc::concat($alts))]);
+    return Doc::concat($alts);
 }
 
 /** An alternative's body in the broken form: a body's own layout, two columns deeper. */
@@ -1901,8 +1916,9 @@ function doExpressionDoc(Ast\DoExpr $do): Doc
                     $binding->endCol,
                 );
                 $value = $binding->expr;
-                $synthetic->functionBinding = ($value instanceof Ast\Lambda && $value->params !== [])
-                    || ($value instanceof Ast\TypeAsc && $value->expr instanceof Ast\Lambda && $value->expr->params !== []);
+                $synthetic->functionBinding = ($value instanceof Ast\Lambda && ! $value->lambdaCase && $value->params !== [])
+                    || ($value instanceof Ast\TypeAsc && $value->expr instanceof Ast\Lambda
+                        && ! $value->expr->lambdaCase && $value->expr->params !== []);
                 $docs[] = Doc::text($index === 0 ? 'let ' : '    ');
                 $docs[] = Doc::align(printBinding($synthetic));
             }
@@ -2033,13 +2049,14 @@ function printBinding(Ast\AstNode $binding): Doc
         $name = printedName($pattern->name);
         $infix = isSymbolicName($pattern->name) ? $pattern->name : null;
         if ($binding->functionBinding && $value instanceof Ast\TypeAsc && $value->expr instanceof Ast\Lambda
-            && $value->expr->params !== []) {
+            && ! $value->expr->lambdaCase && $value->expr->params !== []) {
             return joinLines([
                 signature($name, $value->type),
                 binding($name, $value->expr->params, $value->expr->body, $infix),
             ]);
         }
-        if ($binding->functionBinding && $value instanceof Ast\Lambda && $value->params !== []) {
+        if ($binding->functionBinding && $value instanceof Ast\Lambda
+            && ! $value->lambdaCase && $value->params !== []) {
             return binding($name, $value->params, $value->body, $infix);
         }
         if ($value instanceof Ast\TypeAsc
@@ -3129,6 +3146,9 @@ function expressionDocNode(Ast\AstNode $expression): Doc
         return applyDoc($expression);
     }
     if ($expression instanceof Ast\Lambda && ! $expression->section) {
+        if ($expression->lambdaCase && $expression->body instanceof Ast\CaseExpr) {
+            return lambdaCaseExpressionDoc($expression->body);
+        }
         $surface = surfaceLambda($expression);
         $lambdaParams = $surface[0] ?? $expression->params;
         $lambdaBody = $surface[1] ?? $expression->body;
@@ -3653,6 +3673,9 @@ function inlineDoc(Ast\AstNode $expression, bool $comments = true): Doc
     if ($expression instanceof Ast\Lambda) {
         if ($expression->section) {
             return sectionInlineDoc($expression->body, $comments);
+        }
+        if ($expression->lambdaCase && $expression->body instanceof Ast\CaseExpr) {
+            return lambdaCaseExpressionDoc($expression->body);
         }
         $surface = surfaceLambda($expression);
         $lambdaParams = $surface[0] ?? $expression->params;

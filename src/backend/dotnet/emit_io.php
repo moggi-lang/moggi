@@ -3,6 +3,7 @@
 namespace Moggi\Backend\DotNet\Codegen;
 
 
+use Moggi\Debug\SourceMapBuilder;
 use Moggi\IR;
 use function Moggi\Backend\Meta\lambdaCaptureNamesInBlock;
 use function Moggi\IR\Visit\boundLocalsInBlock;
@@ -26,6 +27,7 @@ function emitPendingIoThunkMethods(
     IoThunkRegistry $ioThunkRegistry,
     array $newtypeConstructors = [],
     array $localCallables = [],
+    ?SourceMapBuilder $sourceMap = null,
 ): void {
     while (($pending = $ioThunkRegistry->pending()) !== []) {
         $ioThunkRegistry->markEmitted();
@@ -37,7 +39,7 @@ function emitPendingIoThunkMethods(
             $result = $spec['result'];
 
             $m = new MethodIl();
-            $env = new EmitEnv($m, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, null, $localCallables);
+            $env = new EmitEnv($m, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, $sourceMap, $localCallables);
             foreach ($params as $i => $p) {
                 $env->locals[$p] = 'arg:' . $i;
             }
@@ -45,7 +47,7 @@ function emitPendingIoThunkMethods(
             emitOperand($env, $result);
             $m->emit('ret');
 
-            $b->addMethod($m->render($name, \array_fill(0, $arity, 'object')));
+            $b->addMethod($m->render($name, \array_fill(0, $arity, 'object'), 'object', false, $sourceMap, $owner));
         }
     }
 }

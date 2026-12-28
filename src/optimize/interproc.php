@@ -5,6 +5,7 @@ namespace Moggi\Optimize\Interproc;
 use Moggi\IR;
 use Moggi\Optimize\Facts\Facts;
 
+use function Moggi\Backend\Meta\functionIsCaf;
 use function Moggi\IR\Callables\calleeIsRun;
 use function Moggi\IR\Visit\collectLambdaRefsInBlock;
 use function Moggi\IR\Visit\collectLocalsInBlock;
@@ -914,6 +915,10 @@ function foldListIntrinsicExpr(string $name, array $args): ?IR\Operand
 function inlineIsLegal(IR\FunctionDecl $function): bool
 {
     if ($function->shape->foreign || $function->shape->kind->takesCaptures()) {
+        return false;
+    }
+
+    if (functionIsCaf($function)) {
         return false;
     }
 

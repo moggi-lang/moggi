@@ -223,79 +223,62 @@ program
             evidence_ref Show Age module=Main
         variable ls
       variable s
-  function + :: __Dict_Num Int -> Age -> Age -> Age
-    pat_var __ev_Num
+  function + :: Age -> Age -> Age
     pat_con Age
       pat_var __n0
     pat_con Age
       pat_var __n1
     apply
       constructor_ref Age
-      apply
-        apply
-          evidence_method Num.+ evidence=__ev_Num nullary=0
-          variable __n0
+      intrinsic intAdd#
+        variable __n0
         variable __n1
-  function - :: __Dict_Num Int -> Age -> Age -> Age
-    pat_var __ev_Num
+  function - :: Age -> Age -> Age
     pat_con Age
       pat_var __n0
     pat_con Age
       pat_var __n1
     apply
       constructor_ref Age
-      apply
-        apply
-          evidence_method Num.- evidence=__ev_Num nullary=0
-          variable __n0
+      intrinsic intSub#
+        variable __n0
         variable __n1
-  function * :: __Dict_Num Int -> Age -> Age -> Age
-    pat_var __ev_Num
+  function * :: Age -> Age -> Age
     pat_con Age
       pat_var __n0
     pat_con Age
       pat_var __n1
     apply
       constructor_ref Age
-      apply
-        apply
-          evidence_method Num.* evidence=__ev_Num nullary=0
-          variable __n0
+      intrinsic intMul#
+        variable __n0
         variable __n1
-  function negate :: __Dict_Num Int -> Age -> Age
-    pat_var __ev_Num
+  function negate :: Age -> Age
     pat_con Age
       pat_var __n0
     apply
       constructor_ref Age
-      apply
-        evidence_method Num.negate evidence=__ev_Num nullary=0
+      intrinsic intNegate#
         variable __n0
-  function abs :: __Dict_Num Int -> Age -> Age
-    pat_var __ev_Num
+  function abs :: Age -> Age
     pat_con Age
       pat_var __n0
     apply
       constructor_ref Age
-      apply
-        evidence_method Num.abs evidence=__ev_Num nullary=0
+      intrinsic intAbs#
         variable __n0
-  function signum :: __Dict_Num Int -> Age -> Age
-    pat_var __ev_Num
+  function signum :: Age -> Age
     pat_con Age
       pat_var __n0
     apply
       constructor_ref Age
-      apply
-        evidence_method Num.signum evidence=__ev_Num nullary=0
+      intrinsic intSignum#
         variable __n0
-  function fromInteger :: __Dict_Num Int -> Integer -> Age
-    pat_var __ev_Num
+  function fromInteger :: Integer -> Age
     pat_var __n0
     apply
       constructor_ref Age
-      apply
-        evidence_method Num.fromInteger evidence=__ev_Num nullary=0
+      intrinsic intFromInteger#
         variable __n0
   function __ev_Typeable_Age__m_b0000ec1c8_typeRepOf :: TypeRep Age
     apply

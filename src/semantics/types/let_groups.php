@@ -211,6 +211,7 @@ function letExprFreeVarsInDoStmts(array $stmts, array $bound): array
 
     return match ($first::class) {
         Ast\DoBind::class => letExprFreeVarsSet($first->expr, $bound)
+            + letPatternFreeVarsSet($first->pattern, $bound)
             + letExprFreeVarsInDoStmts($rest, $bound + patternBoundNames($first->pattern)),
         Ast\DoLet::class => (static function () use ($first, $rest, $bound): array {
             $local = $bound;
@@ -270,10 +271,11 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\Infix::class => letExprFreeVarsSet($expr->left, $bound)
             + letExprFreeVarsSet($expr->right, $bound)
             + (isset($bound[$expr->operator]) ? [] : [$expr->operator => true]),
-        Ast\Lambda::class => letExprFreeVarsSet(
-            $expr->body,
-            $bound + patternBoundNamesInLambdaParams($expr->params),
-        ),
+        Ast\Lambda::class => letExprFreeVarsInLambdaParams($expr->params, $bound)
+            + letExprFreeVarsSet(
+                $expr->body,
+                $bound + patternBoundNamesInLambdaParams($expr->params),
+            ),
         Ast\LetExpr::class => letExprFreeVarsInBindingGroup($expr->bindings, $expr->body, $bound),
         Ast\Where::class => letExprFreeVarsInBindingGroup($expr->bindings, $expr->expr, $bound),
         Ast\CaseExpr::class => letExprFreeVarsInCase($expr, $bound),
@@ -314,7 +316,7 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\IoBind::class => letExprFreeVarsSet(
             $expr->expr,
             $bound + patternBoundNames($expr->pattern),
-        ),
+        ) + letPatternFreeVarsSet($expr->pattern, $bound),
         Ast\IoCase::class => letExprFreeVarsSet($expr->scrutinee, $bound)
             + letExprFreeVarsInCaseArms($expr->alts, $bound),
         Ast\IoSequence::class => letExprFreeVarsInIoStmts($expr->stmts, $bound),
@@ -326,6 +328,7 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
 
             $free = [];
             foreach ($expr->bindings as $bind) {
+                $free += letPatternFreeVarsSet($bind->pattern, $local);
                 $free += letExprFreeVarsSet($bind->value, $local);
             }
 
@@ -357,6 +360,7 @@ function letExprFreeVarsInIoStmts(array $stmts, array $bound): array
 
     return match ($first::class) {
         Ast\IoBind::class => letExprFreeVarsSet($first->expr, $bound)
+            + letPatternFreeVarsSet($first->pattern, $bound)
             + letExprFreeVarsInIoStmts($rest, $bound + patternBoundNames($first->pattern)),
         Ast\IoLet::class => (static function () use ($first, $rest, $bound): array {
             $local = $bound;
@@ -366,6 +370,7 @@ function letExprFreeVarsInIoStmts(array $stmts, array $bound): array
 
             $free = [];
             foreach ($first->bindings as $bind) {
+                $free += letPatternFreeVarsSet($bind->pattern, $local);
                 $free += letExprFreeVarsSet($bind->value, $local);
             }
 
@@ -386,7 +391,24 @@ function letExprFreeVarsInCaseArms(array $alts, array $bound): array
 {
     $free = [];
     foreach ($alts as $alt) {
+        $free += letPatternFreeVarsSet($alt->pattern, $bound);
         $free += letExprFreeVarsSet($alt->body, $bound + patternBoundNames($alt->pattern));
+    }
+
+    return $free;
+}
+
+/**
+ * @param list<Ast\LambdaParam|Ast\AstNode> $params
+ * @param array<string, true> $bound
+ * @return array<string, true>
+ */
+function letExprFreeVarsInLambdaParams(array $params, array $bound): array
+{
+    $free = [];
+    foreach ($params as $param) {
+        $pattern = $param instanceof Ast\LambdaParam ? $param->pattern : $param;
+        $free += letPatternFreeVarsSet($pattern, $bound);
     }
 
     return $free;
@@ -425,6 +447,7 @@ function letExprFreeVarsInBindingGroup(array $bindings, Ast\AstNode $body, array
 
     $free = [];
     foreach ($bindings as $binding) {
+        $free += letPatternFreeVarsSet($binding->pattern, $local);
         $free += letExprFreeVarsSet($binding->value, $local);
     }
 

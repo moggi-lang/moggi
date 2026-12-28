@@ -116,7 +116,7 @@ function annotateIoSequence(array $stmts): void
 
         if ($stmt instanceof Ast\IoExpr && $stmt->expr instanceof Ast\GuardsExpr) {
             foreach ($stmt->expr->clauses as $clause) {
-                annotateIoBodies($clause->body, $deferred);
+                annotateIoBodies($clause->body);
             }
 
             continue;

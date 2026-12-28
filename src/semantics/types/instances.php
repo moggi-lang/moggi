@@ -2614,7 +2614,7 @@ function instanceContextRequirements(TypeCheckState $state, array $instance, arr
 
         $args = [];
         foreach ($constraintAst->args as $arg) {
-            $args[] = instantiateContextArg($state, $arg, $headVars);
+            $args[] = instantiateContextArg($state, $arg, $headVars, ($instance['viaDeriving'] ?? false) !== true);
         }
 
         $context[] = new Ast\PendingConstraint($constraintAst->con->name, $args);
@@ -2647,37 +2647,71 @@ function targetTypeModule(TypeCheckState $state, TCon $target): ?string
  * Expand zero- or full-arity type synonyms in an instance head pattern so it
  * can be compared with the normalized head of a required constraint.
  */
-function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern): Ast\TypeNode
+function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern, array $seen = []): Ast\TypeNode
 {
     if ($pattern instanceof Ast\TypeCon) {
+        $key = 'C:' . $pattern->name;
+        if (isset($seen[$key])) {
+            return $pattern;
+        }
         $syn = $state->typeSynonyms[$pattern->name] ?? null;
-        if (\is_array($syn) && ! isset($syn['family'])
-            && ($syn['params'] ?? []) === []
-            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
-        ) {
-            $expanded = expandInstanceHeadSynonyms($state, $syn['rhs']);
-            if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
-                return $pattern;
-            }
+        if (\is_array($syn) && ! isset($syn['family']) && ($syn['params'] ?? []) === []) {
+            $seen[$key] = true;
+            if (($syn['rhs'] ?? null) instanceof Ast\TypeNode) {
+                $expanded = expandInstanceHeadSynonyms($state, $syn['rhs'], $seen);
+                if (! ($expanded instanceof Ast\TypeQualified)) {
+                    if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                        return $pattern;
+                    }
 
-            return $expanded;
+                    return $expanded;
+                }
+            }
+            if (($syn['body'] ?? null) instanceof Type) {
+                $bodyAst = internalTypeToAst($syn['body'], $state->subst);
+                if (! ($bodyAst instanceof Ast\TypeCon && $bodyAst->name === $pattern->name)) {
+                    $expanded = expandInstanceHeadSynonyms($state, $bodyAst, $seen);
+                    if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                        return $pattern;
+                    }
+
+                    return $expanded;
+                }
+            }
         }
 
         return $pattern;
     }
 
     if ($pattern instanceof Ast\TypeQualified) {
+        $key = 'Q:' . $pattern->module . '.' . $pattern->name;
+        if (isset($seen[$key])) {
+            return $pattern;
+        }
         $syn = $state->qualifiedTypeSynonyms[$pattern->module][$pattern->name] ?? null;
-        if (\is_array($syn) && ! isset($syn['family'])
-            && ($syn['params'] ?? []) === []
-            && ($syn['rhs'] ?? null) instanceof Ast\TypeNode
-        ) {
-            $expanded = expandInstanceHeadSynonyms($state, $syn['rhs']);
-            if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
-                return $pattern;
-            }
+        if (\is_array($syn) && ! isset($syn['family']) && ($syn['params'] ?? []) === []) {
+            $seen[$key] = true;
+            if (($syn['rhs'] ?? null) instanceof Ast\TypeNode) {
+                $expanded = expandInstanceHeadSynonyms($state, $syn['rhs'], $seen);
+                if (! ($expanded instanceof Ast\TypeQualified)) {
+                    if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                        return $pattern;
+                    }
 
-            return $expanded;
+                    return $expanded;
+                }
+            }
+            if (($syn['body'] ?? null) instanceof Type) {
+                $bodyAst = internalTypeToAst($syn['body'], $state->subst);
+                if (! ($bodyAst instanceof Ast\TypeCon && $bodyAst->name === $pattern->name)) {
+                    $expanded = expandInstanceHeadSynonyms($state, $bodyAst, $seen);
+                    if ($expanded instanceof Ast\TypeCon && \str_ends_with($expanded->name, '#')) {
+                        return $pattern;
+                    }
+
+                    return $expanded;
+                }
+            }
         }
 
         return $pattern;
@@ -2688,10 +2722,16 @@ function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern
         if ($flat !== null) {
             [$headCon, $argAsts] = $flat;
             $syn = null;
+            $key = null;
             if ($headCon instanceof Ast\TypeCon) {
                 $syn = $state->typeSynonyms[$headCon->name] ?? null;
+                $key = 'C:' . $headCon->name;
             } elseif ($headCon instanceof Ast\TypeQualified) {
                 $syn = $state->qualifiedTypeSynonyms[$headCon->module][$headCon->name] ?? null;
+                $key = 'Q:' . $headCon->module . '.' . $headCon->name;
+            }
+            if ($key !== null && isset($seen[$key])) {
+                $syn = null;
             }
             if (\is_array($syn) && ! isset($syn['family'])
                 && ($syn['params'] ?? null) !== null
@@ -2702,18 +2742,20 @@ function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern
                 foreach ($syn['params'] as $i => $paramName) {
                     $mapping[$paramName] = $argAsts[$i];
                 }
+                $seen[$key] = true;
 
                 return expandInstanceHeadSynonyms(
                     $state,
                     substituteTypeAstParams($syn['rhs'], $mapping),
+                    $seen,
                 );
             }
         }
 
         return new Ast\TypeApp(
-            expandInstanceHeadSynonyms($state, $pattern->con),
+            expandInstanceHeadSynonyms($state, $pattern->con, $seen),
             \array_map(
-                static fn (Ast\TypeNode $arg): Ast\TypeNode => expandInstanceHeadSynonyms($state, $arg),
+                static fn (Ast\TypeNode $arg): Ast\TypeNode => expandInstanceHeadSynonyms($state, $arg, $seen),
                 $pattern->args,
             ),
         );
@@ -2721,8 +2763,8 @@ function expandInstanceHeadSynonyms(TypeCheckState $state, Ast\TypeNode $pattern
 
     if ($pattern instanceof Ast\TypeArrow) {
         return new Ast\TypeArrow(
-            expandInstanceHeadSynonyms($state, $pattern->from),
-            expandInstanceHeadSynonyms($state, $pattern->to),
+            expandInstanceHeadSynonyms($state, $pattern->from, $seen),
+            expandInstanceHeadSynonyms($state, $pattern->to, $seen),
         );
     }
 

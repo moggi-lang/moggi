@@ -78,6 +78,41 @@ final class DocIndex
 }
 
 /**
+ * Resolve one module's checked program without retaining the whole closure.
+ *
+ * A prepared project that released its checked products (documentation uses
+ * this when the module cache is enabled) holds them only on disk. Loading one
+ * module at a time keeps a documentation pass below the memory needed by the
+ * full checked library, where a single large typed module can expand to
+ * hundreds of megabytes.
+ */
+function checkedProgramForIndexing(
+    string $moduleName,
+    array $checkedPrograms,
+    ?PreparedProject $prepared,
+    ?CompilationContext $context,
+): ?Ast\Program {
+    if (isset($checkedPrograms[$moduleName])) {
+        return $checkedPrograms[$moduleName];
+    }
+    if ($prepared === null) {
+        return null;
+    }
+    if (isset($prepared->checked[$moduleName])) {
+        return $prepared->checked[$moduleName];
+    }
+    if ($context === null || ! $prepared->has($moduleName)) {
+        return null;
+    }
+
+    try {
+        return $prepared->program($moduleName, $context);
+    } catch (\RuntimeException) {
+        return null;
+    }
+}
+
+/**
  * The index is the last reader of the programs it documents: each one is emptied
  * before this returns (see {@see releaseIndexedPrograms()}), so a caller renders
  * pages from the index and must not go back to `ParsedModule::$program`.
@@ -95,6 +130,7 @@ function buildIndex(
     $byModule = [];
     $all = [];
     $canonical = [];
+    $checkedModuleNames = [];
     $rootPrefix = ($sourceRoot !== null && $sourceRoot !== '')
         ? \rtrim(\str_replace('\\', '/', $sourceRoot), '/') . '/'
         : ($prepared?->rootPrefix ?? '');
@@ -105,7 +141,10 @@ function buildIndex(
         }
 
         $program = $parsed->program;
-        $checked = $checkedPrograms[$moduleName] ?? null;
+        $checked = checkedProgramForIndexing($moduleName, $checkedPrograms, $prepared, $context);
+        if ($checked !== null) {
+            $checkedModuleNames[$moduleName] = true;
+        }
         $exportFilter = docExportFilter($program);
         $unit = $prepared?->units[$moduleName] ?? null;
         $localFixity = $unit['localFixity'] ?? [];
@@ -364,6 +403,8 @@ function buildIndex(
             }
         }
 
+        unset($checked);
+
         $isSynthetic = isSyntheticCompilerModuleName($moduleName);
         $hasIndexedBody = \count($entities) > 1 || $program->fixityDocs !== [];
         if (! $isSynthetic && ! $hasIndexedBody && ($program->exports === null || $program->exports === [])) {
@@ -380,9 +421,9 @@ function buildIndex(
         $context ?? throw new \RuntimeException(
             'documenting a prepared project needs the CompilationContext it was prepared with',
         );
-        attachReexportAliases($canonical, $modules, $prepared, $checkedPrograms, $context);
+        attachReexportAliases($canonical, $modules, $prepared, $checkedModuleNames, $context);
         syncCanonicalIntoByModule($byModule, $all, $canonical);
-        addReexportModuleEntries($byModule, $canonical, $modules, $prepared, $all, $checkedPrograms, $context);
+        addReexportModuleEntries($byModule, $canonical, $modules, $prepared, $all, $checkedModuleNames, $context);
     }
 
     \ksort($byModule);

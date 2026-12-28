@@ -2319,25 +2319,58 @@ function exceptionUnwrap(string $tag, mixed $se): array
  */
 function callStack(): string
 {
-    $frames = \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 48);
-    $out = '';
-    foreach ($frames as $frame) {
-        $function = (string) ($frame['function'] ?? '');
-        if (($frame['file'] ?? '') === __FILE__) {
+    $frames = \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 256);
+    $out = "-\t-\t-\t-\t0\t0\n";
+    $prevKey = null;
+    $count = \count($frames);
+    for ($i = 0; $i < $count; ++$i) {
+        $frame = $frames[$i];
+        $file = (string) ($frame['file'] ?? '');
+        if ($file === '' || isMoggiRuntimeFile($file)) {
             continue;
         }
-        if ($function === '') {
-            $function = '<top-level>';
-        }
-        $file = displaySourcePath((string) ($frame['file'] ?? ''));
-        if ($file === '') {
-            $file = '-';
-        }
         $line = (int) ($frame['line'] ?? 0);
-        $out .= "-\t-\t" . $function . "\t" . $file . "\t" . $line . "\t0\n";
+        if ($line <= 0) {
+            continue;
+        }
+        $executing = (string) ($frames[$i + 1]['function'] ?? '');
+        $mapFunction = callStackOwnerFunction($executing);
+        $resolved = lookupGeneratedFrame($line, $mapFunction);
+        if ($resolved === null || isCallStackLibraryPath($resolved['displayPath'])) {
+            continue;
+        }
+        $key = frameKey($resolved);
+        if ($key === $prevKey) {
+            continue;
+        }
+        $prevKey = $key;
+        $out .= "-\t-\t" . $resolved['symbolId'] . "\t" . $resolved['displayPath']
+            . "\t" . $resolved['line'] . "\t" . $resolved['col'] . "\n";
     }
 
     return $out;
+}
+
+/** The named function a closure frame was lifted from, or the name itself. */
+function callStackOwnerFunction(string $function): string
+{
+    if ($function !== '' && \preg_match('/:([A-Za-z_][A-Za-z0-9_\\\\]*)\(\)/', $function, $m) === 1) {
+        return $m[1];
+    }
+
+    return $function;
+}
+
+/**
+ * Whether a display path is compiler/library source rather than test or user code.
+ *
+ * `HasCallStack` lists call sites in the code that uses an API; frames inside the
+ * standard libraries and vendors are scaffolding, matching what GHC's implicit
+ * call stacks omit. Test trees and project `lib/` remain visible.
+ */
+function isCallStackLibraryPath(string $path): bool
+{
+    return \preg_match('#^libraries/[^/]+/(?:src|vendor)/#', $path) === 1;
 }
 
 function throwErrorCall(string $message, ?array $throwSite = null): never

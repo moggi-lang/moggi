@@ -34,7 +34,7 @@ require_once __DIR__ . '/type_core.php';
  *
  * @param array<string, Type> $headVars
  */
-function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $headVars): Type
+function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $headVars, bool $allowUnknownContextTypes = true): Type
 {
     if ($headVars !== []
         && ($arg instanceof Ast\TypeVar || $arg instanceof Ast\TypeKindAnnot)
@@ -46,7 +46,103 @@ function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $h
         $arg = substituteInstanceTypeAst($arg, $headVars);
     }
 
-    return prune($state, astType($state, $arg));
+    return prune($state, $allowUnknownContextTypes
+        ? astTypeWithInstanceContextScope($state, $arg)
+        : astType($state, $arg));
+}
+
+/**
+ * Resolve an instance context type whose spelling may live in the instance's
+ * declaring module, not in the module using the instance.
+ *
+ * The project instance table is flat, so a context like the derived
+ * `Applicative (WriterT (Endo Config, [SpecTree a]) ...)` reaches a module that
+ * only sees the instance's head and never imported `Config` or `SpecTree`.
+ * Give each unknown constructor a temporary kind of the arity its syntax uses;
+ * the type is only compared structurally afterwards.
+ */
+function astTypeWithInstanceContextScope(TypeCheckState $state, Ast\TypeNode $arg): Type
+{
+    $arities = [];
+    contextTypeConArities($arg, $arities);
+    $injected = [];
+    $primitiveTypes = \Moggi\Semantics\IntrinsicRegistry\allPrimitiveTypeTable();
+    foreach ($arities as $name => $arity) {
+        $canonical = Kinds\canonicalTypeConName($name);
+        if (isset($state->kindEnv[$canonical])
+            || isset($state->kindEnv[$name])
+            || isset($state->data[$name])
+            || isset($state->typeSynonyms[$name])
+            || isset($state->supportTypes[$name])
+            || isset($state->declaredTypeNames[$name])
+            || isset($primitiveTypes[$name])
+        ) {
+            continue;
+        }
+        $injected[$name] = $canonical;
+        $kind = new Kinds\KType();
+        for ($i = 0; $i < $arity; ++$i) {
+            $kind = new Kinds\KArrow(Kinds\freshStateKindVar($state), $kind);
+        }
+        $state->kindEnv[$name] = $kind;
+        $state->kindEnv[$canonical] = $kind;
+    }
+
+    try {
+        return astType($state, $arg);
+    } finally {
+        foreach ($injected as $name => $canonical) {
+            unset($state->kindEnv[$name], $state->kindEnv[$canonical]);
+        }
+    }
+}
+
+/** @param array<string, int> $arities */
+function contextTypeConArities(Ast\AstNode $node, array &$arities): void
+{
+    if ($node instanceof Ast\TypeApp) {
+        $head = $node->con;
+        $applied = \count($node->args);
+        while ($head instanceof Ast\TypeApp) {
+            $applied += \count($head->args);
+            $head = $head->con;
+        }
+        if ($head instanceof Ast\TypeCon) {
+            $arities[$head->name] = \max($arities[$head->name] ?? 0, $applied);
+        }
+        contextTypeConArities($node->con, $arities);
+        foreach ($node->args as $sub) {
+            contextTypeConArities($sub, $arities);
+        }
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeCon) {
+        $arities[$node->name] = $arities[$node->name] ?? 0;
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeArrow) {
+        contextTypeConArities($node->from, $arities);
+        contextTypeConArities($node->to, $arities);
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeConstrained) {
+        foreach ($node->constraints as $constraint) {
+            contextTypeConArities($constraint, $arities);
+        }
+        contextTypeConArities($node->body, $arities);
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeForall) {
+        contextTypeConArities($node->body, $arities);
+    }
 }
 
 /**
@@ -954,6 +1050,9 @@ function buildConstraintEnv(TypeCheckState $state, array $constraints): array
         }
 
         foreach ($classInfo['methods'] as $methodName => $methodInfo) {
+            if (isset($state->localDeclNames[$methodName])) {
+                continue;
+            }
             $mappedType = prune($state, substituteClassMethod(
                 $state,
                 $methodInfo['type'],
@@ -1617,9 +1716,12 @@ function prependEvidenceToCall(TypeCheckState $state, Ast\AstNode $expr, array $
         || $expr instanceof Ast\QualifiedRef
         || $expr instanceof Ast\ConstructorRef
     ) {
+        $shadowedByLocal = ($expr instanceof Ast\Variable || $expr instanceof Ast\OperatorRef)
+            && isset($state->localDeclNames[$expr->name]);
         foreach ($evidence as $ev) {
             if (
-                $ev instanceof Ast\EvidenceRef
+                ! $shadowedByLocal
+                && $ev instanceof Ast\EvidenceRef
                 && isClassMethodName($state, $ev->class, $expr->name)
             ) {
                 $methodExpr = $expr;
@@ -1645,7 +1747,8 @@ function prependEvidenceToCall(TypeCheckState $state, Ast\AstNode $expr, array $
             }
 
             if (
-                $ev instanceof Ast\Variable
+                ! $shadowedByLocal
+                && $ev instanceof Ast\Variable
                 && ($className = classNameForAmbientEvidence($state, $ev->name)) !== null
                 && isClassMethodName($state, $className, $expr->name)
             ) {
@@ -1793,6 +1896,7 @@ function resolveProjectInstanceContextEvidence(
 
     /** @var array<string, Type> $headVars */
     $headVars = $match['mapping']['__headVars'] ?? [];
+    $allowUnknownContextTypes = ($match['instance']['viaDeriving'] ?? false) !== true;
     // The instance applies, but its `TypeError` context says why the program
     // should not have reached it. The message is the diagnostic: GHC reports the
     // custom text at the use site instead of "no instance", and so does this.
@@ -1802,7 +1906,7 @@ function resolveProjectInstanceContextEvidence(
         }
 
         $rendered = \count($constraintAst->args) === 1
-            ? renderTypeErrorMessage(instantiateContextArg($state, $constraintAst->args[0], $headVars))
+            ? renderTypeErrorMessage(instantiateContextArg($state, $constraintAst->args[0], $headVars, $allowUnknownContextTypes))
             : null;
         throw typeFail(
             $state,
@@ -1820,7 +1924,7 @@ function resolveProjectInstanceContextEvidence(
         $ctxClass = $constraintAst->con->name;
         $args = [];
         foreach ($constraintAst->args as $arg) {
-            $args[] = instantiateContextArg($state, $arg, $headVars);
+            $args[] = instantiateContextArg($state, $arg, $headVars, $allowUnknownContextTypes);
         }
         $raw[] = [
             'constraint' => new Ast\PendingConstraint($ctxClass, $args, ''),

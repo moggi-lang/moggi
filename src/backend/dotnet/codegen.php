@@ -99,7 +99,7 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
         );
     }
 
-    emitPendingIoThunkMethods($classBuilder, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, $localCallables);
+    emitPendingIoThunkMethods($classBuilder, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, $localCallables, $sourceMap);
 
     $types = [$owner => $classBuilder->toIl()];
     $types['__moggi.map__'] = $sourceMap->toJson();

@@ -163,7 +163,7 @@ function stockDeriveClasses(): array
         'Bounded' => new StockDerive(deriveBounded(...)),
         'Ix' => new StockDerive(deriveIx(...)),
         'Show' => new StockDerive(deriveShow(...), 'params'),
-        'Read' => new StockDerive(deriveRead(...)),
+        'Read' => new StockDerive(deriveRead(...), 'params'),
         'Functor' => new StockDerive(deriveFunctor(...), 'functorial'),
         'Foldable' => new StockDerive(deriveFoldable(...), 'functorial'),
         'Traversable' => new StockDerive(deriveTraversable(...), 'functorial'),
@@ -383,6 +383,7 @@ function standaloneDerivingProjectRecords(
         'constraints' => $constraints,
         'associatedEquations' => [],
         'fromDeriving' => true,
+        'viaDeriving' => $strategy === 'Via',
     ]];
 
     $stock = $strategy === 'Stock' ? stockDeriveFor($decl->className) : null;
@@ -947,6 +948,7 @@ function derivedProjectInstanceRecords(Ast\DataDecl $decl, string $moduleName, C
                     : [],
                 'associatedEquations' => [],
                 'fromDeriving' => true,
+                'viaDeriving' => true,
             ];
 
             continue;

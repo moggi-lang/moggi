@@ -1502,9 +1502,7 @@ function typeIsAssociatedFamily(TypeCheckState $state, TCon $type): bool
         if (! \is_string($declaredIn) || $declaredIn === '') {
             $declaredIn = ($data['result'] ?? null)?->module ?? null;
         }
-        // A concrete data type from the module the reference names is not an
-        // associated family that happens to share its short spelling.
-        if ($localRef && (! ($data['imported'] ?? false) || $declaredIn === $here)) {
+        if ($localRef) {
             return false;
         }
         if (! $localRef && \is_string($declaredIn) && $declaredIn === $module) {
@@ -1530,7 +1528,11 @@ function typeIsAssociatedFamily(TypeCheckState $state, TCon $type): bool
 function installAssociatedFamily(TypeCheckState $state, string $famName, array $entry): void
 {
     $state->associatedFamilies[$famName] = $entry;
-    Kinds\registerTypeKind($state, $famName, $entry['kind']);
+    if (isset($state->data[$famName]) || isset($state->typeSynonyms[$famName])) {
+        return;
+    }
+    $classModule = $state->classes[$entry['class'] ?? '']['module'] ?? null;
+    Kinds\registerTypeKind($state, $famName, $entry['kind'], \is_string($classModule) && $classModule !== '' ? $classModule : null);
     $state->declaredTypeNames[$famName] = true;
 }
 

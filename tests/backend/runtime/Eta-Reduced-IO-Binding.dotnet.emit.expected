@@ -6,6 +6,7 @@
   .maxstack 64
   .locals init (object V0, object V1)
   .line 11, 11 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
+  .line 11, 11 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldc.i4.1
   ldc.i4.1
   ldnull
@@ -33,6 +34,7 @@
 .method public hidebysig static object '__w_tryAny'(object) cil managed
 {
   .maxstack 64
+  .line 11, 11 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
   call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
@@ -133,6 +135,7 @@
   .maxstack 64
   .locals init (object V0, object V1)
   .line 20, 20 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
+  .line 20, 20 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldc.i4.2
   ldc.i4.2
   ldnull
@@ -164,10 +167,14 @@
 .method public hidebysig static object '__w_alias'(object, object) cil managed
 {
   .maxstack 64
+  .locals init (object V0)
+  .line 20, 20 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   .line 21, 21 : 9, 9 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   ldarg.0
   ldarg.1
   call object Moggi.Main::'__w_report'(object, object)
+  stloc.0
+  ldnull
   ret
   ldnull
   ret

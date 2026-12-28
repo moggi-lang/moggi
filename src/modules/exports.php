@@ -226,6 +226,11 @@ function exposeClassMethods(array &$available, array $localTypes, Ast\ClassDecl 
     foreach (classAssociatedTypeNames($decl) as $associatedName) {
         $available['ambientTypes'][$associatedName] = true;
     }
+    $available['classes'][$decl->name] = \array_map(
+        static fn (Ast\ClassMethodSig $method): string => $method->name,
+        $decl->methods,
+    );
+    $available['classAssociatedTypes'][$decl->name] = classAssociatedTypeNames($decl);
 }
 
 /**
@@ -620,6 +625,7 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
         'constructorRenames' => [],
         'ambientTypes' => [],
         'classes' => [],
+        'classAssociatedTypes' => [],
         'patternSynonyms' => [],
         'qualifiedModules' => [],
         'moduleAsNames' => [],
@@ -634,6 +640,8 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
         'origins' => [],
         'intrinsicWrappers' => [],
         'patternSynonyms' => [],
+        'classes' => [],
+        'classAssociatedTypes' => [],
         'qualifiedModules' => [],
         'moduleAsNames' => [],
         'ambiguous' => [],
@@ -755,7 +763,7 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
                 $units,
                 $targetName,
             );
-            foreach (['env', 'data', 'typeSynonyms', 'origins', 'intrinsicWrappers'] as $table) {
+            foreach (['env', 'data', 'typeSynonyms', 'origins', 'intrinsicWrappers', 'classes', 'classAssociatedTypes'] as $table) {
                 if (isset($targetExports[$table][$localName]) && ! isset($available[$table][$localName])) {
                     $available[$table][$localName] = $targetExports[$table][$localName];
                 }
@@ -934,7 +942,7 @@ function addExportedModule(
         // type-level entity more than once. One entity named twice is one
         // export; a value is left to the strict merge, which still reports two
         // different `foo`s.
-        foreach (['data', 'typeSynonyms', 'patternSynonyms', 'classes', 'ambientTypes'] as $table) {
+        foreach (['data', 'typeSynonyms', 'patternSynonyms', 'classes', 'classAssociatedTypes', 'ambientTypes'] as $table) {
             foreach (\array_keys($selected[$table] ?? []) as $name) {
                 if (isset($exports[$table][$name])) {
                     unset($selected[$table][$name]);
@@ -1124,6 +1132,12 @@ function mergeSelectedIntoExportsStrict(
         $exports['classes'][$name] = $methods;
     }
 
+    foreach ($selected['classAssociatedTypes'] ?? [] as $name => $associatedTypes) {
+        if (! isset($exports['classAssociatedTypes'][$name])) {
+            $exports['classAssociatedTypes'][$name] = $associatedTypes;
+        }
+    }
+
     foreach ($selected['ambientTypes'] ?? [] as $name => $_) {
         if (isset($exports['ambientTypes'][$name])) {
             continue;
@@ -1310,6 +1324,7 @@ function exportAllClassMethods(
     );
     $associatedTypes = classAssociatedTypeNames($decl);
     $exports['classes'][$decl->name] = [...$methods, ...$associatedTypes];
+    $exports['classAssociatedTypes'][$decl->name] = $associatedTypes;
     foreach ($associatedTypes as $associatedName) {
         $exports['ambientTypes'][$associatedName] = true;
     }
@@ -1465,7 +1480,7 @@ function addExportedType(
         return;
     }
 
-    $classMethods = classMethodsForExport($program, $name);
+    $classMethods = $available['classes'][$name] ?? classMethodsForExport($program, $name);
     if ($classMethods === null) {
         $classMethods = classMethodsFromUnits($units, $name);
     }
@@ -1473,12 +1488,13 @@ function addExportedType(
         // An associated type is a class child too: Haskell lets a module write
         // `C (AssocType)`, and the name arrives with the class rather than as a
         // value, so it is exportable but not added to the value environment.
-        $associatedTypes = classAssociatedTypesForExport($program, $name);
+        $associatedTypes = $available['classAssociatedTypes'][$name] ?? classAssociatedTypesForExport($program, $name);
         if ($associatedTypes === null) {
             $associatedTypes = classAssociatedTypesFromUnits($units, $name);
         }
         $exportedMethods = exportItemChildNames($item, [...$classMethods, ...$associatedTypes]);
         $exports['classes'][$name] = $exportedMethods;
+        $exports['classAssociatedTypes'][$name] = $associatedTypes;
         foreach ($exportedMethods as $methodName) {
             if (\in_array($methodName, $associatedTypes, true)) {
                 $exports['ambientTypes'][$methodName] = true;
@@ -1804,6 +1820,18 @@ function mergeIntoExports(array &$exports, array $selected, string $moduleName):
         }
     }
 
+    foreach ($selected['classes'] ?? [] as $name => $methods) {
+        if (! isset($exports['classes'][$name])) {
+            $exports['classes'][$name] = $methods;
+        }
+    }
+
+    foreach ($selected['classAssociatedTypes'] ?? [] as $name => $associatedTypes) {
+        if (! isset($exports['classAssociatedTypes'][$name])) {
+            $exports['classAssociatedTypes'][$name] = $associatedTypes;
+        }
+    }
+
     foreach ($selected['ambientTypes'] ?? [] as $name => $_) {
         if (! isset($exports['ambientTypes'][$name])) {
             $exports['ambientTypes'][$name] = true;
@@ -1939,6 +1967,7 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
         'intrinsicWrappers' => [],
         'patternSynonyms' => [],
         'classes' => [],
+        'classAssociatedTypes' => [],
     ];
     $scopes = hidingScopes($exports, $import->hiding);
     $hiding = $scopes['top'];
@@ -2009,6 +2038,12 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
         foreach ($exports['classes'] ?? [] as $name => $methods) {
             if (! isset($hiding[$name])) {
                 $selected['classes'][$name] = $methods;
+            }
+        }
+
+        foreach ($exports['classAssociatedTypes'] ?? [] as $name => $associatedTypes) {
+            if (! isset($hiding[$name])) {
+                $selected['classAssociatedTypes'][$name] = $associatedTypes;
             }
         }
 
@@ -2083,6 +2118,9 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
 
             $classMethods = $exports['classes'][$name] ?? null;
             if ($classMethods !== null) {
+                $selectedMethods = ($item->methods === null || $item->methods === 'every')
+                    ? $classMethods
+                    : \array_values(\array_intersect($classMethods, $item->methods));
                 selectImportedChildren(
                     $selected,
                     $exports,
@@ -2090,6 +2128,10 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
                     ($item->methods === null || $item->methods === 'every') ? $classMethods : $item->methods,
                     "class `{$name}` has no method",
                 );
+                $selected['classes'][$localName] = $selectedMethods;
+                if (isset($exports['classAssociatedTypes'][$name])) {
+                    $selected['classAssociatedTypes'][$localName] = $exports['classAssociatedTypes'][$name];
+                }
                 $matched = true;
             }
 

@@ -941,7 +941,7 @@ assertEq($sourceFingerprint, $secondFingerprint, 'source fingerprint stable acro
 
 $eitherIndex = Docs\buildIndex(
     ['Data.Either' => $libProject['modules']['Data.Either']],
-    ['Data.Either' => $libProject['prepared']->checked['Data.Either']],
+    ['Data.Either' => $libProject['prepared']->program('Data.Either', Docs\docsContext('php', []))],
     $libProject['prepared'],
     null,
     Docs\docsContext('php', []),
@@ -964,7 +964,7 @@ foreach ($eitherIndex->byModule['Data.Either'] ?? [] as $entity) {
 
 $preludeOps = Docs\buildIndex(
     ['Prelude' => $libProject['modules']['Prelude']],
-    ['Prelude' => $libProject['prepared']->checked['Prelude']],
+    ['Prelude' => $libProject['prepared']->program('Prelude', Docs\docsContext('php', []))],
     $libProject['prepared'],
     null,
     Docs\docsContext('php', []),
