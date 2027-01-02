@@ -65,8 +65,6 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
 {
     $expr = materializeSite($expr, $ctx);
 
-    // An action is a value: a normalised `IO` expression in a value position is
-    // the action value the box stands for, and the box runs it when run.
     if ($expr instanceof Ast\IoStatementExpression) {
         return lowerIoActionToBox($expr, $ctx);
     }
@@ -103,8 +101,6 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
                 return $binding;
             }
 
-            // An operator a `where`/`let` group of the enclosing function bound
-            // answers with the entry, not with its spelling.
             $local = $ctx->entries[$expr->name] ?? null;
             if ($local !== null) {
                 return $local;
@@ -331,32 +327,21 @@ function variableOperand(Ast\Variable $expr, LowerCtx $ctx): Operand
             );
     }
 
-    // A declaration of another module is the reference the checker recorded, even
-    // when this module declares or imports the same spelling: the class default
-    // body or class-scope helper that was re-checked here has its own declaration
-    // scope. A binder-owned use was already handled above and has no such origin.
     $origin = crossModuleOrigin($expr, $ctx);
     if ($origin !== null) {
         return new FnRef($origin);
     }
 
-    // A name the enclosing declaration bound comes first: the environment holds
-    // the operand this declaration already decided for it.
     $binding = $ctx->env[$expr->name] ?? null;
     if ($binding !== null) {
         return $binding;
     }
 
-    // A `where`/`let` declaration of the enclosing function is not in this scope's environment
-    // (a lifted lambda holds only its captures), so the entry that function lowered it to answers
-    // for it; the spelling would name no emitted function.
     $local = $ctx->entries[$expr->name] ?? null;
     if ($local !== null) {
         return $local;
     }
 
-    // A declaration of this module keeps the name the declaration seeding gives
-    // it, and a nested scope reads the same one.
     if ($expr->resolvedOrigin !== null) {
         return new FnRef($expr->name);
     }
@@ -682,11 +667,6 @@ function lowerInfix(Ast\Infix $expr, LowerCtx $ctx): Operand
     $args = [lowerExpr($expr->left, $ctx), lowerExpr($expr->right, $ctx)];
     $infixLoc = srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile);
 
-    // An operator that names a local binding — a `where`-block function used
-    // infix — is that value applied to its two operands, exactly as a prefix use
-    // of it is. The module's own operator of the same spelling is not what the
-    // clause wrote, so the binding is consulted first; {@see applyCalleeName()}
-    // leaves an operator to its binding the same way.
     $local = $ctx->env[$expr->operator] ?? null;
     if ($local !== null) {
         return applyToValue($local, $args, $ctx, $infixLoc);
@@ -1202,8 +1182,6 @@ function crossModuleOrigin(Ast\Variable|Ast\OperatorRef $expr, LowerCtx $ctx): ?
     $origin = $expr->resolvedOrigin;
     $term = siteTerm($expr, $ctx);
     $bound = $term instanceof CheckedVariable && $term->binder !== null;
-    // A binder's own slot answers for it, whatever spelling resolved to it, so
-    // only a use the checker left unbound names a declaration.
     if ($origin === null || $bound || $ctx->moduleName === '') {
         return null;
     }
@@ -1373,10 +1351,6 @@ function lowerNamedLambda(
         $fnCtx->stmtSrcLoc = $srcLoc;
     }
 
-    // Module-level values stay reachable in a lambda without becoming capture
-    // slots. A body can also name one only after a deferred action is inlined
-    // into it (`let act = helper ...` used inside a closure), so carry every
-    // global `FnRef` from the enclosing frame, not just the listed captures.
     foreach ($ctx->env as $free => $operand) {
         if (isset($fnCtx->env[$free]) || ! ($operand instanceof FnRef)) {
             continue;
@@ -1395,12 +1369,6 @@ function lowerNamedLambda(
     $tail = $body($fnCtx);
     $fnCtx->items[] = new Ret($tail);
 
-    // The checked capture list is the body's free names before lowering. A
-    // deferred action inlined while lowering can reach an outer local that the
-    // source body never named directly (`act` uses `x`, a closure only names
-    // `act`). Every Local the lowered body still reads from outside its own
-    // params and bindings is such a capture, and the call site already has it
-    // in scope under the same slot name.
     $bound = \array_fill_keys($paramNames, true);
     foreach ($captureSlots as $capture) {
         $bound[$capture] = true;
@@ -1429,12 +1397,6 @@ function lowerNamedLambda(
 
 function lowerNamedNullary(string $name, Ast\AstNode $body, LowerCtx $ctx, FunctionKind $kind): FnRef
 {
-    // A nullary binding whose value is an action holds the action, as it does in
-    // Haskell: the thunk answers the action value and the caller runs it. The
-    // entry facts say so, so a use runs what the thunk returns instead of
-    // taking the call for the action.
-    // An `Io*` node is an action by its shape, even when the normalizer built it
-    // after the checker typed the expression it wraps.
     $returnsIo = $body instanceof Ast\IoStatementExpression || astExprReturnsIo($body);
     if ($returnsIo) {
         $ctx->actionReturningEntries[$name] = true;
@@ -1613,8 +1575,6 @@ function lowerRecursiveBindings(array $bindingIds, LowerCtx $ctx): void
         }
         $ctx->env[$name] = new FnRef($fnName);
         $ctx->entries[$name] = $ctx->env[$name];
-        // A member whose value is an action answers one, and its uses have to know
-        // that before they are lowered, not after the body is.
         if ($rhs instanceof Ast\IoStatementExpression || astExprReturnsIo($rhs)) {
             $ctx->actionReturningEntries[$fnName] = true;
             unset($ctx->workers[$fnName]);
@@ -1627,7 +1587,6 @@ function lowerRecursiveBindings(array $bindingIds, LowerCtx $ctx): void
 
     foreach ($planned as $plan) {
         if ($plan['kind'] === 'lambda') {
-            /** @var Ast\Lambda $lambda */
             $lambda = $plan['rhs'];
             $term = plannedLambda($lambda, $ctx);
             lowerNamedLambda(

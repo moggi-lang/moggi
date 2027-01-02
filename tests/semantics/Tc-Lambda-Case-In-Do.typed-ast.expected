@@ -9,10 +9,12 @@ program
               apply
                 apply
                   apply
-                    variable mapM_
-                    evidence_ref Foldable List module=Data.List
-                  evidence_ref Functor IO module=System.IO.Base
-                evidence_ref Applicative IO module=System.IO.Base
+                    apply
+                      variable mapM_
+                      evidence_ref Foldable List module=Data.List
+                    evidence_ref Functor IO module=Data.Functor
+                  evidence_ref Applicative IO module=Control.Monad
+                evidence_ref Monad IO module=Control.Monad
               lambda
                 pat_var lambdaCaseScrutinee
                 io_case

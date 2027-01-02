@@ -64,14 +64,9 @@ function typeSchemes(): array
         'stringNe#' => scheme(new TArrow($str, new TArrow($str, $bool)), []),
         'stringCompare#' => scheme(new TArrow($str, new TArrow($str, $ordering)), []),
         'stringAppend#' => scheme(new TArrow($str, new TArrow($str, $str)), []),
-        // The two halves of a `c : cs` pattern over a `String`.
         'stringHead#' => scheme(new TArrow($str, $char), []),
         'stringTail#' => scheme(new TArrow($str, $str), []),
         'stringCons#' => scheme(new TArrow($char, new TArrow($str, $str)), []),
-        // Opaque cursor access over a backend-native String. A cursor starts at
-        // 0 and moves with stringCursorNext# to stringCursorEnd#; it is never
-        // interpreted as a scalar count. These operations let the library scan
-        // a String in O(n) without unpacking it to [Char].
         'stringCursorEnd#' => scheme(new TArrow($str, $int), []),
         'stringCursorChar#' => scheme(new TArrow($str, new TArrow($int, $char)), []),
         'stringCursorNext#' => scheme(new TArrow($str, new TArrow($int, $int)), []),
@@ -277,7 +272,10 @@ function typeSchemes(): array
                 $str,
                 new TArrow(
                     $str,
-                    new TArrow($str, new TArrow($str, new TArrow($a, new TCon('SomeException', [])))),
+                    new TArrow(
+                        $str,
+                        new TArrow($str, new TArrow($a, new TArrow(new TCon('Bool', []), new TCon('SomeException', [])))),
+                    ),
                 ),
             ),
             ['a'],
@@ -288,9 +286,6 @@ function typeSchemes(): array
         ),
         'exceptionThrow#' => scheme(new TArrow(new TCon('SomeException', []), $a), ['a']),
         'typeableDict#' => scheme(new TArrow(new TCon('TypeRep', [$a]), new TCon('Typeable', [$a])), ['a']),
-        // The singleton classes of TypeNats and TypeLits: a value-level witness
-        // becomes the class's dictionary, which is how `withKnownNat` and the
-        // `SNat` pattern turn an explicit singleton into an implicit constraint.
         'knownNatDict#' => scheme(
             new TArrow(new TCon('SNat', [new TVar('n')]), new TCon('KnownNat', [new TVar('n')])),
             ['n'],
@@ -303,15 +298,16 @@ function typeSchemes(): array
             new TArrow(new TCon('SChar', [new TVar('c')]), new TCon('KnownChar', [new TVar('c')])),
             ['c'],
         ),
-        // The singleton a synthesized `KnownNat`/`KnownSymbol`/`KnownChar`
-        // instance returns: a value-level literal at the literal's own type. A
-        // newtype erases, so these are the identity on the runtime value.
         'natSing#' => scheme(new TArrow($natural, new TCon('SNat', [new TVar('n')])), ['n']),
         'symbolSing#' => scheme(new TArrow($str, new TCon('SSymbol', [new TVar('s')])), ['s']),
         'charSing#' => scheme(new TArrow($char, new TCon('SChar', [new TVar('c')])), ['c']),
         'exceptionDisplay#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionShow#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionType#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
+        'exceptionBacktraceDesired#' => scheme(
+            new TArrow(new TCon('SomeException', []), new TCon('Bool', [])),
+            [],
+        ),
         'exceptionClearContext#' => scheme(
             new TArrow(new TCon('SomeException', []), new TCon('SomeException', [])),
             [],
@@ -325,6 +321,17 @@ function typeSchemes(): array
                 new TCon('ExceptionContext', []),
                 new TArrow($str, new TArrow(new TCon('SomeException', []), new TCon('SomeException', []))),
             ),
+            [],
+        ),
+        'exceptionAddContextText#' => scheme(
+            new TArrow(
+                $str,
+                new TArrow(new TCon('SomeException', []), new TCon('SomeException', [])),
+            ),
+            [],
+        ),
+        'exceptionContextDisplay#' => scheme(
+            new TArrow(new TCon('SomeException', []), $str),
             [],
         ),
         'exceptionThrowIo#' => scheme(
@@ -765,6 +772,13 @@ function typeSchemes(): array
         ),
         'platformExecutablePath#' => scheme(new TCon('IO', [$str]), []),
         'platformStdin#' => scheme(new TCon('Handle', []), []),
+        'sameHandle#' => scheme(
+            new TArrow(
+                new TCon('Handle', []),
+                new TArrow(new TCon('Handle', []), new TCon('Bool', [])),
+            ),
+            [],
+        ),
     ];
 }
 

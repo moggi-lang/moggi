@@ -298,12 +298,6 @@ function delegateResultMode(Type $type, string $param): string|array|null
     ) {
         return 'wrap';
     }
-
-    // A tuple that holds the parameter more than once -- `quotRem :: a -> a ->
-    // (a, a)` -- cannot be rewrapped with one mapping, but a tuple is a product
-    // of its components: the delegation takes the result apart with a tuple
-    // pattern and puts the constructor back on each component that is the
-    // parameter.
     $arity = delegateTupleArity($type);
     if ($arity !== null && ($type instanceof TCon || $type instanceof TVarApp)) {
         $positions = [];

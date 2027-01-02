@@ -101,10 +101,6 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
         $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->dataLayout()));
         $irOpt = optimize($ir, $facts);
     } else {
-        // Self tail calls become loops even without the optimizer. The managed backends have no
-        // proper tail calls, so skipping that lowering would grow the host's stack by a frame per
-        // iteration for every tail-recursive loop the source writes. `--no-opt` asks for an
-        // unoptimized pipeline, not for a program the host may not be able to run.
         $irOpt = new Module(
             lowerSelfTailCalls(legalizeCallables($ir->functions, true)),
             $ir->data,

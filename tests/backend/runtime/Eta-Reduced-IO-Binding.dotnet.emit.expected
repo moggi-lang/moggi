@@ -36,9 +36,9 @@
   .maxstack 64
   .line 11, 11 : 1, 1 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Typeable_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Show_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Exception_SomeException__m_272bb3af8d'()
   ldarg.0
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   ret
@@ -264,9 +264,9 @@
   newobj instance void Moggi.Rt.IO::.ctor(object)
   stloc.1
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Typeable_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Show_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Exception_SomeException__m_272bb3af8d'()
   ldloc.1
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   stloc.2
@@ -326,9 +326,9 @@ match_end_V3:
   newobj instance void Moggi.Rt.IO::.ctor(object)
   stloc.s 9
   .line 12, 12 : 10, 10 'tests/backend/runtime/Eta-Reduced-IO-Binding.mog'
-  call object Moggi.Moggi.Exception.Type::'__ev_Typeable_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Show_SomeException__m_bab81ccc39'()
-  call object Moggi.Moggi.Exception.Type::'__ev_Exception_SomeException__m_bab81ccc39'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Typeable_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Show_SomeException__m_272bb3af8d'()
+  call object Moggi.Moggi.Internal.Exception.Type::'__ev_Exception_SomeException__m_272bb3af8d'()
   ldloc.s 9
   call object Moggi.Control.Exception.Base::'__w_try'(object, object, object, object)
   stloc.s 10

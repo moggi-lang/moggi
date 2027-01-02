@@ -114,9 +114,6 @@ function __apply(callable|array $fn, mixed ...$args): mixed
             return $name(...$result);
         }
 
-        // More arguments than this stage takes: saturate the cell, then apply
-        // the rest to its result, which can itself be a partial cell or a
-        // function (composition applied by foldr, for example).
         $all = [...\array_slice($fn, 3), ...\array_slice($args, 0, $need)];
         $result = $name(...$all);
 
@@ -769,9 +766,6 @@ function listTail(mixed $list): mixed
         return $list->tail;
     }
 
-    // A host array from `foreign php` is a list too. Turn it into cells once
-    // so a full walk is O(n), not O(n^2) from copying the remaining array at
-    // every step with `array_slice`.
     return listFromArray(\array_slice($list, 1));
 }
 
@@ -932,19 +926,15 @@ function concurrentMVarEncode(mixed $value): mixed
  * Drop state that belongs to the thread that raised an exception.
  *
  * A `SomeException#` carries its host `MoggiException` in slot 4 so a report
- * can show where it was raised. That object holds PHP stack metadata and is not
- * serializable; the tag, payload, display, show, type and rendered context
- * already in slots 1-3 and 6-8 are the cross-thread value. Every other array
+ * can show where it was raised, and its annotation-context in slot 5 whose
+ * dictionary entries hold PHP closures. Neither is serializable; the rendered
+ * context text in slot 8 keeps the user-facing context across the thread. The
+ * tag, payload, display, show, type, rendered context and backtrace flag
+ * already in slots 1-3 and 6-9 are the cross-thread value. Every other array
  * is copied unchanged.
  */
 function concurrentMVarTransferable(mixed $value): mixed
 {
-    // An immortal weak pointer is a strong key/value pair: PHP cannot make the
-    // key weak (it is a scalar or an array), so the pointer behaves as if the
-    // key is never collected in any thread, and carrying it across loses
-    // nothing. A pointer whose key can be collected cannot follow: weakness is
-    // per process, so the receiving thread would neither observe the key dying
-    // nor run the finalizer at the same point.
     if ($value instanceof WeakRef) {
         if (! $value->immortal) {
             throw new \RuntimeException(
@@ -980,7 +970,7 @@ function concurrentMVarTransferable(mixed $value): mixed
     }
 
     if (($value[0] ?? null) === '__se') {
-        unset($value[4]);
+        unset($value[4], $value[5]);
     }
     foreach ($value as $key => $item) {
         $value[$key] = concurrentMVarTransferable($item);
@@ -1035,7 +1025,6 @@ function concurrentMVarDecode(mixed $value): mixed
     return concurrentMVarRestore(
         \unserialize(
             \substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED)),
-            // A list is one cell per element, so a long list nests deeply.
             ['max_depth' => 1_000_000],
         ),
     );
@@ -1347,8 +1336,6 @@ function concurrentReapForks(): void
         $id = (int) \substr(\basename($marker), 0, -5);
         $runtime = $GLOBALS['__moggiForkRuntimes'][$id] ?? null;
         if ($runtime === null) {
-            // The fork that owns this marker has not registered its runtime
-            // yet; the next fork reaps it.
             continue;
         }
         try {
@@ -1410,7 +1397,6 @@ function concurrentThreadSignal(int $threadId, mixed $value): void
     if ($raw === false) {
         return;
     }
-    // Bindings written as a serialized non-string are recovered here.
     if (! \str_starts_with($raw, CONCURRENT_MVAR_SERIALIZED)) {
         try {
             $raw = \unserialize($raw);
@@ -1429,7 +1415,6 @@ function concurrentThreadSignal(int $threadId, mixed $value): void
     try {
         concurrentTryPutMVar($gate, $value);
     } catch (\Throwable) {
-        // The gate may be gone or full; cancellation is best-effort.
     }
 }
 
@@ -2115,7 +2100,7 @@ function phpMapEntries(array $entries): array
 
 /* ---------------------------------------------------------------------------
    Exception runtime
-   (SomeException# = ['__se', stableTag, payload, display, origin, context, show, type, contextDisplay])
+   (SomeException# = ['__se', stableTag, payload, display, origin, context, show, type, contextDisplay, backtraceDesired])
    --------------------------------------------------------------------------- */
 
 /** Stable exception type tags (must match Control.Exception / Moggi.IO.Exception). */
@@ -2190,6 +2175,13 @@ function exceptionClearContext(mixed $se): mixed
     return $se;
 }
 
+/** True when context text already carries a rendered backtrace. */
+function exceptionContextHasBacktrace(string $context): bool
+{
+    return \str_contains($context, 'HasCallStack backtrace:')
+        || \str_contains($context, 'Native stack backtrace:');
+}
+
 /** The pre-rendered context text, or the empty string. */
 function exceptionContextDisplay(mixed $se): string
 {
@@ -2211,7 +2203,6 @@ function exceptionContextDisplay(mixed $se): string
  */
 function moduleMap(string $function): ?array
 {
-    /** @var array<string, ?array> module namespace => its map, or null */
     static $maps = [];
     if ($function === '') {
         return null;
@@ -2292,8 +2283,22 @@ function exceptionWrap(
     string $show,
     string $typeDisplay,
     mixed $payload,
+    mixed $backtraceDesired = true,
 ): array {
-    return ['__se', $tag, $payload, $display, null, null, $show, $typeDisplay, null];
+    return ['__se', $tag, $payload, $display, null, null, $show, $typeDisplay, null, $backtraceDesired];
+}
+
+/** Whether the wrapped exception wants a backtrace. */
+function exceptionBacktraceDesired(mixed $se): bool
+{
+    if (\is_array($se) && ($se[0] ?? null) === '__se') {
+        $value = $se[9] ?? null;
+        if (\is_bool($value)) {
+            return $value;
+        }
+    }
+
+    return true;
 }
 
 /** @return array{'Nothing'}|array{0: 'Just', 1: mixed} */
@@ -2335,7 +2340,11 @@ function callStack(): string
         }
         $executing = (string) ($frames[$i + 1]['function'] ?? '');
         $mapFunction = callStackOwnerFunction($executing);
-        $resolved = lookupGeneratedFrame($line, $mapFunction);
+        if (isGeneratedEntryFrame($mapFunction)) {
+            continue;
+        }
+        $resolved = lookupGeneratedFrame($line, $mapFunction)
+            ?? lookupGeneratedFunction($mapFunction);
         if ($resolved === null || isCallStackLibraryPath($resolved['displayPath'])) {
             continue;
         }
@@ -2453,15 +2462,16 @@ function formatExceptionReport(\Throwable $e): string
         $shown = [];
         $frames = [];
         $throwKey = null;
+        $suppressFrames = exceptionContextHasBacktrace(exceptionContextDisplay($e->someException));
         $noStack = $tag === EX_TAG_ERROR_CALL && $e->throwSite === null;
-        if ($e->throwSite !== null) {
+        if ($e->throwSite !== null && ! $suppressFrames) {
             $loc = resolveThrowSite($e->throwSite);
             $frames[] = $loc;
             $throwKey = frameKey($loc);
             $shown[$throwKey] = true;
         }
 
-        if (! $noStack) {
+        if (! $noStack && ! $suppressFrames) {
             foreach (moggCallerFrames($e, ! $hasHostSection) as $frame) {
                 $key = frameKey($frame);
                 if ($throwKey !== null && $key === $throwKey) {
@@ -2472,7 +2482,7 @@ function formatExceptionReport(\Throwable $e): string
             }
         }
 
-        if ($tag === EX_TAG_ERROR_CALL && ! $noStack) {
+        if ($tag === EX_TAG_ERROR_CALL && ! $noStack && ! $suppressFrames) {
             $out .= "\nCallStack (from HasCallStack):\n";
         }
 
@@ -2790,6 +2800,18 @@ function displaySourcePath(string $file): string
 
 function reportUncaught(\Throwable $e): never
 {
+    if ($e instanceof MoggiException) {
+        $se = $e->someException;
+        if (\is_array($se) && ($se[1] ?? null) === 'ExitCode') {
+            $payload = $se[2] ?? null;
+            if (\is_array($payload) && ($payload[0] ?? null) === 'ExitSuccess') {
+                exit(0);
+            }
+            if (\is_array($payload) && ($payload[0] ?? null) === 'ExitFailure') {
+                exit((int) ($payload[1] ?? 1));
+            }
+        }
+    }
     \fwrite(STDERR, formatExceptionReport($e));
     exit(1);
 }

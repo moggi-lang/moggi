@@ -193,10 +193,6 @@ function printProgram(Ast\Program $program, array $importedFixity = []): string
                 $rendered .= $line . "\n";
             }
 
-            // A signature of a group (`a, b :: τ`) is printed together with the
-            // first name of the group, so the others' signatures print nothing.
-            // The names of a pattern binding are the same: the binding is
-            // printed once, with the first of them.
             if ($item instanceof Ast\FunctionDecl
                 && (($item->signatureOnly
                     && $item->sharedSignatureNames !== null
@@ -316,8 +312,6 @@ function printHeader(Ast\Program $program): Doc
         return joinDocs([...$docs, Doc::text('module ' . $name . ' where')]);
     }
 
-    // An empty list is not an omitted one: `module M () where` exports nothing,
-    // while `module M where` exports everything, so the pair has to come back.
     if ($exports === []) {
         return joinDocs([...$docs, Doc::text('module ' . $name . ' () where')]);
     }
@@ -809,8 +803,6 @@ function printFunction(Ast\FunctionDecl $function): Doc
     $name = printedName($function->name);
     $infix = $function->infixDefinition ? $function->name : null;
 
-    // `a, b :: τ` is one signature for all its names and is printed once, with
-    // the first of them; every later name contributes only its binding.
     $sharedFirst = $function->sharedSignatureNames !== null
         && $function->sharedSignaturePosition === 0;
     $sharedContinuation = $function->sharedSignatureNames !== null
@@ -859,16 +851,10 @@ function printFunction(Ast\FunctionDecl $function): Doc
  */
 function printedName(string $name): string
 {
-    // A plain name, or a qualified one -- `M.name` is a legal export entry and
-    // parenthesizing it gave `(M.name)`, which does not parse back.
     if (\preg_match('/^[A-Za-z_][A-Za-z0-9_\x27]*#?(\.[A-Za-z_][A-Za-z0-9_\x27]*#?)*$/', $name) === 1) {
         return $name;
     }
 
-    // A hiding list keeps a type's own group -- `Item(..)` -- so the exporter can
-    // expand it, and that is already written; wrapping it again gave
-    // `(FormatConfig(..))`, which does not parse back. Anything else that is not a
-    // plain name is an operator, and an operator is parenthesized.
     if (\str_contains($name, '(')) {
         return $name;
     }
@@ -1797,9 +1783,6 @@ function caseAlternativesDoc(Ast\CaseExpr $case): Doc
         $trailing = Trivia::takeTrailing($patternLine);
         $suffix = $trailing === null ? '' : ' ' . $trailing['text'];
 
-        // A guarded alternative: the pattern heads the block and each clause
-        // sits one step in, the way a guarded binding's clauses do. A trailing
-        // `where` belongs to the whole guard block and prints after the clauses.
         $guards = null;
         $guardWhere = null;
         if ($alt->body instanceof Ast\Where) {
@@ -2060,10 +2043,8 @@ function printBinding(Ast\AstNode $binding): Doc
             return binding($name, $value->params, $value->body, $infix);
         }
         if ($value instanceof Ast\TypeAsc
-            && ($value->expr instanceof Ast\Where || $value->expr instanceof Ast\GuardsExpr)) {
-            // A signature over a body that cannot be parenthesized: `(expr) :: T` is
-            // not a `where` block's form, so the two declarations are printed again
-            // instead of being folded into one annotated expression.
+            && ($value->expr instanceof Ast\Where || $value->expr instanceof Ast\GuardsExpr)
+        ) {
             return joinLines([
                 signature($name, $value->type),
                 binding($name, [], $value->expr),

@@ -558,25 +558,8 @@ function inferKindApp(KindInferCtx $ctx, Ast\TypeNode $con, array $args): Kind
 
 function kindOfTypeConAst(KindInferCtx $ctx, string $name): Kind
 {
-    $classParams = $ctx->classParams[$name] ?? null;
-    if ($classParams !== null) {
-        $kind = new KType();
-        foreach (\array_reverse($classParams) as $paramKind) {
-            $kind = new KArrow(importedKind($paramKind, $ctx), $kind);
-        }
-
-        return $kind;
-    }
-
-    // A magic-hash primitive is declared under its canonical name (`Int#` is
-    // `Int`, `STRef#` is `STRef`), so look both up. Without this a synonym
-    // named after the primitive (`type Int = Int#`) would see no kind for
-    // `Int#` and register itself at a fresh kind variable.
     $canonical = canonicalTypeConName($name);
     if ($name !== $canonical) {
-        // A primitive keeps its own spelling out of the canonical table, so a
-        // local declaration of `Int` (for example `type Int = Int#`) must not
-        // hide the kind of `Int#` from the synonym's own right-hand side.
         $exact = $ctx->env[$name] ?? null;
         if ($exact !== null) {
             return pruneKind($ctx, instantiateKindVarsIn($exact, $ctx));
@@ -592,6 +575,16 @@ function kindOfTypeConAst(KindInferCtx $ctx, string $name): Kind
     $declared = $ctx->env[$canonical] ?? null;
     if ($declared !== null) {
         return pruneKind($ctx, instantiateKindVarsIn($declared, $ctx));
+    }
+
+    $classParams = $ctx->classParams[$name] ?? null;
+    if ($classParams !== null) {
+        $kind = new KType();
+        foreach (\array_reverse($classParams) as $paramKind) {
+            $kind = new KArrow(importedKind($paramKind, $ctx), $kind);
+        }
+
+        return $kind;
     }
 
     $kind = freshKindVar($ctx);
@@ -688,7 +681,6 @@ function inferDataKind(TypeCheckState $state, Ast\DataDecl $decl): Kind
     $writtenParams = [];
     foreach ($decl->params as $param) {
         if ($param->kind instanceof Ast\KindInfer) {
-            // No annotation: an inference variable the constructors refine.
             $ctx->varKinds[$param->name] = freshKindVar($ctx);
         } else {
             $ctx->varKinds[$param->name] = annotatedKind($state, $ctx, $param->kind, $decl);
@@ -704,13 +696,6 @@ function inferDataKind(TypeCheckState $state, Ast\DataDecl $decl): Kind
     unifyKind($ctx, $resultKind, new KType());
 
     foreach ($decl->constructors as $ctor) {
-        // A written kind variable is instantiated per constructor, as GHC does
-        // with a declaration's specified kind variables: `HRefl :: (:~~:) a a`
-        // proves the two indices equal there without making the datatype
-        // homogeneous (`(:~~:) :: k1 -> k2 -> Type`). A parameter with no
-        // written kind is an inference variable instead, so its unifications
-        // stay in `$ctx` and the constructors refine the declaration, as GHC
-        // infers `data E a b where Refl2 :: E a a` to be `k -> k -> Type`.
         $fresh = freshWrittenKindVars($ctx, $writtenParams);
         $savedEnvKind = $ctx->env[$decl->name];
         $savedVarKinds = [];
@@ -830,12 +815,6 @@ function instantiateKindVars(TypeCheckState $state, Kind $kind, array &$fresh = 
 function defaultUnresolvedKindVars(Kind $kind): Kind
 {
     return match ($kind::class) {
-        // A declaration's generalised variable stands for every kind, not for
-        // `Type`: a class parameter written `(f :: k -> Type)` gives its
-        // argument kind `k`, and a method over `f a` must publish `a` at that
-        // variable so each instance can fix it (`SNat` at `Nat`, `TypeRep` at
-        // `Type`). Defaulting it to `Type` would state something stronger than
-        // the declaration says.
         KVar::class => isGeneralizedKindVar($kind) ? $kind : new KType(),
         KArrow::class => new KArrow(
             defaultUnresolvedKindVars($kind->from),
@@ -1068,11 +1047,6 @@ function kindOfAppliedTypeCon(TypeCheckState $state, TCon $type, array $varKinds
     if (isset($varKinds[$name])) {
         return peelKind(pruneKind($ctx, $varKinds[$name]), $applied);
     }
-
-    // A resolved head names one declaration, and its own module's kind decides
-    // even when a same-named type from another module filled the flat tables:
-    // base has a unary `Data.Semigroup.Product` and a ternary
-    // `Data.Functor.Product`, both reached by one program.
     $module = $type->module;
     if (\is_string($module) && $module !== '') {
         $scoped = $state->kindEnvByModule[$module][canonicalTypeConName($name)] ?? null;
@@ -1251,8 +1225,6 @@ function kindIsKnown(TypeCheckState $state, Type $type): bool
     }
 
     if (! $type instanceof TCon) {
-        // Arrows, tuples, literals and anything else carry their kind
-        // structurally; those are still judged.
         return true;
     }
 
@@ -1351,8 +1323,6 @@ function parseKind(string $text): Kind
     return match ($text) {
         'Type' => new KType(),
         '' => throw new \InvalidArgumentException('empty kind'),
-        // A generalized variable (`$0`) is published by name and agrees with
-        // every kind, so it must read back as a variable, not a nominal kind.
         default => \str_starts_with($text, '$') ? new KVar($text) : namedKind($text),
     };
 }
@@ -1527,10 +1497,6 @@ function registerTypeKind(TypeCheckState $state, string $name, Kind $kind, ?stri
 {
     $canonical = canonicalTypeConName($name);
     $state->kindEnv[$canonical] = $kind;
-    // A later registration for the same name and arity replaces an earlier one:
-    // the arity-only kind a program's names are entered with before its bodies
-    // are checked ({@see Registry\registerLocalTypeArities}) gives way to the
-    // kind its declaration infers.
     $state->kindEnvByArity[$canonical][kindArity($kind)] = $kind;
 
     $declaredIn = $module

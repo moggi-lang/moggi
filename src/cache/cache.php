@@ -662,10 +662,6 @@ function removeTree(string $dir): int
     }
 
     $count = 0;
-    // The cache tree is shared: another run (or another session, or the workers
-    // of one suite) can drop a directory while this walk descends into it, and
-    // `RecursiveDirectoryIterator` throws when it does. A vanished subtree is
-    // what this walk is asking for anyway, so it is not an error.
     try {
         $it = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
@@ -679,7 +675,6 @@ function removeTree(string $dir): int
             }
         }
     } catch (\UnexpectedValueException) {
-        // An entry went away mid-walk; nothing left to count there.
     }
     @\rmdir($dir);
 

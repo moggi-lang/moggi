@@ -281,12 +281,6 @@ function resolvePromotedType(TypeCheckState $state, string $name, Ast\AstNode|As
                 $at,
             );
         }
-
-        // A promoted constructor that carries a kind (the `'Text` of an
-        // `ErrorMessage`) cannot be declared as a data constructor: no data
-        // declaration can have a `Symbol` or `Nat` field. `Moggi.TypeLits`
-        // declares each of them as a type of that kind instead, and quotes it
-        // here, so the spelling base's programs use keeps working.
         if (unqualifiedTypeDeclaration($state, $name, $at) !== null
             || isTypeFamilyDeclared($state, $name)
         ) {
@@ -580,9 +574,6 @@ function applyTypeApp(TypeCheckState $state, Ast\TypeNode $con, array $argAsts, 
     }
 
     if ($con instanceof Ast\TypePromoted) {
-        // `'Text "a"`: a quoted name that is not a promoted constructor but a
-        // type of a kind other than `Type` (see {@see resolvePromotedType})
-        // takes its arguments as the type it names.
         if (! isset($state->promoted[$con->name])
             && (unqualifiedTypeDeclaration($state, $con->name, $con) !== null
                 || isTypeFamilyDeclared($state, $con->name))
@@ -728,12 +719,6 @@ function qualifiedTypeKind(TypeCheckState $state, TCon $head): ?Kinds\Kind
     if ($kind !== null) {
         return $kind;
     }
-
-    // A prefix table carries the declarations its imports reach, and each one
-    // names the module that declared it, so the kind is read there too: the
-    // flat tables hold one entry per name, filled by whichever module wrote it
-    // last, and a name another module also declares (`Product` in both
-    // `Data.Functor.Product` and `Data.Semigroup`) cannot be answered from them.
     foreach ($state->qualifiedModules as $prefix => $namespace) {
         if ($namespace !== $module) {
             continue;
@@ -1029,12 +1014,6 @@ function applyTypeAppKinds(
         && ($scopedKind = qualifiedTypeKind($state, $knownHead)) !== null
         && Kinds\kindArity($scopedKind) >= \count($args)
     ) {
-        // The kind of the declaration this head names, read from its own module:
-        // base declares a ternary `Data.Functor.Product` and a unary
-        // `Data.Semigroup.Product`, and the name-keyed tables keep only one.
-        // A kind that cannot take these arguments is not this application's:
-        // `Rep a` is the `Generic` family's kind, while the name table also
-        // holds `Type.Reflection`'s nullary `data Rep`.
         $headKind = Kinds\instantiateKindVars($state, $scopedKind);
     } else {
         $headKind = Kinds\kindOfTypeConHead($state, $headName, \count($args));

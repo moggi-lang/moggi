@@ -249,9 +249,6 @@ function captureClosure(array $byName, callable $capturesOf): array
         walkBlock(
             $function->body,
             static function (IR\Stmt $stmt) use (&$refs, $isCaptured, $byName): void {
-                // A direct call supplies the callee's captures once legalized. Only a call
-                // that still names just the declared parameters needs its caller to carry
-                // the callee's captures; a legalized call already lists them as arguments.
                 if (($stmt instanceof IR\Call || $stmt instanceof IR\IoCall)
                     && $isCaptured($stmt->callee)
                     && \count($stmt->args) <= \count($byName[$stmt->callee]->params)) {
@@ -303,12 +300,6 @@ function captureClosure(array $byName, callable $capturesOf): array
  */
 function captureMeta(array $byName): array
 {
-    // The direct captures are read from the tree, with the same rule
-    // `FunctionDecl::with()` applies, so a declaration whose stored vector went stale (a body
-    // rewritten in place, and a capture vector left beside it) cannot publish a layout its body
-    // does not use. Two computations of the same fact is how legalization used to reach a round
-    // that kept moving a capture between two sibling lambdas: the stale vector seeded round 0,
-    // and the rewrite, reading the body, kept undoing it.
     return captureClosure(
         $byName,
         static fn (IR\FunctionDecl $function): array => \Moggi\IR\Visit\freeLocalsInBlock(

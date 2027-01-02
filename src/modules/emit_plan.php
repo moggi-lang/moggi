@@ -302,9 +302,6 @@ function planEmission(
             continue;
         }
 
-        // A namespace may be named like a keyword; an import alias may not, so
-        // the alias the plan publishes is the one both the `use` line and the
-        // references use.
         $alias = $target->backendId === 'php' ? phpNamespaceAlias($asName) : $asName;
         $moduleAsNames[$namespace] = $alias;
         $namespaceUseLines[] = "{$namespace} as {$alias}";
@@ -353,11 +350,6 @@ function planEmission(
         }
     }
 
-    // A local declaration shadows an import of the same name, and a qualified
-    // import's call sites name the qualified symbol directly. Keep the local
-    // spelling out of the external table so call and partial emission do not
-    // resolve it to the imported function. Imported constructors stay in the
-    // table: a constructor pattern or value may legitimately name one.
     $externalFns = \array_diff_key(
         $externalFns,
         $localFnNames,

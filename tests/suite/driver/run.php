@@ -313,7 +313,6 @@ function warmSharedCache(array $backends): void
     $missing = [];
     foreach ($backends as $backend) {
         if (! libBackendTreeReady($projectRoot, $backend)) {
-            suiteEcho(renderLibWarmupStart($backend, $multiBackend));
             $missing[] = $backend;
         }
     }
@@ -328,26 +327,21 @@ function warmSharedCache(array $backends): void
         gc_collect_cycles();
     }
 
-    $startedAt = \microtime(true);
-    $built = [];
-
     // Run the builds in this process one after another: each build is already isolated in a child
     // process by `writeLibBackendOutputs()`, and an in-process `pcntl_fork()` crashes this PHP
     // runtime at shutdown when a child exits.
     foreach ($missing as $backend) {
+        suiteEcho(renderLibWarmupStart($backend, $multiBackend));
+        $startedAt = \microtime(true);
         $wasBuilt = false;
         try {
             writeLibBackendOutputs($projectRoot, $backend, $wasBuilt);
         } catch (\Throwable) {
         }
+        $elapsed = \microtime(true) - $startedAt;
         if ($wasBuilt || libBackendTreeReady($projectRoot, $backend)) {
-            $built[] = $backend;
+            suiteEcho(renderLibWarmupDone($backend, true, $elapsed, $multiBackend));
         }
-    }
-
-    $elapsed = \microtime(true) - $startedAt;
-    foreach ($built as $backend) {
-        suiteEcho(renderLibWarmupDone($backend, true, $elapsed, $multiBackend));
     }
 
     \Moggi\Modules\ProjectCache::clearCheckedModules();
@@ -358,22 +352,45 @@ function warmSharedCache(array $backends): void
 
 
 /**
- * Elaborate the standard library for the targets the harness does not run, too.
+ * Elaborate the standard library for each managed target the selection needs.
  *
- * A case compiles fixtures for jvm and dotnet, and the first compile for a target in a fresh cache
- * elaborates that target's whole dependency closure and writes ~200 MB of products. Every worker
- * that reaches such a case at the same time pays it again, so it is paid once here instead.
+ * A selected case may target jvm or dotnet, or a script case may mention one. The first compile
+ * for such a target in a fresh cache elaborates its whole dependency closure and writes ~200 MB of
+ * products. Every worker that reaches that case at the same time pays it again, so it is paid once
+ * here instead.
  */
-function warmBackendModuleProducts(): void
-{
+function warmBackendModuleProducts(
+    array $cases,
+    array $backends,
+    array $pathFilters,
+    array $groups,
+): void {
     if (! \Moggi\Cache\cacheEnabled()) {
         return;
     }
 
+    $needed = [];
+    foreach ($backends as $backend) {
+        if ($backend === 'jvm' || $backend === 'dotnet') {
+            $needed[$backend] = true;
+        }
+    }
+    foreach (selectCases($cases, $pathFilters, $groups, $backends[0] ?? 'php') as $case) {
+        if (! $case->scriptCase) {
+            continue;
+        }
+        foreach ($case->warmupBackends as $target) {
+            $needed[$target] = true;
+        }
+    }
+    if ($needed === []) {
+        return;
+    }
+
     $missing = [];
-    foreach (['jvm', 'dotnet'] as $backend) {
-        $tree = \Moggi\Cache\cacheBaseDir() . '/compile/' . $backend . '/libraries';
-        if (\Moggi\Paths\globPaths($tree . '/*') === []) {
+    foreach (\array_keys($needed) as $backend) {
+        $marker = \Moggi\Cache\cacheBaseDir() . '/compile/' . $backend . '/.warm-complete';
+        if (! \is_file($marker)) {
             $missing[] = $backend;
         }
     }
@@ -393,11 +410,8 @@ function warmBackendModuleProducts(): void
     }
 
     $multiBackend = \count($missing) > 1;
-    foreach ($missing as $backend) {
-        suiteEcho(renderLibWarmupStart($backend, $multiBackend));
-    }
 
-    $warm = static function (string $backend) use ($source): void {
+    $warm = static function (string $backend) use ($source): bool {
         try {
             $libDir = \Moggi\Modules\bundledStdlibLibPath();
             $libDirs = $libDir === null ? [] : [$libDir];
@@ -410,21 +424,28 @@ function warmBackendModuleProducts(): void
                 $files,
             );
             \Moggi\Modules\compileProjectBoth($files, $projectDir, $context, false, false);
+
+            return true;
         } catch (\Throwable) {
+            return false;
         }
     };
-
-    $startedAt = \microtime(true);
 
     // Keep the warm-up in this process instead of `pcntl_fork()`: this PHP runtime crashes at
     // shutdown after a forked child exits, and the warm-up is only two small library elaborations.
     foreach ($missing as $backend) {
-        $warm($backend);
-    }
-
-    $elapsed = \microtime(true) - $startedAt;
-    foreach ($missing as $backend) {
-        suiteEcho(renderLibWarmupDone($backend, true, $elapsed, $multiBackend));
+        suiteEcho(renderLibWarmupStart($backend, $multiBackend));
+        $startedAt = \microtime(true);
+        $warmOk = $warm($backend);
+        $elapsed = \microtime(true) - $startedAt;
+        $tree = \Moggi\Cache\cacheBaseDir() . '/compile/' . $backend . '/lib';
+        $marker = \Moggi\Cache\cacheBaseDir() . '/compile/' . $backend . '/.warm-complete';
+        $ready = $warmOk && \Moggi\Paths\globPaths($tree . '/*') !== [];
+        if ($ready) {
+            @\mkdir(\dirname($marker), 0777, true);
+            $ready = @\file_put_contents($marker, '') !== false;
+        }
+        suiteEcho(renderLibWarmupDone($backend, $ready, $elapsed, $multiBackend));
     }
 
     @\unlink($source);
@@ -501,7 +522,7 @@ function runSelection(array $cases, array $backends, array $pathFilters): int
             $backends,
             selectionRunsProgram($cases, $pathFilters, $testArgs['groups']),
         ));
-        warmBackendModuleProducts();
+        warmBackendModuleProducts($cases, $backends, $pathFilters, $testArgs['groups']);
     }
 
     $lastBackend = null;

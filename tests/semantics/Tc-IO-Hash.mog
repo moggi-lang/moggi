@@ -1,7 +1,7 @@
 module Tc.IO.Hash
 
 import Moggi.Internal.IO
-import System.IO.Base (IO)
+import System.IO (IO)
 
 -- IO# is the primitive (Moggi.Internal.IO); IO is the public type synonym (System.IO).
 -- Both are accepted in signatures; internal types normalize to IO.

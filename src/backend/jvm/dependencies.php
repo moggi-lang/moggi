@@ -259,9 +259,6 @@ function mergeJarClassEntries(string $jarPath, array &$classes, array &$resource
                 continue;
             }
             if (\str_starts_with($name, 'META-INF/')) {
-                // `module-info.class` and the `versions/N/` half of a
-                // multi-release jar are not loadable from this flat artifact,
-                // and every jar that has them would collide on the name.
                 if (\str_starts_with($name, 'META-INF/services/')) {
                     mergeVendorServiceFile($resources, $name, (string) $zip->getFromIndex($i));
                 }
@@ -269,9 +266,6 @@ function mergeJarClassEntries(string $jarPath, array &$classes, array &$resource
                 continue;
             }
             if (! \str_ends_with($name, '.class')) {
-                // A jar's other entries are its resources: a binding that loads
-                // a native library or a data file out of its own jar needs them
-                // in the artifact. First jar wins on a shared path.
                 if (! isset($resources[$name])) {
                     $resources[$name] = (string) $zip->getFromIndex($i);
                 }

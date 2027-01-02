@@ -325,8 +325,6 @@ function lowerIoSequence(array $stmts, LowerCtx $ctx): bool
                 return true;
             })(),
             \Moggi\IR\IoStatementKind::Bind => (function () use ($stmt, $last, $ctx): bool {
-                // Only the tail may answer with the action itself; a bind that is
-                // not last has to run and continue.
                 $result = lowerIoReturnOrAction($stmt->expr, $ctx, isTail: $last);
                 if ($result === null) {
                     return false;
@@ -821,8 +819,6 @@ function callYieldsAction(IoCall $call, LowerCtx $ctx, ?Ast\AstNode $expr = null
         return false;
     }
 
-    // A cross-module action reference is qualified in the IR; the interface
-    // publishes its facts under the imported name.
     $entry = unqualifiedActionEntry($call->callee);
     if (isset($ctx->actionReturningEntries[$call->callee])
         || ($entry !== null && isset($ctx->actionReturningEntries[$entry]))) {
@@ -1113,11 +1109,6 @@ function resolveIoActionCalleeName(Ast\AstNode $fnExpr, LowerCtx $ctx): ?string
     }
 
     if ($base instanceof Ast\Variable) {
-        // A call to a declaration of another module is emitted under its origin.
-        // It may be re-checked here without being imported here (a class default
-        // body, a class-scope helper), so the bare spelling names no emitted
-        // function: PHP resolves an un-imported bare call to null, or to a local
-        // declaration of the same name.
         $origin = crossModuleOrigin($base, $ctx);
         if ($origin !== null) {
             return $origin;

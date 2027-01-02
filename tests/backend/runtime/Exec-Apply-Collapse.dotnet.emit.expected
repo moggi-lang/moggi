@@ -265,7 +265,7 @@ match_end_V2:
 .method public hidebysig static object '__w_main'() cil managed
 {
   .maxstack 64
-  .locals init (object V0, object V1, object V2, object V3, object V4, object V5, object V6, object V7, object V8, object V9, object V10, object V11, object V12, object V13, object V14, object V15, object V16, object V17)
+  .locals init (object V0, object V1, object V2, object V3, object V4, object V5, object V6, object V7, object V8, object V9, object V10, object V11, object V12, object V13, object V14, object V15, object V16, object V17, object V18)
   .line 56, 56 : 8, 8 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   .line 57, 57 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldc.i4.3
@@ -329,20 +329,23 @@ match_end_V2:
   call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 6
   .line 59, 59 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
+  call object Moggi.Main::'stepwise'()
+  stloc.s 7
+  .line 59, 59 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldloc.1
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Main::'stepwise'()
+  ldloc.s 7
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 7
-  .line 59, 59 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
-  ldloc.s 7
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 8
+  .line 59, 59 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
+  ldloc.s 8
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 9
   .line 60, 60 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldc.i4.1
   ldnull
@@ -353,7 +356,7 @@ match_end_V2:
   ldc.i8 40
   call object Moggi.Rt.RT::BoxInt(int64)
   call object Moggi.Main::'twice'(object, object)
-  stloc.s 9
+  stloc.s 10
   .line 60, 60 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldloc.1
   ldstr "show"
@@ -361,14 +364,14 @@ match_end_V2:
   newarr object
   dup
   ldc.i4.0
-  ldloc.s 9
+  ldloc.s 10
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 10
-  .line 60, 60 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
-  ldloc.s 10
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 11
+  .line 60, 60 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
+  ldloc.s 11
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 12
   .line 61, 61 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldc.i4.1
   ldnull
@@ -385,7 +388,7 @@ match_end_V2:
   ldc.i8 7
   call object Moggi.Rt.RT::BoxInt(int64)
   call object Moggi.Main::'compose'(object, object, object)
-  stloc.s 12
+  stloc.s 13
   .line 61, 61 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldloc.1
   ldstr "show"
@@ -393,21 +396,21 @@ match_end_V2:
   newarr object
   dup
   ldc.i4.0
-  ldloc.s 12
+  ldloc.s 13
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 13
-  .line 61, 61 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
-  ldloc.s 13
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 14
+  .line 61, 61 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
+  ldloc.s 14
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 15
   .line 62, 62 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldc.i8 0
   call object Moggi.Rt.RT::BoxInt(int64)
   ldc.i8 4
   call object Moggi.Rt.RT::BoxInt(int64)
   call object Moggi.Main::'countdown'(object, object)
-  stloc.s 15
+  stloc.s 16
   .line 62, 62 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
   ldloc.1
   ldstr "show"
@@ -415,14 +418,14 @@ match_end_V2:
   newarr object
   dup
   ldc.i4.0
-  ldloc.s 15
+  ldloc.s 16
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 16
-  .line 62, 62 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
-  ldloc.s 16
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 17
+  .line 62, 62 : 3, 3 'tests/backend/runtime/Exec-Apply-Collapse.mog'
+  ldloc.s 17
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 18
   ldnull
   ret
   ldnull

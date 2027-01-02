@@ -357,11 +357,6 @@ function treeSpans(string $source, array $tokens, array $lineStarts): array
         if ($kind === 'pragma' || $kind === 'doc_comment' || $kind === 'doc_trailing') {
             $lineEnd = \strpos($source, "\n", $start);
             $end = $lineEnd === false ? $length : $lineEnd;
-            // A line doc absorbs the `--` continuation lines under it into one
-            // token, and the tree is what prints them. Spanning only the first
-            // line left the rest outside, so the scan read them as plain comments
-            // and the printer wrote the doc out twice: once from the tree, once as
-            // trivia.
             for ($n = \substr_count($token->lexeme, "\n"); $n > 0; --$n) {
                 $next = $end >= $length ? false : \strpos($source, "\n", $end + 1);
                 $end = $next === false ? $length : $next;

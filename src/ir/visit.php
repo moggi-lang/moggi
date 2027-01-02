@@ -338,9 +338,12 @@ function moduleUsesMoggiRuntime(IR\Module $module): bool
         'exceptionDisplay#' => true,
         'exceptionShow#' => true,
         'exceptionType#' => true,
+        'exceptionBacktraceDesired#' => true,
         'exceptionClearContext#' => true,
         'exceptionContext#' => true,
         'exceptionAddContext#' => true,
+        'exceptionAddContextText#' => true,
+        'exceptionContextDisplay#' => true,
     ];
     $visitOperand = static function (IR\Operand $operand) use ($noteForeignPath, $runtimeIntrinsics, &$found): void {
         if ($operand instanceof IR\ForeignCall) {
@@ -573,8 +576,6 @@ function freeLocalsInItems(array $items, array $bound, array &$free): void
             continue;
         }
         if ($item instanceof IR\IoAssignAction) {
-            // The result operand is evaluated in the box body's scope, so a
-            // local bound inside the body is not free in that result.
             freeLocalsInItems([...$item->body->items, new IR\Ret($item->result)], $bound, $free);
 
             continue;

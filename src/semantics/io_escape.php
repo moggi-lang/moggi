@@ -26,9 +26,6 @@ function analyze(Ast\Program $program): Ast\Program
         }
 
         $returnsIo = functionReturnsIo($item->type) || returnsMonadicValue($item->type);
-
-        // Every `IO` expression carries a form, wherever it sits: an action is a
-        // value, so one can be held inside a body whose type is not `IO`.
         walkElaboration($item->body, static function (Ast\AstNode $node): void {
             if (isIoStatementExpression($node) && $node->ioForm === null) {
                 annotateIoBodies($node);

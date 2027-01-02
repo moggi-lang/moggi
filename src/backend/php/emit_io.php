@@ -62,9 +62,6 @@ function emitIoAssignAction(EmitEnv $env, IR\IoAssignAction $stmt, int $indent):
         }
     };
     $collectAssigned($body);
-    // A match arm's pattern binders are locals of the body too. Once the optimizer folds
-    // `let x = __fieldN(s)` into `arm Con x`, they are no longer `let` statements the walk
-    // above sees, and counting them as captures would close over an unset variable.
     $assignedLocals += IR\Visit\boundLocalsInBlock($body);
 
     $captured = [];

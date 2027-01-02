@@ -694,11 +694,6 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
         }
     }
 
-    // A body can name a family declared further down the same file, and an
-    // imported one too, so the closure is taken once here, after every local
-    // declaration is exposed. The lookup is every local synonym plus the ones
-    // the imports select; imports themselves stay out of `$available` until an
-    // export item asks for one.
     $supportSources = $available['typeSynonyms'];
     if ($supportSources !== []) {
         foreach ($program->imports as $import) {
@@ -724,15 +719,9 @@ function collectExportsUncached(Ast\Program $program, array $localTypes, array $
         $available['typeSynonyms'][$availableName]['support'] = $support;
     }
 
-    // An export list may name an entity through the module it comes from:
-    // `module M (Util.formatException)`, or with the defining module's own path
-    // (`Test.MSpec.Core.Spec.Monad.Spec`). The qualifier says where the name
-    // comes from, not what it is called, so the entity is resolved through the
-    // matching import and exported under its own name.
     if ($program->exports !== null) {
         foreach ($program->exports as $index => $item) {
             $exportName = $item['name'] ?? null;
-            // `module Data.Array.MArray` names a module, not an entity in one.
             if (($item['tag'] ?? '') === 'module') {
                 continue;
             }
@@ -913,7 +902,6 @@ function addExportedModule(
     }
 
     foreach ($program->imports as $import) {
-        // `module A` re-exports what `import M as A` brought in.
         if (Ast\moduleName($import->path) !== $target && $import->asName !== $target) {
             continue;
         }
@@ -922,8 +910,6 @@ function addExportedModule(
         }
 
         $matched = true;
-        // The re-exported module is the import's module, even when the export
-        // list names it through the alias.
         $targetModule = Ast\moduleName($import->path);
         if (! isset($units[$targetModule])) {
             throw new TypeError("unknown module `{$targetModule}`");
@@ -937,11 +923,6 @@ function addExportedModule(
             $targetModule,
         );
         $selected = selectImportedNames($import, $targetExports);
-        // Several imports may share one alias (`import A as Imports`,
-        // `import B as Imports`), so a `module Imports` re-export meets the same
-        // type-level entity more than once. One entity named twice is one
-        // export; a value is left to the strict merge, which still reports two
-        // different `foo`s.
         foreach (['data', 'typeSynonyms', 'patternSynonyms', 'classes', 'classAssociatedTypes', 'ambientTypes'] as $table) {
             foreach (\array_keys($selected[$table] ?? []) as $name) {
                 if (isset($exports[$table][$name])) {
@@ -1081,9 +1062,6 @@ function mergeSelectedIntoExportsStrict(
 
     foreach ($selected['data'] as $name => $info) {
         if (isset($exports['data'][$name])) {
-            // The same type reached through two imports (a module re-export of
-            // several aliases, say) is one export; the entries need only carry
-            // the same content, not the same key order.
             if ($exports['data'][$name] == $info) {
                 continue;
             }
@@ -1118,8 +1096,6 @@ function mergeSelectedIntoExportsStrict(
         $exports['patternSynonyms'][$name] = $definition;
     }
 
-    // Classes and ambient types are type-level entities of their own, so a
-    // `module M` re-export has to carry them, not only their methods.
     foreach ($selected['classes'] ?? [] as $name => $methods) {
         if (isset($exports['classes'][$name])) {
             if ($exports['classes'][$name] === $methods) {
@@ -1202,9 +1178,6 @@ function mergeImportExportsIntoAvailable(array &$available, array $imports, arra
             mergeIntoExports($available, $selected, $moduleName);
         }
 
-        // `import M as A` reaches names both unqualified and as `A.x`, and an
-        // import list after the alias (`import M as A (x)`) keeps that: the list
-        // says which names, the alias says under which prefix as well.
         if ($import->asName !== null) {
             $available['qualifiedModules'][$import->asName] = $targetName;
             $available['moduleAsNames'][$target['namespace']] = $import->asName;
@@ -1446,9 +1419,6 @@ function addExportedType(
             throw exportError("duplicate export `{$name}` in module `{$moduleName}`", $item, $unit);
         }
 
-        // Every synonym entry carries its closure by the time it is exported:
-        // a local one from `collectExportsUncached`, an imported one from the
-        // module that declared it.
         $exports['typeSynonyms'][$name] = $available['typeSynonyms'][$name];
 
         $children = $item['children'] ?? ['mode' => 'none', 'names' => []];
@@ -1485,9 +1455,6 @@ function addExportedType(
         $classMethods = classMethodsFromUnits($units, $name);
     }
     if ($classMethods !== null) {
-        // An associated type is a class child too: Haskell lets a module write
-        // `C (AssocType)`, and the name arrives with the class rather than as a
-        // value, so it is exportable but not added to the value environment.
         $associatedTypes = $available['classAssociatedTypes'][$name] ?? classAssociatedTypesForExport($program, $name);
         if ($associatedTypes === null) {
             $associatedTypes = classAssociatedTypesFromUnits($units, $name);
@@ -1535,9 +1502,6 @@ function addExportedType(
  */
 function isBuiltinKindExportName(string $name): bool
 {
-    // `Symbol` is the compiler's kind of type-level strings: a signature writes
-    // `(s :: Symbol)` without importing anything, so `GHC.TypeLits` re-exports
-    // the name the way `Data.Kind` re-exports `Type`.
     return $name === 'Type' || $name === 'Symbol';
 }
 
@@ -1997,11 +1961,6 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
                 $selected['data'][$name] = $info;
                 continue;
             }
-
-            // Hiding the type constructor does not hide its constructors or
-            // field selectors. A record update through a visible field still
-            // needs this declaration's field order and constructor arity, but
-            // the type name itself must stay out of unqualified type scope.
             foreach ([
                 ...\array_keys($info['constructors'] ?? []),
                 ...\array_keys($info['fieldSelectors'] ?? []),
@@ -2032,9 +1991,6 @@ function selectImportedNames(Ast\ImportDecl $import, array $exports): array
                 $selected['constructorRenames'][$alias] = $canonical;
             }
         }
-
-        // A class is a type-level entity of its own: `module M` must re-export
-        // it, not just its methods.
         foreach ($exports['classes'] ?? [] as $name => $methods) {
             if (! isset($hiding[$name])) {
                 $selected['classes'][$name] = $methods;

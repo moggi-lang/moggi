@@ -119,9 +119,6 @@ function parsePatternApplication(ParserState $state): Ast\AstNode
  */
 function parsePatternAtom(ParserState $state): Ast\AstNode
 {
-    // A negative numeric literal, `-1`: Haskell reads the sign as part of the
-    // literal in a pattern, so `f (-1) = …` matches one value rather than
-    // applying a negation.
     if (isAt($state, TokenKind::Op, 0, '-') && isAt($state, TokenKind::Integer, 1)) {
         $minus = advance($state);
         $token = advance($state);
@@ -160,10 +157,6 @@ function parsePatternAtom(ParserState $state): Ast\AstNode
 
         return spanned(new Ast\PatWild(), $token);
     }
-
-    // `x@p`: the name binds the whole value and `p` matches that same value.
-    // Haskell puts the sub-pattern at atom level, so `x@(Just y)` needs its
-    // parentheses while `x@y` does not.
     if (isAt($state, TokenKind::VarId) && isAt($state, TokenKind::Op, 1, '@')) {
         $token = advance($state);
         advance($state);

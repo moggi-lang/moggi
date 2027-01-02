@@ -507,7 +507,7 @@ match_end_V0:
   call int64 Moggi.Rt.RT::UnboxInt(object)
   add
   call object Moggi.Rt.RT::BoxInt(int64)
-  call object Moggi.Data.Maybe::'Just'(object)
+  call object Moggi.Moggi.Internal.Base::'Just'(object)
   ret
   ldnull
   ret
@@ -525,7 +525,7 @@ match_end_V0:
   call int64 Moggi.Rt.RT::UnboxInt(object)
   add
   call object Moggi.Rt.RT::BoxInt(int64)
-  call object Moggi.Data.Maybe::'Just'(object)
+  call object Moggi.Moggi.Internal.Base::'Just'(object)
   ret
   ldnull
   ret

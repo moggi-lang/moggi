@@ -54,11 +54,11 @@ module
       t24 = dict_call __ev_Monad_2->>>=(m, partial λ9(__ev_Applicative_1))
       ret t24
   function maybeDemo()
-      t25 = call Data.Maybe::Just(41)
+      t25 = call Moggi.Internal.Base::Just(41)
       t26 = call maybeDo(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, t25)
       ret t26
   function maybeNothing()
-      t27 = call maybeDo(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Data.Maybe::Nothing)
+      t27 = call maybeDo(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Moggi.Internal.Base::Nothing)
       ret t27
   function eitherDo(__ev_Functor, __ev_Applicative_1, __ev_Monad_2, m)
       t29 = dict_call __ev_Monad_2->>>=(m, partial λ10(__ev_Applicative_1))

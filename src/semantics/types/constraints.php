@@ -271,10 +271,6 @@ function assertTypeErrorMessageArgument(TypeCheckState $state, Ast\TypeApp $cons
 
     $message = prune($state, astType($state, $constraint->args[0]));
     $expected = new Kinds\KCon('ErrorMessage');
-
-    // A message written as a bare variable (`forall m. TypeError m => …`) gets
-    // its kind from this position, as it does in GHC; nothing else in the
-    // signature can fix it.
     if ($message instanceof TVar && ! isset($state->varKinds[$message->name])) {
         $state->varKinds[$message->name] = $expected;
 
@@ -297,10 +293,6 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
         if ($constraint instanceof Ast\TypeForall) {
             $constraint = openQuantifiedConstraint($state, $constraint, $at);
         }
-
-        // A synonym over an equality (`type IsDivisibleBy8 n = IsDiv8 n n ~
-        // 'True`) names a constraint: replace it with the constraint it stands
-        // for and read that, exactly as GHC expands a constraint synonym.
         $expanded = expandConstraintSynonym($state, $constraint, $at);
         if ($expanded !== null) {
             $parsed = [...$parsed, ...parseConstraints($state, [$expanded], $at)];
@@ -338,13 +330,6 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
 
             continue;
         }
-
-        // `TypeError msg` names a family of kind `Constraint`, not a class: it
-        // has no dictionary, so a context that names it can never be satisfied
-        // by a caller. GHC checks a written signature's constraints when it
-        // checks the binding and reports the message there, and so does this.
-        // (An instance context is different -- instances are not checked for
-        // satisfiability -- and is handled by the instance code.)
         if (isTypeErrorMessageConstraint($state, $constraint)) {
             $message = assertTypeErrorMessageArgument($state, $constraint, $at ?? $constraint);
 
@@ -373,11 +358,6 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
         $savedVarKinds = [];
         foreach ($classInfo['params'] as $j => $param) {
             $savedVarKinds[$param['name']] = $state->varKinds[$param['name']] ?? null;
-            // A parameter written `(f :: k -> Type)` publishes a generalised
-            // kind; this constraint is one use of it, so it reads an
-            // instantiation of its own. Storing the declaration's own variable
-            // would let the first use fix the class to one kind
-            // (`TestEquality SSymbol` would then reject `SChar`).
             $state->varKinds[$param['name']] = Kinds\instantiateKindVars(
                 $state,
                 Kinds\classParamKind($state, $param, $at),
@@ -491,10 +471,6 @@ function assertEqualityConstraintHolds(
     if (\count($constraint->args) !== 2) {
         throw typeFail($state, 'an equality constraint compares exactly two types', $at ?? $constraint);
     }
-
-    // A family application on either side is reduced where it is written, as it
-    // is in any other type: `(3 <=? 5) ~ 'True` has to see `Compare 3 5`
-    // answer before the two sides can meet.
     $left = normalizeType($state, instantiateContextArg($state, $constraint->args[0], $headVars));
     $right = normalizeType($state, instantiateContextArg($state, $constraint->args[1], $headVars));
 
@@ -1894,12 +1870,8 @@ function resolveProjectInstanceContextEvidence(
         return [];
     }
 
-    /** @var array<string, Type> $headVars */
     $headVars = $match['mapping']['__headVars'] ?? [];
     $allowUnknownContextTypes = ($match['instance']['viaDeriving'] ?? false) !== true;
-    // The instance applies, but its `TypeError` context says why the program
-    // should not have reached it. The message is the diagnostic: GHC reports the
-    // custom text at the use site instead of "no instance", and so does this.
     foreach ($match['instance']['constraints'] ?? [] as $constraintAst) {
         if (! isTypeErrorMessageConstraint($state, $constraintAst)) {
             continue;
@@ -2140,9 +2112,6 @@ function improveConstraintFromInstances(
     foreach ($wanted->args as $arg) {
         $args[] = prune($state, $arg);
     }
-
-    // A dependency decides its positions only when every position it reads from
-    // is known: `a b -> c` says nothing about `c` while `b` is open.
     $usable = [];
     foreach ($fundeps as $fundep) {
         $known = true;
@@ -2157,10 +2126,6 @@ function improveConstraintFromInstances(
     if ($usable === []) {
         return;
     }
-
-    // An instance is a candidate when it agrees at every position the wanted
-    // already fixes (`C Int String` at `C Int b`); the open ones are what the
-    // dependency is asked to name.
     $candidates = [];
     foreach ($state->projectInstancesByClass[$wanted->class] ?? [] as $instance) {
         $instanceHead = $instance['instanceHead'] ?? null;
@@ -2190,11 +2155,6 @@ function improveConstraintFromInstances(
             $candidates[] = [$instance, $bindings];
         }
     }
-
-    // Two instances that agree where the wanted is fixed but not at a position a
-    // dependency decides are a contradiction in the instance table, and
-    // unification cannot be undone, so this pass picks no side: the ordinary
-    // search reports the constraint.
     if (\count($candidates) !== 1) {
         return;
     }
@@ -2202,10 +2162,6 @@ function improveConstraintFromInstances(
     [$instance, $bindings] = $candidates[0];
     $instanceHead = $instance['instanceHead'];
     $instanceArgs = $instanceHead instanceof Ast\TypeApp ? $instanceHead->args : [$instanceHead];
-
-    // Every decided position is checked before any of them is bound: unification
-    // cannot be undone, so a later position that disagrees must not leave an
-    // earlier one committed.
     $saved = $state->subst;
     try {
         bindFundepPositions($state, $usable, $args, $instanceArgs, $bindings);

@@ -1004,10 +1004,6 @@ function normalizeApplyStmt(IR\Stmt $stmt, CallableTable $table, array $paramAri
  */
 function specializePartialReturnFunction(IR\FunctionDecl $function, array $captures = [], ?CallableTable $table = null): IR\FunctionDecl
 {
-    // Importers bind a top-level source declaration to the runtime arity
-    // published from its source parameters. Absorbing a returned partial into
-    // new parameters would change that arity behind their back, so only
-    // compiler-generated callables may be specialized this way.
     if ($function->shape->kind === IR\FunctionKind::Source) {
         return $function;
     }

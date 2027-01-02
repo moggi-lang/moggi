@@ -108,7 +108,6 @@ function runRun(array $argv): int
 
     $positional = $options['positionals'][0] ?? null;
 
-    // A target is a name; a source path is the two-command workflow's job.
     if ($positional !== null && (\is_dir($positional) || \is_file($positional))) {
         \fwrite(
             STDERR,
@@ -154,25 +153,13 @@ function runPackageTarget(?string $requested, array $options): int
         $static = (bool) $options['static'] || ($target['block']['static'] ?? false);
         $musl = (bool) $options['musl'] || ($target['block']['musl'] ?? false);
 
-        // Every source-dir is a root, the entry's own included: a test suite
-        // imports its sibling modules (`Builder`, `Char8`, …) from the
-        // directory its entry module lives in.
         $localRoots = \array_map(
             static fn (string $directory): string => \rtrim($root, '/') . '/' . \trim($directory, '/'),
             \array_merge($target['block']['sourceDirs'], $descriptor['lib']['sourceDirs']),
         );
-        // Dependency roots come first: the compiler takes the first root that
-        // carries a package descriptor as the standard library, and `base` has
-        // to be that root — with the package's own `src` first, `base`'s modules
-        // become ordinary extra roots and their mutual imports stop resolving
-        // on a cold cache.
         $dependencyRoots = besideDependencyRoots($root, $descriptor);
         $libraryRoots = \array_merge($dependencyRoots, $localRoots, $options['lib']);
 
-        // Pin the standard library the way the harness does. Unpinned, the
-        // compiler discovers whichever library package it finds first while
-        // walking up from a source file — inside a package that is the package
-        // itself, and `base`'s own imports then stop resolving.
         $stdlib = \dirname($root) . '/base/src';
         if (\is_dir($stdlib)) {
             Modules\setStdlibLibPath($stdlib);
@@ -350,11 +337,6 @@ function besideDependencyRoots(string $root, array $descriptor): array
         }
         $seen[$name] = true;
 
-        // `base` is the standard library, and the compiler already resolves it:
-        // it discovers the checkout beside the package, or falls back to the one
-        // it bundles. Passing it as a `--lib` root instead hides it — a root is
-        // what a `--lib` argument names, the stdlib is not one — and every one of
-        // its own imports then fails to resolve.
         if ($name === 'base') {
             continue;
         }

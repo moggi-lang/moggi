@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: jvm dotnet
+
 /**
  * Native stack frames can name source lines only if the backends emit the
  * metadata: JVM `LineNumberTable` and `SourceFile`, .NET IL `.line` sequence

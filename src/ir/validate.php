@@ -88,8 +88,6 @@ function validateFunctionList(array $functions, string $pass, string $source): v
  */
 function validateCallableLayouts(IR\Module $module, string $pass, array $importedArities = []): void
 {
-    // A constructor this module declares shadows any imported constructor that
-    // has the same bare name; its call is not an imported entry.
     foreach ($module->data as $decl) {
         foreach ($decl->constructors as $ctor) {
             unset($importedArities[$ctor->name]);

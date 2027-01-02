@@ -271,11 +271,6 @@ function prepareProject(
         }
 
         $contentKey = $units[$moduleName]['contentKey'] ?? null;
-        // One key, computed once, from the fact prepare recorded: the program a
-        // module is *lowered* from decides `declaresForeign` in
-        // {@see PreparedProject::program()}, and a `-- |`-triggered reparse can
-        // replace the program between the check and the write. Recomputing it at
-        // the write site is how a product ends up under a key nothing reads.
         $productKey = $contentKey === null ? null : $context->moduleProductKey(
             $moduleName,
             $contentKey,
@@ -406,11 +401,6 @@ function prepareProject(
                 $context->backendId,
             );
         }
-
-        // Release only a product that is *on disk*: the program is dropped from
-        // memory here, so `program()` will read this very entry back, and a
-        // product that was not written (or was pruned) would make the lowering
-        // of a module the check just finished impossible.
         $releasable = $releaseChecked && $productKey !== null
             && isset($units[$moduleName]['cacheRelPath'])
             && \is_file(Cache\modulePath(
@@ -1147,11 +1137,6 @@ function ensureUnitProgram(array &$units, string $moduleName, array $importedPat
     $unit['program'] = $program;
     $unit['parsed'] = true;
     unset($unit['tokens']);
-    // Recorded where the program appears, once per unit: a module parsed lazily
-    // during the check (not in the initial full-parse list) would otherwise reach
-    // its product write with the fact still unset, be written under the
-    // un-suffixed key, and then have `withoutParsedPrograms()` record `true` and
-    // send `program()` to the host-suffixed key for a product nobody wrote.
     $unit['declaresForeign'] ??= programDeclaresForeign($program);
 }
 
@@ -1173,10 +1158,6 @@ function appendSyntheticUnitDecls(Ast\Program $program, array $unit): void
         }
     }
     if ($literalInstances !== []) {
-        // Before the declarations that use them: an instance is committed to
-        // the checker's table when its declaration is reached, so one placed
-        // after the body that needs it could not discharge that body's
-        // constraint.
         $program->items = [...$literalInstances, ...$program->items];
     }
 
@@ -1294,9 +1275,6 @@ function synthesizeKnownLiteralInstances(array &$units): void
     if ($available === []) {
         return;
     }
-
-    // A literal whose instance the source writes keeps that instance; the
-    // synthesized one would be a duplicate of it.
     $written = [];
     foreach ($units as $unit) {
         $program = $unit['program'] ?? null;
@@ -1342,8 +1320,6 @@ function synthesizeKnownLiteralInstances(array &$units): void
             if ($moduleName === $info['module']) {
                 $needsImport = false;
             } elseif (isset($dependents[$kind][$moduleName])) {
-                // The class module reaches this one, so importing it back
-                // would close an import cycle.
                 continue;
             }
 
@@ -1446,9 +1422,6 @@ function knownLiteralHeadKey(string $class, Ast\TypeNode $head): ?string
     if (! $known) {
         return null;
     }
-
-    // An instance declaration keeps the class apart from its head, so the head
-    // of `instance KnownNat 5` is the literal itself.
     $argument = $head;
     if ($argument instanceof Ast\TypeApp && \count($argument->args) === 1) {
         $argument = $argument->args[0];

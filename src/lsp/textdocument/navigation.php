@@ -141,13 +141,11 @@ function svcTypeDefinition(AnalysisService $svc, string $uri, array $pos): mixed
     $comp = lspPosToCompiler($analysis->source, $pos);
     $node = findNodeAt($analysis->program, $comp['line'], $comp['col']);
     $typeName = null;
-    if ($node !== null && $node->inferredType !== null) {
-        $t = $node->inferredType;
-        if ($t instanceof Ast\TypeCon) {
-            $typeName = $t->name;
-        } elseif ($t instanceof Ast\TypeApp && $t->con instanceof Ast\TypeCon) {
-            $typeName = $t->con->name;
-        }
+    $nodeType = $node?->inferredType ?? $node?->type ?? null;
+    if ($nodeType instanceof Ast\TypeCon) {
+        $typeName = $nodeType->name;
+    } elseif ($nodeType instanceof Ast\TypeApp && $nodeType->con instanceof Ast\TypeCon) {
+        $typeName = $nodeType->con->name;
     }
     if ($node instanceof Ast\ConstructorRef) {
         $typeName = $node->name;
@@ -406,7 +404,6 @@ function findModuleDeclByName(AnalysisService $svc, ?string $module, string $nam
             return $hit;
         }
     }
-
     return null;
 }
 
@@ -452,8 +449,7 @@ function findTypeDeclForName(AnalysisService $svc, ?string $module, string $name
             return $hit;
         }
     }
-
-    return null;
+    return $svc->projectTypeDeclForName($name);
 }
 
 /**

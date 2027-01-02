@@ -237,9 +237,6 @@ function optimize(Module $module, ?Facts $owner = null): Module
             static fn (array $fns): array => legalizeCallables($fns, false, $publishedBeforeFinalFolds),
             false,
         );
-
-        // A lifted recall overwrites capture slots that are only final once the
-        // last partial rewrite and legalization have run, so convert them here.
         $functions = PassCheckpoints\runOnFunctions(
             'tail-recursion-final',
             $module,
@@ -277,8 +274,6 @@ function optimizeFunctionEarly(FunctionDecl $function, Model $effects, Facts $fa
 
     $body = cseBlock($body, $effects);
     $body = dceBlock($body, $effects);
-    // A lifted callable's recall also overwrites its capture prefix, which only
-    // settles after the partial-application rewrites; the final pass owns it.
     if (! $function->shape->kind->takesCaptures()) {
         $body = new Block(foldMatchReturn(
             eliminateTailRecursion($function->name, $function->params, $body)->items,

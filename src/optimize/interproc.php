@@ -699,9 +699,6 @@ function bodyReferencesCapturedLambdas(IR\FunctionDecl $function, array $index, 
             }
         },
         static function (IR\Operand $operand) use (&$names, $isCaptured): void {
-            // A partial names its function as a string, not as a `FnRef` child, so a
-            // body whose only mention of a captured lambda is `partial f(…)` used to
-            // look free of captures and was inlined into a scope that binds none.
             if ($operand instanceof IR\Partial && $isCaptured($operand->fn)) {
                 $names[] = $operand->fn;
             }

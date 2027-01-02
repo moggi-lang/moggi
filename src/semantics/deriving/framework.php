@@ -931,9 +931,6 @@ function derivedProjectInstanceRecords(Ast\DataDecl $decl, string $moduleName, C
             $derivesGeneric = true;
         }
 
-        // A class whose generator delegates this declaration to the newtype's
-        // representation produces a delegation instance, not a stock one, so the
-        // stub has to describe that instance: same context, same head.
         if ($stock !== null && $stock->delegatesNewtype !== null && ($stock->delegatesNewtype)($decl)) {
             $stock = null;
         }
@@ -1028,7 +1025,7 @@ function genericMetadataProjectInstances(Ast\DataDecl $decl, string $moduleName)
         }
 
         foreach ($ctor->fields as $field) {
-            if (isset($seenSels[$field->name])) {
+            if ($field->name === '' || isset($seenSels[$field->name])) {
                 continue;
             }
             $seenSels[$field->name] = true;

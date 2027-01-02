@@ -216,6 +216,11 @@ final class AnalysisService
 
     public ?PreparedProject $project = null;
 
+    /** @var array<string, DeclInfo> */
+    private array $projectTypeDeclIndex = [];
+
+    private ?PreparedProject $projectTypeDeclIndexSource = null;
+
     /** @var array<string, AnalysisResult> */
     public array $results = [];
 
@@ -476,6 +481,67 @@ final class AnalysisService
         }
 
         return $this->results[$uri] ?? null;
+    }
+
+    /**
+     * Find a type declaration (or its constructor) in the prepared project.
+     *
+     * The index is built once per prepared project; a miss does not read every
+     * module source and rebuild every declaration list again.
+     */
+    public function projectTypeDeclForName(string $name): ?DeclInfo
+    {
+        $this->ensureProjectTypeDeclIndex();
+
+        return $this->projectTypeDeclIndex[$name] ?? null;
+    }
+
+    private function ensureProjectTypeDeclIndex(): void
+    {
+        if ($this->project === null) {
+            $this->projectTypeDeclIndex = [];
+            $this->projectTypeDeclIndexSource = null;
+
+            return;
+        }
+        if ($this->projectTypeDeclIndexSource === $this->project) {
+            return;
+        }
+        $this->projectTypeDeclIndexSource = $this->project;
+        $this->projectTypeDeclIndex = [];
+        foreach ($this->project->units as $mName => $unit) {
+            if (! \is_array($unit)) {
+                continue;
+            }
+            $program = $this->project->checked[$mName] ?? ($unit['program'] ?? null);
+            if (! $program instanceof Ast\Program) {
+                continue;
+            }
+            $path = (string) ($unit['path'] ?? '');
+            if ($path === '') {
+                continue;
+            }
+            $source = (string) ($unit['source'] ?? '');
+            if ($source === '' && \is_file($path)) {
+                $source = (string) \file_get_contents($path);
+            }
+            $decls = buildDeclsFromProgram(pathToUri($path), $source, $program, (string) $mName);
+            foreach ($decls as $decl) {
+                if (! ($decl instanceof DeclInfo)) {
+                    continue;
+                }
+                if (\in_array($decl->type, ['data', 'newtype', 'type', 'class'], true)) {
+                    $this->projectTypeDeclIndex[$decl->name] ??= $decl;
+                }
+                if ($decl->type === 'data' || $decl->type === 'newtype') {
+                    foreach ($decl->children as $child) {
+                        if ($child instanceof DeclInfo) {
+                            $this->projectTypeDeclIndex[$child->name] ??= $decl;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**

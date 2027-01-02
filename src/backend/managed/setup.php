@@ -72,7 +72,6 @@ function managedModuleFacts(
     }
 
     $functionArity = [];
-    /** @var array<string, true> $localBindings */
     $localBindings = [];
     foreach ($module->functions as $fn) {
         $localBindings[$fn->name] = true;
@@ -124,15 +123,10 @@ function managedModuleFacts(
 
     $externalFns = $plan->externalFns;
 
-    /** @var array<string, true> $localCallables */
     $localCallables = [];
     foreach ($module->functions as $fn) {
         $localCallables[$fn->name] = true;
     }
-    // A constructor this module declares is a callable in this module's class.
-    // Without this entry a bare reference whose name another imported module
-    // also declares is rewritten to that module's symbol, and the call lands
-    // on the wrong class (and the wrong arity).
     foreach ($module->data as $decl) {
         foreach ($decl->constructors as $ctor) {
             $localCallables[$ctor->name] = true;

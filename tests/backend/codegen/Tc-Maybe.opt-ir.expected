@@ -9,35 +9,35 @@ module
       t2 = dict_call __ev_Monad_2->>>=(mx, f)
       ret t2
   function justDemo()
-      t3 = call Data.Maybe::Just(41)
+      t3 = call Moggi.Internal.Base::Just(41)
       t4 = call fmapMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @λ0, t3)
       ret t4
   function apDemo()
-      t5 = call Data.Maybe::Just(@λ1)
-      t6 = call Data.Maybe::Just(21)
+      t5 = call Moggi.Internal.Base::Just(@λ1)
+      t6 = call Moggi.Internal.Base::Just(21)
       t7 = call apMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, t5, t6)
       ret t7
   function bindDemo()
-      t8 = call Data.Maybe::Just(2)
+      t8 = call Moggi.Internal.Base::Just(2)
       t10 = call bindMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, t8, @λ2)
       ret t10
   function nothingShort()
-      t12 = call bindMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Data.Maybe::Nothing, @λ3)
+      t12 = call bindMaybe(@__ev_Functor_Maybe__m_0b948d2b06, @__ev_Applicative_Maybe__m_19110179cc, @__ev_Monad_Maybe__m_c10ac9b406, @Moggi.Internal.Base::Nothing, @λ3)
       ret t12
   function fromMaybeDemo()
-      t13 = call Data.Maybe::fromMaybe(0, @Data.Maybe::Nothing)
+      t13 = call Data.Maybe::fromMaybe(0, @Moggi.Internal.Base::Nothing)
       ret t13
   function catMaybesDemo()
-      t14 = call Data.Maybe::Just(1)
-      t15 = call Data.Maybe::Just(2)
-      t16 = call Data.Maybe::catMaybes([@Data.Maybe::Nothing, t14, @Data.Maybe::Nothing, t15])
+      t14 = call Moggi.Internal.Base::Just(1)
+      t15 = call Moggi.Internal.Base::Just(2)
+      t16 = call Data.Maybe::catMaybes([@Moggi.Internal.Base::Nothing, t14, @Moggi.Internal.Base::Nothing, t15])
       ret t16
   function dropTwo(x)
       match_return intrinsic intEq#(x, 2)
         arm True
-            ret @Data.Maybe::Nothing
+            ret @Moggi.Internal.Base::Nothing
         arm False
-            t18 = call Data.Maybe::Just(x)
+            t18 = call Moggi.Internal.Base::Just(x)
             ret t18
   function mapMaybeDemo()
       t19 = call Data.Maybe::mapMaybe(@dropTwo, [1, 2, 3])
@@ -47,8 +47,8 @@ module
   function λ1(x)
       ret intrinsic intMul#(x, 2)
   function λ2(x)
-      t9 = call Data.Maybe::Just(intrinsic intAdd#(x, 1))
+      t9 = call Moggi.Internal.Base::Just(intrinsic intAdd#(x, 1))
       ret t9
   function λ3(x)
-      t11 = call Data.Maybe::Just(x)
+      t11 = call Moggi.Internal.Base::Just(x)
       ret t11

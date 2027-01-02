@@ -1,5 +1,5 @@
 import Moggi.Internal.Prim
-import System.IO.Base (IO)
+import System.IO (IO)
 
 fail :: IO String
 fail = error# "boom"

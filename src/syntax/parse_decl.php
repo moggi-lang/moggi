@@ -433,10 +433,6 @@ function parseSharedSignature(ParserState $state): array
     $decls = [];
     $typeEnd = $typeStart;
     foreach ($names as $position => $token) {
-        // Parse from a state of its own rather than moving this one back: the
-        // lexer and the parser keep state that only moves forward (the
-        // offside column, the doc comments already consumed), and rewinding the
-        // cursor corrupts it for everything that follows.
         $typeState = new ParserState(
             $state->tokens,
             $typeStart,
@@ -655,11 +651,6 @@ function parseFunctionBody(ParserState $state): Ast\AstNode
     }
 
     expectOp($state, '=');
-
-    // A `where` after this binding's body belongs to this binding, even when the
-    // binding sits inside another expression — a `let` in a lambda body, say.
-    // The body is a declaration's right-hand side again for as long as it lasts,
-    // so it may carry its own local definitions.
     $previousDepth = $state->exprDepth;
     $state->exprDepth = 0;
     try {
@@ -697,7 +688,6 @@ function parseGuardQualifier(ParserState $state): Ast\AstNode
             );
         }
     } catch (ParseError) {
-        // Not a pattern binding: parse it as a Boolean guard expression.
     }
 
     $state->pos = $saved;
@@ -740,8 +730,6 @@ function parseGuardBody(ParserState $state, string $separator = '=', bool $caseA
         expectOp($state, $separator);
         $state->stopBeforeGuardClause = true;
         $state->guardRhsLine = peek($state)->line;
-        // In a case alternative a trailing `where` scopes over the guards as
-        // well, so the clause body must not take it: the wrap below does.
         $body = $caseAlt ? parseCaseAltBody($state) : parseExprWithWhere($state);
         $state->stopBeforeGuardClause = false;
         $state->guardRhsLine = null;
@@ -755,10 +743,6 @@ function parseGuardBody(ParserState $state, string $separator = '=', bool $caseA
     if ($clauses === []) {
         throw parseError($state, 'expected guarded clause');
     }
-
-    // `f x | g1 = e1 | g2 = e2 where …`: the `where` block belongs to the whole
-    // equation, so it is in scope in every guard and every body, not only in
-    // the last body that read it.
     $last = \count($clauses) - 1;
     $lastBody = $clauses[$last]->body;
     if ($lastBody instanceof Ast\Where) {
@@ -837,9 +821,6 @@ function parseInfixMethodDecl(ParserState $state): Ast\FunctionDecl
     $name = expect($state, TokenKind::Op)->lexeme;
     $right = parsePattern($state);
     $body = parseFunctionBody($state);
-
-    // The position matters: the instance body keeps its own column from it, and
-    // a decl without one ends the body after the first equation.
     $decl = new Ast\FunctionDecl(
         $name,
         null,
@@ -905,8 +886,6 @@ function tryParseInfixPatternClause(ParserState $state): ?Ast\FunctionDecl
             expect($state, TokenKind::Backtick);
         } elseif (isAt($state, TokenKind::Op)
             && ! \in_array(peek($state)->lexeme, ['=', '::', '|', '<-', '->', '@', '\\'], true)
-            // A constructor operator (`:`) cannot define a function; `m : ms = e`
-            // is an infix pattern binding, not a clause for `:`.
             && ! \str_starts_with(peek($state)->lexeme, ':')
         ) {
             $operator = advance($state);
@@ -1238,11 +1217,6 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
     [$name, $params, $nameToken] = parseDataHead($state);
 
     $constructors = [];
-    // A `-- |` documents a constructor, so it may stand between the type head and
-    // the `=` that introduces the alternatives, and between the alternatives. It
-    // may only be consumed where a constructor list actually follows: an empty
-    // `data E0` has nowhere to put it, and the comment belongs to whatever comes
-    // next.
     $leadingBeforeEquals = null;
     if (docCommentsLeadToConstructorList($state)) {
         $leadingBeforeEquals = consumeLeadingDoc($state);
@@ -1254,9 +1228,6 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
         }
     } elseif (isAt($state, TokenKind::Op, 0, '=')) {
         advance($state);
-        // A `-- |` here documents the alternative that follows, in either of the
-        // two places the parser accepts: above the `|` or after it. It is kept
-        // and attached, never skipped — skipping is what deletes it.
         $firstDoc = mergeDoc($leadingBeforeEquals, consumeLeadingDoc($state));
         $constructors = [attachDoc(
             parseConstructorAlternative($state, $name, $params, $dataToken->col),
@@ -1337,10 +1308,6 @@ function attachConstructorTrailingDoc(ParserState $state, array &$constructors):
     if ($constructors === [] || ! isAt($state, TokenKind::DocTrailing)) {
         return;
     }
-
-    // A `-- ^` after the *last* alternative documents the declaration, and the
-    // declaration parser is the one that attaches it; only a doc with a `|`
-    // behind it stands between two alternatives.
     if (! docCommentsLeadToPipe($state)) {
         return;
     }
@@ -1513,9 +1480,6 @@ function parseDataHead(ParserState $state): array
     ) {
         return parsePrefixOperatorDataHead($state);
     }
-
-    // `data a :-> c where` — an unparenthesised infix head. The left and
-    // right parameters are atoms; the constructor operator names the type.
     if (isAt($state, TokenKind::VarId)
         && isAt($state, TokenKind::Op, 1)
         && isConstructorOperator(peekAt($state, 1)->lexeme)
@@ -1529,10 +1493,6 @@ function parseDataHead(ParserState $state): array
 
         return [$opToken->lexeme, [$left, $right, ...parseDataParams($state)], $opToken];
     }
-
-    // `data (a :: k) :*: (b :: k)` — an infix head whose parameters carry their
-    // kinds, which is how a kind-indexed operator such as an error message's
-    // `:<>` is declared. The parenthesised form below is the unannotated one.
     if (isAt($state, TokenKind::LParen) && looksLikeKindAnnotatedDataParam($state)) {
         $left = parseDataParamAtom($state);
         $opToken = expect($state, TokenKind::Op);
@@ -2271,9 +2231,6 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
         $leadingDoc = consumeLeadingDoc($state);
 
         if (isAt($state, TokenKind::KwType)) {
-            // A doc comment is dropped from the trivia (docs live on the AST), so
-            // the type keeps it: otherwise the documentation for an associated type
-            // would be lost the first time the file is formatted.
             $assoc = parseAssociatedTypeDecl($state, $leadingDoc);
             if ($assoc->default !== null) {
                 $merged = false;
@@ -2808,10 +2765,6 @@ function parseInstanceDecl(ParserState $state): Ast\AstNode
 
     $classToken = expect($state, TokenKind::ConId);
     $className = $classToken->lexeme;
-
-    // A qualified class name names a class in another module: the instance
-    // table is keyed by the class's own name, as qualified type references are
-    // resolved everywhere else.
     while (isAt($state, TokenKind::Op, 0, '.') && isAt($state, TokenKind::ConId, 1)) {
         advance($state);
         $classToken = advance($state);
@@ -2950,8 +2903,6 @@ function instanceBodyColumn(ParserState $state): int
 
 function isFollowingInstanceBoundary(ParserState $state): bool
 {
-    // An operator method written infix is a method, not the start of a new
-    // top-level item, even though its left side can look like one.
     if (peek($state)->col > instanceBodyColumn($state) && looksLikeInfixMethodDecl($state)) {
         return false;
     }
@@ -3086,8 +3037,6 @@ function parseInstanceBody(ParserState $state, int $bodyCol = 0): array
         }
 
         $leadingDoc = consumeLeadingDoc($state);
-        // A line that starts at the method's own column is the next method, not
-        // another argument of this one: `f x = x` then `g y = y` is two methods.
         $savedApplyStopCol = $state->applyStopCol;
         $state->applyStopCol = peek($state)->col;
         try {
@@ -3395,7 +3344,6 @@ function parseConstructorFields(ParserState $state, int $nameLine): array
 {
     $fields = [];
     while (constructorTypeArgContinues($state, $nameLine)) {
-        // `!` marks a strict field; Moggi's fields are already evaluated strictly.
         while (isAt($state, TokenKind::Op, 0, '!')) {
             advance($state);
         }
@@ -3459,11 +3407,6 @@ function parseRecordFieldDecls(ParserState $state): array
         if (isAt($state, TokenKind::RBrace)) {
             break;
         }
-
-        // A field may carry the comma that follows the previous one, so the
-        // fields line up one per line:
-        //   { a :: Int
-        //   , b :: Bool }
         if (isAt($state, TokenKind::Comma)) {
             advance($state);
         }
@@ -3471,8 +3414,6 @@ function parseRecordFieldDecls(ParserState $state): array
         if (isAt($state, TokenKind::RBrace)) {
             break;
         }
-
-        // `a, b, c :: T` declares three fields that share one type.
         $labels = [expect($state, TokenKind::VarId)];
         while (isAt($state, TokenKind::Comma) && isAt($state, TokenKind::VarId, 1)) {
             advance($state);
@@ -3540,9 +3481,6 @@ function startsTopLevelDecl(ParserState $state): bool
     if (isAt($state, TokenKind::Op, 1, '::')) {
         return true;
     }
-
-    // `a, b :: t` starts a declaration as much as `a :: t` does: without this
-    // the previous declaration reads the first name as one more argument.
     if (looksLikeSharedSignature($state)) {
         return true;
     }

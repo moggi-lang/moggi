@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: jvm dotnet
+
 /**
  * A cached product must match the compilation that requested it. Requests
  * differing in target, purpose, entry module, module root, or source must

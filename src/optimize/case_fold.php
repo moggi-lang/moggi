@@ -944,9 +944,6 @@ function collectPatternLeaves(IR\Pattern $pattern, CtorTree|IR\Operand $value, a
     if ($pattern instanceof IR\PatChar) {
         return $value instanceof IR\ConstChar && $value->value === $pattern->value;
     }
-
-    // A String pattern splits a host string, which no fold here models: leave it
-    // to the generated match rather than fold it away.
     if ($pattern instanceof IR\PatStringNil || $pattern instanceof IR\PatStringCons) {
         return false;
     }

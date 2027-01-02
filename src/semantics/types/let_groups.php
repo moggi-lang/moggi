@@ -263,11 +263,6 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\TypeAsc::class => letExprFreeVarsSet($expr->expr, $bound),
         Ast\Apply::class => letExprFreeVarsSet($expr->function, $bound)
             + letExprFreeVarsSet($expr->argument, $bound),
-        // The operator is a free name too: `xs `go` ys` in a `where` block is a
-        // use of that block's `go`, and a group whose only self-reference is
-        // written infix is still recursive. A name no binding of the group
-        // spells induces no dependency, so an imported or class method operator
-        // costs nothing.
         Ast\Infix::class => letExprFreeVarsSet($expr->left, $bound)
             + letExprFreeVarsSet($expr->right, $bound)
             + (isset($bound[$expr->operator]) ? [] : [$expr->operator => true]),
@@ -301,15 +296,10 @@ function letExprFreeVarsSet(Ast\AstNode $expr, array $bound): array
         Ast\FieldAccess::class => letExprFreeVarsSet($expr->object, $bound),
         Ast\IntrinsicCall::class,
         Ast\ForeignCall::class => letExprFreeVarsInList($expr->args, $bound),
-        // Before inference a `do` has no desugared form yet, so its statements
-        // are walked directly: a where-binding that a do statement names is a
-        // dependency of the binding, and the group has to order it first.
         Ast\DoExpr::class => $expr->desugared !== null
             ? letExprFreeVarsSet($expr->desugared, $bound)
             : letExprFreeVarsInDoStmts($expr->stmts, $bound),
         Ast\EvidenceMethod::class => isset($bound[$expr->evidence]) ? [] : [$expr->evidence => true],
-        // The strict-IO shapes: an action held by a binding is walked like the
-        // expression it holds, so a group of IO bindings keeps its order.
         Ast\IoAction::class,
         Ast\IoPure::class,
         Ast\IoExpr::class => letExprFreeVarsSet($expr->expr, $bound),
@@ -462,8 +452,6 @@ function letExprFreeVarsInCase(Ast\CaseExpr $expr, array $bound): array
 {
     $free = letExprFreeVarsSet($expr->scrutinee, $bound);
     foreach ($expr->alts as $alt) {
-        // A view pattern's expression is evaluated at the match, so a name it
-        // uses is a free variable of the alternative, exactly like the body's.
         $free += letPatternFreeVarsSet($alt->pattern, $bound);
         $free += letExprFreeVarsSet($alt->body, $bound + patternBoundNames($alt->pattern));
     }

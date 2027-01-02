@@ -458,15 +458,8 @@ function pairSignaturesWithDefinitions(array $items): array
 function mergeFunctionClauses(array $items, string $source = '', string $filename = ''): array
 {
     $merged = [];
-    /** @var ?array{name: string, type: ?Ast\AstNode, span: ?array{0: int, 1: int, 2: int}, clauses: list<array{params: array<int, Ast\AstNode>, body: Ast\AstNode}>} $pending */
     $pending = null;
     $context = ['source' => $source, 'filename' => $filename];
-
-    // `a, b :: t` parses as one signature per name. The bindings of those names
-    // can sit several declarations away -- a tuple binding defines them all, and
-    // plain definitions keep the group's order -- so a signature is paired with
-    // the binding of its own name here. The binding then carries the signature
-    // and the group prints once, in front of it.
     $sharedTypes = [];
     $sharedOnly = [];
     foreach ($items as $index => $item) {

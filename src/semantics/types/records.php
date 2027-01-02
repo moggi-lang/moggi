@@ -300,9 +300,6 @@ function instantiateFieldTypeForObject(TypeCheckState $state, Type $objectType, 
 function recordValueFields(TypeCheckState $state, Ast\RecordCon $expr, array $meta): array
 {
     if ($expr->wildcard) {
-        // `Foo{x = e, ..}` takes every remaining field from the variable of the
-        // same name. Spelling those fields out keeps the rest of the pipeline —
-        // lowering, the printer — unaware of the shorthand.
         $expr->wildcard = false;
         $written = [];
         foreach ($expr->fields as $field) {

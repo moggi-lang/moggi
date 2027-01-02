@@ -257,11 +257,6 @@ function caseExhaustivenessMode(TypeCheckState $state, Ast\CaseExpr $expr, Type 
     if ($dataName !== null) {
         return ['kind' => 'data', 'dataName' => $dataName];
     }
-
-    // `[]` and `c : cs` decide coverage the same way over a list and over an
-    // opaque `String`, so the patterns alone choose this mode — and before the
-    // integer one, which would otherwise read a `""` alternative as an integer
-    // literal. Price: nothing, since those patterns only fit a list or a String.
     if (listCaseFromPatterns($expr)) {
         return ['kind' => 'list'];
     }
@@ -368,7 +363,6 @@ function patternCoversEmptyList(Ast\AstNode $pattern): bool
         Ast\PatWild::class,
         Ast\PatVar::class,
         Ast\PatNil::class => true,
-        // The empty string is the empty case of a `String`, as `[]` is of a list.
         Ast\PatLit::class => $pattern->value === '',
         Ast\PatCons::class => false,
         default => patternCoversAll($pattern),

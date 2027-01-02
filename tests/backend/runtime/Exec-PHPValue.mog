@@ -2,7 +2,6 @@ import Control.Exception
 import Data.Bool
 import Data.Either
 import Data.String
-import Moggi.Exception.Type
 import Moggi.IO.Exception
 import Platform.PHP
 import System.IO

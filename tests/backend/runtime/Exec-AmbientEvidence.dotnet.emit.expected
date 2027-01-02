@@ -5,7 +5,8 @@
 {
   .maxstack 64
   .locals init (object V0)
-  .line 8, 8 : 1, 1 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  .line 9, 9 : 14, 14 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  .line 9, 9 : 14, 14 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   ldarg.0
   ldstr "=="
   ldc.i4.2
@@ -310,90 +311,105 @@ match_end_V0:
 .method public hidebysig static object '__w_main'() cil managed
 {
   .maxstack 64
-  .locals init (object V0, object V1, object V2, object V3, object V4, object V5, object V6, object V7, object V8, object V9, object V10, object V11)
+  .locals init (object V0, object V1, object V2, object V3, object V4, object V5, object V6, object V7, object V8, object V9, object V10, object V11, object V12, object V13, object V14, object V15, object V16)
   .line 45, 45 : 8, 8 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  call object Moggi.Text.Show::'__ev_Show_Bool__m_885aafb575'()
+  call object Moggi.Main::'demoEqTrue'()
   stloc.0
   .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.0
-  ldstr "show"
-  ldc.i4.1
-  newarr object
-  dup
-  ldc.i4.0
-  call object Moggi.Main::'demoEqTrue'()
-  stelem.ref
-  call object Moggi.Rt.RT::DictCall(object, string, object[])
+  call object Moggi.Text.Show::'__ev_Show_Bool__m_885aafb575'()
   stloc.1
   .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   ldloc.1
-  call object Moggi.System.IO::'__w_putStrLn'(object)
-  stloc.2
-  .line 47, 47 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.0
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Main::'demoEqFalse'()
+  ldloc.0
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
+  stloc.2
+  .line 46, 46 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.2
+  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.3
   .line 47, 47 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.3
-  call object Moggi.System.IO::'__w_putStrLn'(object)
+  call object Moggi.Main::'demoEqFalse'()
   stloc.s 4
-  .line 48, 48 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.0
+  .line 47, 47 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.1
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Main::'demoMemTrue'()
+  ldloc.s 4
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
   stloc.s 5
-  .line 48, 48 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  .line 47, 47 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   ldloc.s 5
   call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 6
-  .line 49, 49 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.0
+  .line 48, 48 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  call object Moggi.Main::'demoMemTrue'()
+  stloc.s 7
+  .line 48, 48 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.1
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Main::'demoMemFalse'()
+  ldloc.s 7
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 7
-  .line 49, 49 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.s 7
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.s 8
+  .line 48, 48 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.s 8
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 9
+  .line 49, 49 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  call object Moggi.Main::'demoMemFalse'()
+  stloc.s 10
+  .line 49, 49 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.1
+  ldstr "show"
+  ldc.i4.1
+  newarr object
+  dup
+  ldc.i4.0
+  ldloc.s 10
+  stelem.ref
+  call object Moggi.Rt.RT::DictCall(object, string, object[])
+  stloc.s 11
+  .line 49, 49 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  ldloc.s 11
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 12
+  .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
+  call object Moggi.Main::'demoQualifiedValue'()
+  stloc.s 13
   .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
   call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
   call object Moggi.Data.List::'__ev_Show_List_1__m_99c1b9391b'(object)
-  stloc.s 9
+  stloc.s 14
   .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.s 9
+  ldloc.s 14
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  call object Moggi.Main::'demoQualifiedValue'()
+  ldloc.s 13
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.s 10
+  stloc.s 15
   .line 50, 50 : 3, 3 'tests/backend/runtime/Exec-AmbientEvidence.mog'
-  ldloc.s 10
+  ldloc.s 15
   call object Moggi.System.IO::'__w_putStrLn'(object)
-  stloc.s 11
+  stloc.s 16
   ldnull
   ret
   ldnull

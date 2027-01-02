@@ -83,9 +83,6 @@ program
   function __ev_Constructor_h_7bfdbba6bd92c825__m_b0000ec1c8_conArity :: MetaProxy MetaCons ":||" 'InfixI 'LeftAssociative 'False -> Int
     pat_var _c
     integer 2
-  function selName :: MetaProxy MetaSel Nothing 'NoSourceUnpackedness 'NoSourceStrictness 'DecidedLazy -> String
-    pat_var _s
-    string ""
   function __ev_Typeable_h_0c0263f3315fd2bd__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t81 -> __Dict_Typeable t82 -> TypeRep t81 :|| t82
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1

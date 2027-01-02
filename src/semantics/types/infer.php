@@ -822,10 +822,6 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
         $left = $expr->left;
         $right = $expr->right;
         $surface = $expr;
-        // `xs `go` ys` where `go` is a local binding is a use of a value, not a
-        // use of an operator: written as a variable, the binder it names is the
-        // one recorded, so lowering applies that binding the way a prefix use
-        // of it does.
         $callee = $state->resolveBinder($op) !== null
             ? new Ast\Variable($op, $expr->line, $expr->col, $expr->endCol)
             : new Ast\OperatorRef($op, $expr->line, $expr->col, $expr->endCol);
@@ -1548,10 +1544,6 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
 
     $surfaceNames = $meta['surfaceFieldNames'] ?? $meta['fields'];
     foreach ($surfaceNames as $i => $fieldName) {
-        // Infer the field expression in place. A check may replace the node it is
-        // handed (`Set.empty` becomes the qualified reference it spells), and a copy
-        // of the node drops that rewrite: the tree would still carry a bare field
-        // access that lowering cannot type.
         $index = recordValueFieldIndex($expr, $fieldName);
         $fieldExpr = &$expr->fields[$index]->expr;
         unify($state, inferExpr($state, $fieldExpr, $env, $fieldTypes[$i]), $fieldTypes[$i], $fieldExpr);
@@ -1791,9 +1783,6 @@ function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array 
     $declaringModule = $data['declaringModule'] ?? ($data['result'] ?? null)?->module ?? $objectType->module;
 
     if ($expr->wildcard) {
-        // `r {x = e, ..}` names the fields it changes and takes the rest from the
-        // variables of the same name, the way `Foo{x = e, ..}` does. Spelling
-        // them out keeps the rest of the pipeline unaware of the shorthand.
         $expr->wildcard = false;
         $written = [];
         foreach ($expr->fields as $field) {

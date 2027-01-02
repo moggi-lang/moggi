@@ -1257,8 +1257,6 @@ function declaringModuleOfTypeName(
     }
 
     foreach ($program->imports as $import) {
-        // A qualified import reaches a name only through its prefix, which an
-        // unqualified spelling does not use.
         if ($import->qualifiedOnly) {
             continue;
         }
@@ -1410,9 +1408,6 @@ function indexProjectInstances(array $projectInstances): array
 
         $headModuleForDedupe = $instance['headDeclaringModule'] ?? $instance['headModule'] ?? '';
         if (($instance['syntheticLiteral'] ?? false) === true && $instance['instanceHead'] instanceof Ast\AstNode) {
-            // Every module that uses a literal declares its instance, so two
-            // modules hold copies of one instance; the first record stands for
-            // all of them.
             $headText = $className . "\0" . $headModuleForDedupe . "\0" . Ast\dumpTypeInline($instance['instanceHead']);
             if (isset($seenLiteralHeads[$headText])) {
                 continue;

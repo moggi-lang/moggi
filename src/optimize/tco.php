@@ -77,18 +77,10 @@ function findTailRecPlan(string $name, array $params, array $items): ?array
     if ($last instanceof IR\MatchReturn) {
         return findMatchReturnTailRecPlan($name, $params, $last);
     }
-
-    // The decision is the body's last two statements, whatever computes their operands before them:
-    // the whole body ends up inside the loop, so a prefix (the `dict_call` an unoptimized body still
-    // keeps as a statement, e.g.) runs per iteration instead of once per call.
     $count = \count($items);
     if ($count >= 2 && $items[$count - 1] instanceof IR\Ret && $items[$count - 2] instanceof IR\MatchStmt) {
         return findMatchTailRecPlan($name, $params, $items[$count - 2], $items[$count - 1]);
     }
-
-    // An IO worker's `case` is a statement whose arms return, with a trailing
-    // unit return for the fallthrough; a recursive arm sits in the same place
-    // as one under `MatchStmt`.
     if ($last instanceof IR\Ret && \count($items) >= 2) {
         $match = $items[\count($items) - 2];
         if ($match instanceof IR\IoMatch) {

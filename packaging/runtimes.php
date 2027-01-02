@@ -218,10 +218,6 @@ function runtimeIsPrepared(string $runtime, string $target, array $config): bool
         return false;
     }
 
-    // An upstream archive pins the binary but not what the distribution asks it
-    // to load: the extension list can change while the archive stays the same, so
-    // a marker written under another list means this directory is stale (php.ini
-    // included) and has to be prepared again.
     if ($runtime === 'php' && ($recorded['extensions'] ?? null) !== requiredPhpExtensions($config)) {
         return false;
     }
@@ -322,9 +318,6 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
     }
 
     if ($runtime === 'php') {
-        // The Windows PHP is an upstream archive, not a source build, so its
-        // parallel DLL is installed into the extracted runtime with PIE. On
-        // Unix the source build already did this against its prefix.
         if (! $built && \PHP_OS_FAMILY === 'Windows' && \in_array('parallel', distributionPhpExtensions(), true)) {
             installParallelExtension($dir, $dir);
         }
@@ -344,8 +337,6 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
         'reported' => $reported,
         'built' => $built,
         'binary' => $built ? 'bin/php' : (string) $entry['binary'],
-        // A `php` runtime is prepared *for* an extension list, so a marker made
-        // under another one is not this runtime: `runtimeIsPrepared` compares it.
         ...($runtime === 'php' ? ['extensions' => requiredPhpExtensions($config)] : []),
     ]);
 

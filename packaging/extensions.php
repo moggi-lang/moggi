@@ -475,9 +475,6 @@ function writeBundledPhpIni(string $dir, array $compiledIn, array $enable): void
         '; Compiled in: ' . \implode(' ', $compiledIn),
     ];
     if ($enable !== []) {
-        // PHPRC is what installation.php and the composer shim set before
-        // starting PHP. Resolving through it keeps the ini relocatable; writing
-        // the build-cache path here made every extension vanish after install.
         $lines[] = 'extension_dir="${PHPRC}/ext"';
     }
     foreach ($enable as $extension) {

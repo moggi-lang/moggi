@@ -854,8 +854,6 @@ function clearSession(State $state): void
     $state->loadedPaths = [];
     $state->loadedPrimary = null;
     $state->prepared = null;
-    $state->basePrepared = null;
-    $state->basePreparedFp = null;
     $state->typedInteractive = null;
     $state->lastFragment = null;
     $state->lastFragmentFocus = null;

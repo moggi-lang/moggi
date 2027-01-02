@@ -233,6 +233,7 @@ function emitIntrinsicCompare(EmitEnv $env, IR\Intrinsic $op, array $argExprs): 
         'doubleCompare#' => doubleCompareExpr($argExprs[0], $argExprs[1]),
         'orderingEq#' => orderingEqExpr($argExprs[0], $argExprs[1]),
         'orderingNe#' => orderingNeExpr($argExprs[0], $argExprs[1]),
+        'sameHandle#' => "({$argExprs[0]} === {$argExprs[1]})",
         'orderingCompare#' => orderingCompareExpr($argExprs[0], $argExprs[1]),
         'orderingIsLt#' => '(' . orderingTagExpr($argExprs[0]) . " === 'LT')",
         'orderingIsLte#' => '(' . orderingTagExpr($argExprs[0]) . " !== 'GT')",

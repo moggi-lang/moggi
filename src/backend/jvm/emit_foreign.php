@@ -252,8 +252,6 @@ function emitPackVarargs(EmitEnv $env, IR\Operand $list, string $arrayKind): voi
     if ($atype !== null) {
         $env->c->newarray($atype);
     } elseif (\str_starts_with($component, '[')) {
-        // An array-of-arrays component is the whole descriptor (`[[B` → `[B`),
-        // not a class binary name one character in from either end.
         $env->c->anewarray($env->cp->class_($component));
     } else {
         $env->c->anewarray($env->cp->class_(\substr($component, 1, -1)));

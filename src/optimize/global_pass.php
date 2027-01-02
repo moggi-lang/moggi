@@ -147,9 +147,6 @@ function dceStmt(IR\Stmt $stmt, Model $effects): IR\Stmt
             $stmt->exhaustive,
         ),
         IR\IoAssignAction::class => (static function () use ($stmt, $effects): IR\IoAssignAction {
-            // The box's result operand is lowered inside the same block, so
-            // its locals and captured lambdas are live there too. DCE must
-            // see it or it drops the `let` that feeds a capture.
             $items = dceItems([...$stmt->body->items, new IR\Ret($stmt->result)], $effects);
             $tail = \array_pop($items);
             if (! $tail instanceof IR\Ret) {
@@ -698,8 +695,6 @@ function mapCopyStmt(IR\Stmt $stmt, Facts $facts, array &$temps, array &$locals)
         ),
         IR\Loop::class => new IR\Loop(propagateCopiesBlock($stmt->body, $facts, $temps, $locals)),
         IR\IoAssignAction::class => (static function () use ($stmt, $facts, $temps, $locals): IR\IoAssignAction {
-            // The result operand is read inside the same block, so body lets
-            // it uses (including through a lambda capture) must stay live.
             $items = propagateCopiesItems([...$stmt->body->items, new IR\Ret($stmt->result)], $facts, $temps, $locals);
             $tail = \array_pop($items);
             if (! $tail instanceof IR\Ret) {

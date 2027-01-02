@@ -36,8 +36,8 @@ namespace Moggi\Backend\DotNet;
  *
  * Exceptions (SomeException#)
  *   object[] { "__se", stableTag, payload, display } plus optional
- *   origin/context/show/type/contextDisplay at 4..8 — mirrors PHP's nine-slot
- *   wrapper.
+ *   origin/context/show/type/contextDisplay/backtraceDesired at 4..9 — mirrors
+ *   PHP's ten-slot wrapper.
  *   Moggi.Rt.MoggiException extends System.Exception with someException / throwSite
  *   throwSite object[] = {int siteId, string symbolId, string displayPath, int line, int col}
  *   RT.FormatExceptionReport / ReportUncaught mirror PHP stderr reports
@@ -1683,6 +1683,7 @@ function rtClassIl(): string
         rtUnboxIntIl(),
         rtIoRunIl(),
         rtExceptionWrapIl(),
+        rtExceptionBacktraceDesiredIl(),
         rtExceptionContextIl(),
         rtExceptionAddContextIl(),
         rtExceptionClearContextIl(),
@@ -3057,10 +3058,10 @@ IL;
 function rtExceptionWrapIl(): string
 {
     return <<<'IL'
-  .method public hidebysig static object[] ExceptionWrap(string tag, string display, string show, string typeName, object payload) cil managed
+  .method public hidebysig static object[] ExceptionWrap(string tag, string display, string show, string typeName, object payload, object backtraceDesired) cil managed
   {
     .maxstack 8
-    ldc.i4.s 9
+    ldc.i4.s 10
     newarr object
     dup
     ldc.i4.0
@@ -3086,6 +3087,45 @@ function rtExceptionWrapIl(): string
     ldc.i4.7
     ldarg.3
     stelem.ref
+    dup
+    ldc.i4.s 9
+    ldarg 5
+    stelem.ref
+    ret
+  }
+
+IL;
+}
+
+function rtExceptionBacktraceDesiredIl(): string
+{
+    return <<<'IL'
+  .method public hidebysig static object ExceptionBacktraceDesired(object se) cil managed
+  {
+    .maxstack 8
+    .locals init (object[] arr, object v)
+    ldarg.0
+    isinst object[]
+    brfalse Default
+    ldarg.0
+    castclass object[]
+    stloc.0
+    ldloc.0
+    ldlen
+    conv.i4
+    ldc.i4.s 10
+    blt Default
+    ldloc.0
+    ldc.i4.s 9
+    ldelem.ref
+    stloc.1
+    ldloc.1
+    brfalse Default
+    ldloc.1
+    ret
+    Default:
+    ldc.i4.1
+    box [System.Runtime]System.Boolean
     ret
   }
 
@@ -3150,13 +3190,13 @@ function rtExceptionAddContextIl(): string
     ldarg.2
     castclass object[]
     stloc arr
-    ldc.i4.s 9
+    ldc.i4.s 10
     newarr object
     stloc grown
     ldloc arr
     ldlen
     conv.i4
-    ldc.i4.s 9
+    ldc.i4.s 10
     call int32 [System.Runtime]System.Math::Min(int32, int32)
     stloc n
     ldloc arr
@@ -3194,13 +3234,13 @@ function rtExceptionClearContextIl(): string
     ldarg.0
     castclass object[]
     stloc arr
-    ldc.i4.s 9
+    ldc.i4.s 10
     newarr object
     stloc grown
     ldloc arr
     ldlen
     conv.i4
-    ldc.i4.s 9
+    ldc.i4.s 10
     call int32 [System.Runtime]System.Math::Min(int32, int32)
     stloc n
     ldloc arr
@@ -3676,13 +3716,13 @@ function rtExceptionAttachWrapperIl(): string
   {
     .maxstack 6
     .locals init (object[] grown, int32 n)
-    ldc.i4.s 9
+    ldc.i4.s 10
     newarr object
     stloc grown
     ldarg.0
     ldlen
     conv.i4
-    ldc.i4.s 9
+    ldc.i4.s 10
     call int32 [System.Runtime]System.Math::Min(int32, int32)
     stloc n
     ldarg.0
@@ -4243,7 +4283,8 @@ function rtCallStackFramesIl(): string
       string typeName,
       string methodName,
       int32 ilOff,
-      string line)
+      string line,
+      string last)
 
     ldc.i4.1
     newobj instance void [System.Diagnostics.StackTrace]System.Diagnostics.StackTrace::.ctor(bool)
@@ -4257,6 +4298,8 @@ function rtCallStackFramesIl(): string
     ldstr "-\t-\t-\t-\t0\t0\n"
     callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
     pop
+    ldstr ""
+    stloc last
     ldc.i4.0
     stloc i
 
@@ -4306,6 +4349,13 @@ function rtCallStackFramesIl(): string
     ldloc line
     brfalse Next
 
+    ldloc line
+    ldloc last
+    call bool [System.Runtime]System.String::op_Equality(string, string)
+    brtrue Next
+    ldloc line
+    stloc last
+
     ldloc sb
     ldloc line
     callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(string)
@@ -4338,7 +4388,8 @@ function rtFormatExceptionReportIl(): string
       class [System.Runtime]System.Text.StringBuilder sb,
       string tag,
       class [System.Runtime]System.Exception cause,
-      string result)
+      string result,
+      string context)
 
     .try
     {
@@ -4378,6 +4429,19 @@ function rtFormatExceptionReportIl(): string
       callvirt instance class [System.Runtime]System.Text.StringBuilder [System.Runtime]System.Text.StringBuilder::Append(char)
       pop
 
+      ldloc me
+      ldfld object[] Moggi.Rt.MoggiException::someException
+      call string Moggi.Rt.RT::ExceptionContextDisplay(object)
+      stloc context
+      ldloc context
+      ldstr "HasCallStack backtrace:"
+      callvirt instance bool [System.Runtime]System.String::Contains(string)
+      brtrue SuppressFrames
+      ldloc context
+      ldstr "Native stack backtrace:"
+      callvirt instance bool [System.Runtime]System.String::Contains(string)
+      brtrue SuppressFrames
+
       ldloc tag
       ldstr "ErrorCall"
       call bool [System.Runtime]System.String::op_Equality(string, string)
@@ -4412,6 +4476,7 @@ function rtFormatExceptionReportIl(): string
       ldfld object[] Moggi.Rt.MoggiException::throwSite
       call void Moggi.Rt.RT::AppendMoggFrames(class [System.Runtime]System.Text.StringBuilder, class [System.Runtime]System.Exception, object[])
 
+      SuppressFrames:
       AfterFrames:
       ldloc me
       callvirt instance class [System.Runtime]System.Exception [System.Runtime]System.Exception::get_InnerException()
@@ -4463,6 +4528,53 @@ function rtReportUncaughtIl(): string
   .method public hidebysig static void ReportUncaught(class [System.Runtime]System.Exception e) cil managed
   {
     .maxstack 8
+    .locals init (object[] se, object payload, class Moggi.Rt.Con con)
+    ldarg.0
+    isinst Moggi.Rt.MoggiException
+    brfalse Report
+    ldarg.0
+    castclass Moggi.Rt.MoggiException
+    ldfld object[] Moggi.Rt.MoggiException::someException
+    stloc.0
+    ldloc.0
+    ldc.i4.1
+    ldelem.ref
+    ldstr "ExitCode"
+    call bool [System.Runtime]System.String::op_Equality(string, string)
+    brfalse Report
+    ldloc.0
+    ldc.i4.2
+    ldelem.ref
+    stloc.1
+    ldloc.1
+    isinst Moggi.Rt.Con
+    brfalse Report
+    ldloc.1
+    castclass Moggi.Rt.Con
+    stloc.2
+    ldloc.2
+    ldfld string Moggi.Rt.Con::tag
+    ldstr "ExitSuccess"
+    call bool [System.Runtime]System.String::op_Equality(string, string)
+    brfalse CheckFailure
+    ldc.i4.0
+    call void [System.Runtime]System.Environment::Exit(int32)
+    ret
+    CheckFailure:
+    ldloc.2
+    ldfld string Moggi.Rt.Con::tag
+    ldstr "ExitFailure"
+    call bool [System.Runtime]System.String::op_Equality(string, string)
+    brfalse Report
+    ldloc.2
+    ldfld object[] Moggi.Rt.Con::fields
+    ldc.i4.0
+    ldelem.ref
+    unbox.any int64
+    conv.i4
+    call void [System.Runtime]System.Environment::Exit(int32)
+    ret
+    Report:
     call class [System.Runtime]System.IO.TextWriter [System.Console]System.Console::get_Error()
     ldarg.0
     call string Moggi.Rt.RT::FormatExceptionReport(class [System.Runtime]System.Exception)
@@ -4565,7 +4677,9 @@ function rtThrowSomeExceptionIl(): string
     ldnull
     ldstr "base:Moggi.IO.Exception.HostException"
     ldloc payload
-    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object)
+    ldc.i4.1
+    box [System.Runtime]System.Boolean
+    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object, object)
     stloc arr
     ldloc arr
     ldarg.1
@@ -4599,7 +4713,9 @@ function rtThrowErrorCallIl(): string
     ldarg.0
     ldstr "base:Moggi.Exception.Type.ErrorCall"
     ldloc payload
-    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object)
+    ldc.i4.1
+    box [System.Runtime]System.Boolean
+    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object, object)
     stloc se
     ldloc se
     ldarg.1
@@ -4721,7 +4837,9 @@ function rtNormalizeHostExceptionIl(): string
     ldnull
     ldstr "base:Moggi.IO.Exception.HostException"
     ldloc payload
-    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object)
+    ldc.i4.1
+    box [System.Runtime]System.Boolean
+    call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object, object)
     ret
   }
 

@@ -440,11 +440,6 @@ function checkInstanceWithinKindScope(TypeCheckState $state, Ast\InstanceDecl $d
     foreach ($instanceMethods as $method) {
         $methodInfo = $classInfo['methods'][$method->name];
         $defaulted = isset($defaultedMethods[$method->name]);
-        // The default body is checked against the method's own signature: the
-        // constraints it needs beyond that (a `default name ::` signature's
-        // extras, DefaultSignatures) surface as unsolved constraints of the
-        // body and are discharged here against the instance context and the
-        // global instance table.
         $signatureType = $methodInfo['type'];
         $signatureConstraints = $methodInfo['userConstraints'] ?? [];
         $substitutedConstraints = \array_map(
@@ -898,8 +893,6 @@ function validateAssociatedTypeEquations(TypeCheckState $state, Ast\InstanceDecl
 
     foreach ($required as $famName => $entry) {
         if (! isset($seen[$famName])) {
-            // A class may give the type a default (`type Arg e = ()`); the
-            // instance then inherits it, the way it inherits a default method.
             if (($entry['default'] ?? null) !== null) {
                 continue;
             }
@@ -990,13 +983,6 @@ function validateInstanceSuperclasses(TypeCheckState $state, Ast\InstanceDecl $d
 
             continue;
         }
-
-        // A superclass is a whole class application, so every argument is read
-        // through the instance head: `MonadReader r m` at `RWST r w s m` is
-        // `MonadReader r (RWST r w s m)`, not just its first parameter. Taking
-        // the first argument that happened to be an instance variable is only
-        // right for a one-parameter class (`Eq a`), and it dropped the rest of
-        // a multi-parameter one.
         $superArgs = [];
         foreach ($superClassInfo['params'] as $i => $param) {
             $arg = $super->args[$i] ?? throw typeFail($state, "class `{$superClass}` applied to too few arguments", $decl);
@@ -1518,7 +1504,6 @@ function validateNoDuplicateInstance(TypeCheckState $state, Ast\InstanceDecl $de
         }
 
         if ($decl->syntheticLiteral && ($instance['syntheticLiteral'] ?? false) === true) {
-            // The project-wide copy of the instance this module also synthesized.
             continue;
         }
 
@@ -1562,9 +1547,6 @@ function validateInstanceFundeps(TypeCheckState $state, Ast\InstanceDecl $decl, 
     if ($fundeps === []) {
         return;
     }
-
-    // This module's instances are the ones already checked; the project index
-    // holds every other module's, and the copies of this module's own.
     $here = $state->currentModule ?? '';
     $others = [];
     foreach ($state->checkedInstances as $instance) {
@@ -1636,7 +1618,6 @@ function fundepInstanceConflict(TypeCheckState $state, array $fundeps, Type $lef
                 }
             }
         } catch (TypeError) {
-            // The deciding positions cannot coincide, so nothing is given two answers.
         } finally {
             popSubstFrame($state);
         }
@@ -1743,11 +1724,6 @@ function instanceIntrinsicMethods(Ast\InstanceDecl $decl): array
 {
     $wrappers = [];
     foreach ($decl->methods as $method) {
-        // Instance records are collected from the parsed project before any
-        // module is checked. Ignore typecheck annotations such as
-        // `intrinsicWrapper`: a checked module loaded from cache carries them,
-        // a freshly parsed one does not, and the world must not depend on
-        // which route read the module.
         $intrinsic = trivialIntrinsicWrapper($method, false);
 
         if ($intrinsic !== null && ! isIoIntrinsic($intrinsic) && ! isStIntrinsic($intrinsic)) {
@@ -1863,8 +1839,6 @@ function instanceHeadDeclaringModule(TypeCheckState $state, string $headKey): ?s
 
     $module = $info['declaringModule'] ?? null;
     if (! \is_string($module) || $module === '') {
-        // A declaration registered by the module that is being checked carries
-        // its module on the result type instead.
         $module = ($info['result'] ?? null)?->module ?? null;
     }
 
@@ -1918,10 +1892,6 @@ function matchingProjectInstances(TypeCheckState $state, string $className, Type
     if ($matched) {
         return;
     }
-
-    // An instance head written with a type synonym can be indexed under the
-    // synonym's name while the required head is normalized. Try the remaining
-    // instances of the class before declaring the constraint unresolved.
     foreach ($state->projectInstancesByClass[$className] ?? [] as $instance) {
         if (instanceHeadsMatch(
             $state,
@@ -1970,11 +1940,6 @@ function instanceHeadMatchModule(TypeCheckState $state, array $instance): ?strin
     if ($name === null) {
         return null;
     }
-
-    // The instance head's spelling was resolved in the module that declared
-    // the instance. Carry that module even when the name is unambiguous: a
-    // reader can declare a local type synonym with the same spelling, which
-    // would otherwise shadow the imported type the instance is about.
     $module = $instance['headDeclaringModule'] ?? $instance['headModule'] ?? null;
 
     return \is_string($module) && $module !== '' ? $module : null;
@@ -2602,8 +2567,6 @@ function instanceContextRequirements(TypeCheckState $state, array $instance, arr
     $context = [];
 
     foreach ($instance['constraints'] ?? [] as $constraintAst) {
-        // The instance's `TypeError` asks for no dictionary, so it never makes
-        // the context unsatisfiable -- it is reported when the instance is used.
         if (isTypeErrorMessageConstraint($state, $constraintAst)) {
             continue;
         }
@@ -3107,10 +3070,6 @@ function withFreshDeclarationVarKinds(TypeCheckState $state, callable $fn): mixe
 
 function declarationType(TypeCheckState $state, Ast\TypeNode $ast): Type
 {
-    // The head is a declaration's own spelling, so its variables are its own:
-    // reading it against the caller's `varKinds` let a variable named `a` at
-    // kind `Type -> Type` in the declaration being checked decide the kind of
-    // an unrelated instance head's `a`, and the head failed kind-checking.
     $savedVarKinds = $state->varKinds;
     $state->varKinds = [];
 
@@ -3145,9 +3104,6 @@ function instanceHeadsMatch(
 
     $expanded = expandInstanceHeadSynonyms($state, $instanceHeadAst);
     if ($expanded !== $instanceHeadAst) {
-        // The module attached to the original head names the synonym's own
-        // declaration; after expansion the head names the underlying type, so
-        // its module must be read from that type instead.
         return instanceHeadsMatchOne($state, $requiredHead, $expanded, null);
     }
 
@@ -3160,10 +3116,6 @@ function instanceHeadsMatchOne(
     Ast\TypeNode $instanceHeadAst,
     ?string $headModule = null,
 ): bool {
-    // A head whose spelling more than one module declares is that declaration,
-    // not the spelling: the record carries the module it was declared in, so a
-    // spelling-only unification below would match a same-named type from
-    // another module just as well.
     if ($headModule !== null) {
         return matchInstanceHeadVars($state, $instanceHeadAst, $requiredHead, $headModule) !== null;
     }
@@ -3173,8 +3125,6 @@ function instanceHeadsMatchOne(
     $kindFailure = false;
 
     try {
-        // The instance's spelling is read on its own: its variables' kinds come
-        // from the head, not from whatever the caller has in `varKinds`.
         $other = withFreshDeclarationVarKinds(
             $state,
             static fn (): Type => freshenTypeVars($state, astType($state, $instanceHeadAst)),
@@ -3225,19 +3175,10 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
     }
 
     if (\count($classParams) === 1) {
-        // One instance is one use of the class's parameter kind. Reading the
-        // declaration's own generalised variable would let this head bind it
-        // (`SNat :: Nat -> Type` fixing `k` to `Nat` for every other use).
         $expectedKind = Kinds\instantiateKindVars(
             $state,
             Kinds\classParamKind($state, $classParams[0], $at),
         );
-        // An instance head can name a constructor whose declaration this module
-        // never imported (`Functor Gen` on `Test.QuickCheck.Arbitrary`'s
-        // `pure`: the module imports only `Arbitrary`, and `Gen` lives in
-        // `Test.QuickCheck.Gen`). Its kind is unknown here, not wrong, so it
-        // is not judged: asserting would read `Type` for `Gen` and reject a
-        // sound instance.
         if (Kinds\kindIsKnown($state, $headType)) {
             Kinds\assertKind($state, $headType, $expectedKind, $state->varKinds, $at);
         }
@@ -3259,8 +3200,6 @@ function instanceParamMapping(TypeCheckState $state, array $classParams, Type $h
             $state,
             Kinds\classParamKind($state, $param, $at),
         );
-        // Same as the one-parameter case above: an argument whose constructor
-        // this module never imported has no kind to compare.
         if (Kinds\kindIsKnown($state, $headType->args[$i])) {
             Kinds\assertKind($state, $headType->args[$i], $expectedKind, $state->varKinds, $at);
         }
@@ -3291,10 +3230,6 @@ function instanceContextConstraints(TypeCheckState $state, Ast\InstanceDecl $dec
                 $decl,
             );
         }
-
-        // `TypeError msg` is a constraint with no dictionary: the instance still
-        // matches, and the message is reported when it is used. It is checked
-        // here (kind included) and left out of the dictionary list.
         if (isTypeErrorMessageConstraint($state, $constraint)) {
             assertTypeErrorMessageArgument($state, $constraint, $decl);
 
@@ -3868,12 +3803,6 @@ function checkInstanceMethod(
             $genericScheme = $ownSchemes[$methodName] ?? null;
             $selfIsFunction = $genericScheme !== null
                 && prune($state, $genericScheme->type) instanceof TArrow;
-            // The method's own name resolves like any other use of the class
-            // method: the head's instance is one candidate, and a use at another
-            // type (QuickCheck's `shrink . Set.toList` asks for `Arbitrary [a]`
-            // inside `instance Arbitrary (Set a)`) picks the instance that fits.
-            // Specialising the name here rewrote every such use to the head's
-            // type and made the fit impossible.
             $scheme = $genericScheme;
             if ($methodName === $fn->name) {
                 $state->instanceSelfScheme = $genericScheme;

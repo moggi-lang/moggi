@@ -95,11 +95,6 @@ function validateData(Ast\DataDecl $item, string $source, string $filename): voi
     if (isTransparentPrimopWrapper($item)) {
         return;
     }
-
-    // A field may carry a thread the declaration itself binds (`data Grid s`
-    // with an `STArray s` field): the value then always comes with its thread,
-    // and the selectors take that thread from it. A thread that is not a
-    // parameter (`data Sneaky = MkSneaky (STRef s Int)`) is still an escape.
     $bound = [];
     foreach ($item->params as $param) {
         $bound[$param->name] = true;
@@ -328,9 +323,6 @@ function stThreadVarsInto(Ast\TypeNode $type, array &$vars): void
     }
 
     if ($type instanceof Ast\TypeApp) {
-        // The type application may be n-ary or left-nested; flatten the spine so
-        // the thread argument is read from the whole application, not from the
-        // node that happens to carry the last argument.
         $head = $type;
         $args = [];
         while ($head instanceof Ast\TypeApp) {
@@ -342,9 +334,6 @@ function stThreadVarsInto(Ast\TypeNode $type, array &$vars): void
             $thread = $args[0] ?? null;
             $vars[$thread instanceof Ast\TypeVar ? $thread->name : ''] = true;
         }
-
-        // `TypeRep a` and `Proxy a` describe `a`; an ST index there is metadata,
-        // not a confined value, exactly as `typeMentionsSt` treats it.
         if (isStMetadataApplication($type)) {
             return;
         }

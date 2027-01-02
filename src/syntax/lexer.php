@@ -287,8 +287,6 @@ function lexNumericEscape(
     $col += 2;
 
     if ($kind === 'x') {
-        // Greedy, like GHC: `\x` takes one or more hex digits, so `\x0300`
-        // is U+0300 and `\x41` is `A`.
         $digits = '';
         while ($i < $len && \ctype_xdigit($source[$i])) {
             $digits .= $source[$i];
@@ -497,6 +495,12 @@ function lexDocCommentLine(
 ): Token {
     $i += 4;
     $col += 4;
+    if ($kind === TokenKind::DocSection) {
+        while ($i < $len && $source[$i] === '*') {
+            ++$i;
+            ++$col;
+        }
+    }
     $text = '';
     while ($i < $len && $source[$i] !== "\n") {
         $text .= $source[$i];
@@ -504,8 +508,6 @@ function lexDocCommentLine(
         ++$col;
     }
     $text = \trim($text);
-    // The first line has been read, even when it carried no text: a bare `-- |`
-    // is a line of its own, and every continuation line after it starts a new one.
     $firstLineRead = true;
 
     if ($kind === TokenKind::DocComment || $kind === TokenKind::DocTrailing) {
@@ -523,8 +525,6 @@ function lexDocCommentLine(
                 : \substr($source, $nextStart, $lineEnd - $nextStart);
             $lineText = \rtrim($lineText, "\r");
 
-            // A new `-- |`, `-- ^` or `-- *` line opens another block, so it ends this one:
-            // absorbing it would glue two docs together and print the second marker as text.
             $pattern = $kind === TokenKind::DocTrailing
                 ? '/^[ \t]*--(?: \^)?(?!-|\|| [|^])(?: (.*))?$/'
                 : '/^[ \t]*--(?!-|\|| [|^])(?: (.*))?$/';
@@ -839,9 +839,6 @@ function lex(string $source, string $filename = ''): array
         $startCol = $col;
 
         if (isDigit($c)) {
-            // `0x1F`, `0o17`, `0b101` — a radix prefix reads the digits that
-            // follow in that base. The token then carries the decimal spelling,
-            // so every later stage sees one spelling of an integer literal.
             if ($c === '0' && $i + 1 < $len) {
                 $base = match (\strtolower($source[$i + 1])) {
                     'x' => 16,
@@ -970,8 +967,6 @@ function lex(string $source, string $filename = ''): array
         }
 
         if ($c === '\'') {
-            // A promoted operator: `':<>:`. A quoted symbol that the next quote
-            // closes (`':'`) is a character literal, and falls through below.
             if ($i + 1 < $len && $source[$i + 1] === ':') {
                 $opStart = $i + 1;
                 $opEnd = $opStart;

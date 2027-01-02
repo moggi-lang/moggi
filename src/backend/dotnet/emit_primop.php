@@ -599,6 +599,14 @@ function emitIntrinsicCompare(EmitEnv $env, IR\Intrinsic $op): bool
 
             return true;
 
+        case 'objectIdentityEq':
+            emitOperand($env, $args[0]);
+            emitOperand($env, $args[1]);
+            $env->m->emit('ceq');
+            $env->m->emit('box bool');
+
+            return true;
+
         case 'word64Equality':
             emitOperand($env, $args[0]);
             emitOperand($env, $args[1]);

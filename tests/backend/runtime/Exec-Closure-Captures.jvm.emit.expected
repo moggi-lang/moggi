@@ -505,7 +505,7 @@ public class moggi.Main {
         15: invokestatic  #95                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
         18: astore_2
         19: aload_2
-        20: invokestatic  #163                // Method moggi/Data/Maybe.Just:(Ljava/lang/Object;)Ljava/lang/Object;
+        20: invokestatic  #165                // Method moggi/Moggi/Internal/Base.Just:(Ljava/lang/Object;)Ljava/lang/Object;
         23: areturn
         24: aconst_null
         25: areturn
@@ -522,21 +522,21 @@ public class moggi.Main {
         15: invokestatic  #95                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
         18: astore_2
         19: aload_2
-        20: invokestatic  #163                // Method moggi/Data/Maybe.Just:(Ljava/lang/Object;)Ljava/lang/Object;
+        20: invokestatic  #165                // Method moggi/Moggi/Internal/Base.Just:(Ljava/lang/Object;)Ljava/lang/Object;
         23: areturn
         24: aconst_null
         25: areturn
 
   public static void main(java.lang.String[]);
     Code:
-         0: invokestatic  #172                // Method moggi/rt/Platform.useUtf8Console:()V
+         0: invokestatic  #174                // Method moggi/rt/Platform.useUtf8Console:()V
          3: aload_0
-         4: invokestatic  #175                // Method moggi/rt/Platform.setArgs:([Ljava/lang/String;)V
-         7: invokestatic  #177                // Method main:()Ljava/lang/Object;
-        10: invokestatic  #180                // Method moggi/rt/RT.ioRun:(Ljava/lang/Object;)Ljava/lang/Object;
+         4: invokestatic  #177                // Method moggi/rt/Platform.setArgs:([Ljava/lang/String;)V
+         7: invokestatic  #179                // Method main:()Ljava/lang/Object;
+        10: invokestatic  #182                // Method moggi/rt/RT.ioRun:(Ljava/lang/Object;)Ljava/lang/Object;
         13: pop
         14: return
-        15: invokestatic  #184                // Method moggi/rt/RT.reportUncaught:(Ljava/lang/Throwable;)V
+        15: invokestatic  #186                // Method moggi/rt/RT.reportUncaught:(Ljava/lang/Throwable;)V
         18: return
       Exception table:
          from    to  target type
@@ -544,7 +544,7 @@ public class moggi.Main {
 
   public static java.lang.Object __ioThunk0();
     Code:
-         0: invokestatic  #188                // Method __w_main:()Ljava/lang/Object;
+         0: invokestatic  #190                // Method __w_main:()Ljava/lang/Object;
          3: astore_0
          4: aload_0
          5: areturn

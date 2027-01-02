@@ -1,4 +1,8 @@
 tests/semantics/bad-derive-via-private/Main.mog:6:17: type error: unknown type constructor `RepB`
 
+Did you mean one of these?
+    Rep
+    Rep1
+
   6 | useIt = WrapA 1 === WrapA 1
     |                 ^^^^

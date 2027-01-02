@@ -97,12 +97,7 @@ try {
     } else {
         \putenv('MOGGI_CACHE_DIR');
     }
-    @\unlink($rootDir . '/src/Scope.mog');
-    @\unlink($rootDir . '/scope.moggi');
-    @\unlink($depDir . '/Dep.mog');
-    @\rmdir($rootDir . '/src');
-    @\rmdir($rootDir);
-    @\rmdir($depDir);
+    removeDirectory($work);
 }
 
 exit($failures === 0 ? 0 : 1);

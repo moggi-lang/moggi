@@ -92,7 +92,7 @@ function renderPhpBinding(array $descriptor): string
 
     $exports = bindingExports($types, $functions, $consts);
 
-    $imports = ['Moggi.Internal.Base', 'System.IO.Base (IO)', 'Data.Either (Either(..))'];
+    $imports = ['Moggi.Internal.Base', 'Data.Either (Either(..))'];
     $pool = bindingSigPool($functions, $consts);
     foreach (['Bool' => 'Data.Bool', 'Double' => 'Data.Double', 'Int' => 'Data.Int', 'Maybe' => 'Data.Maybe', 'String' => 'Data.String'] as $word => $import) {
         if (\preg_match('/\b' . $word . '\b/', $pool) === 1) {
@@ -160,9 +160,6 @@ function renderJvmBinding(array $descriptor): string
     $exports = bindingExports($types, $functions, $consts);
     $pool = bindingSigPool($functions, $consts);
     $imports = ['Moggi.Internal.Base'];
-    if (\str_contains($pool, 'IO')) {
-        $imports[] = 'System.IO.Base (IO)';
-    }
     foreach ([
         'Bool' => 'Data.Bool',
         'Char' => 'Data.Char',
@@ -455,9 +452,6 @@ function renderFacade(array $descriptor, string $facadeModule): string
     $exports = bindingExports($types, $functions, $consts);
     $pool = bindingSigPool($functions, $consts);
     $imports = ['Moggi.Internal.Base'];
-    if (\preg_match('/\\bIO\\b/', $pool) === 1) {
-        $imports[] = 'System.IO.Base (IO)';
-    }
     if (\preg_match('/\\bEither\\b/', $pool) === 1) {
         $imports[] = 'Data.Either (Either(..))';
     }

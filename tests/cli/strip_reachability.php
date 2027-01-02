@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: dotnet
+
 /**
  * What a whole-program strip removes, judged on the artifacts rather than on a program's output.
  *

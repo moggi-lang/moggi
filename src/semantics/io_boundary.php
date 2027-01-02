@@ -473,10 +473,6 @@ function validateStraightLineCase(Ast\CaseExpr $expr, string $source, string $fi
 
 function validatePureExpr(Ast\AstNode $expr, string $source, string $filename): void
 {
-    // An `IO` expression is an ordinary value: it may be stored, passed and
-    // returned, as in Haskell. Building it performs nothing; only running it
-    // needs `IO`. So a value position accepts an action and checks the action
-    // shape it is made of.
     if (exprReturnsIo($expr)) {
         validateIoBuildExpr($expr, $source, $filename);
 
@@ -879,8 +875,6 @@ function isUnsaturatedPartialIo(Ast\AstNode $expr): bool
 /** @return ?array{left: Ast\AstNode, right: Ast\AstNode} */
 function ioBindParts(Ast\AstNode $expr): ?array
 {
-    // The same bind written as an operator: an `IO`-typed `a >>= k` is IO's
-    // bind, whatever shape the surface syntax gave it.
     if ($expr instanceof Ast\Infix
         && $expr->operator === '>>='
         && $expr->inferredInternalType !== null

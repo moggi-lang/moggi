@@ -73,10 +73,6 @@ function lower(Ast\Program $program, array $importedData = [], string $sourceFil
         }
     }
 
-    // A local declaration shadows an unqualified import of the same name. A
-    // qualified import still records its symbol in the interface's external
-    // table, so strip every local name from that table before it can name a
-    // constructor's module or a call target.
     $externalFns = \array_diff_key($externalFns, $localBindings);
 
     $actionReturningEntries = actionEntryFacts($program->items)['actionReturn'] + $interface->actionReturn();
@@ -207,8 +203,6 @@ function buildDataIndex(Ast\Program $program, array $importedData = []): array
 function buildConstructorModules(Ast\Program $program, array $importedData = [], string $ownModule = ''): array
 {
     $modules = [];
-    // A constructor this module declares belongs to this module, whatever an
-    // imported module happens to export under the same bare name.
     if ($ownModule !== '') {
         foreach ($program->items as $item) {
             if (! $item instanceof Ast\DataDecl) {

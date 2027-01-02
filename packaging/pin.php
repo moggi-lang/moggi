@@ -112,8 +112,6 @@ function expectedAssetToken(string $runtime, string $target, array $config): ?st
  */
 function assertAssetMatchesTarget(string $runtime, string $url, string $target, array $config): void
 {
-    // A tool built from a pinned source tree is the same archive for every
-    // target, so its name cannot carry the target's architecture.
     if (($config['runtimes'][$runtime]['fromSource'] ?? false) === true) {
         return;
     }
@@ -270,9 +268,6 @@ function upstreamChecksum(string $runtime, string $url, array $asset, string $ta
 
 function resolveChecksum(string $runtime, string $url, array $asset, string $target, array $config): array
 {
-    // A reviewed, committed hash is the strongest available pin when upstream
-    // has no machine-readable digest. It is independent of the download and
-    // works even when the metadata API is rate-limited.
     $configured = \strtolower((string) (
         $asset['sha256']
         ?? ($config['runtimes'][$runtime]['sha256ByTarget'][$target] ?? '')

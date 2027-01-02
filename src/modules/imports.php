@@ -1105,13 +1105,11 @@ function buildImportContext(
     InstanceWorld $instanceWorld,
 ): ImportContext {
     $classes = classSuperclassTable($units);
-    /** @var \WeakMap<InstanceWorld, array<string, array<string, ImportSymbol>>> $shared */
     static $shared = null;
     $shared ??= new \WeakMap();
     $memo = $shared[$instanceWorld] ?? [];
     $planPhpImports = $backendId === 'php';
     $outputExtension = backendById($backendId)->extension();
-    /** @var array<string, ImportSymbol> $symbols the one table: every fact about every imported spelling */
     $symbols = [];
     $qualifiedModules = [];
     $moduleAsNames = [];
@@ -1245,9 +1243,6 @@ function buildImportContext(
         foreach ($selected['typeSynonyms'] as $name => $type) {
             $qualifiedTypeSynonyms[$localPrefix][$name] = $type;
         }
-
-        // Kinds come from everything the module declares: a scheme is typed with types the import
-        // list omits (`runState` mentions `StateT`), and an instance head is placed by arity.
         foreach ($exports['data'] ?? [] as $name => $info) {
             if (\is_array($info)) {
                 $importedKinds[$name] ??= kindFromDataInfo($info);
@@ -1400,18 +1395,6 @@ function buildImportContext(
                 $symbols[$local] = ($symbols[$local] ?? new ImportSymbol())->withConstructorName($canonical);
             }
         }
-
-        // A qualified import names its types through its prefix and no other
-        // way: `import Data.Semigroup qualified as Semigroup` must not bring
-        // `Product` into unqualified scope, where the ternary
-        // `Data.Functor.Product.Product` already stands. The prefix tables above
-        // are what `Semigroup.Product` reads.
-        // A qualified import is not a source of unqualified names, but a
-        // signature it brings in may mention a type its own list omits
-        // (`eqTypeRep` names `a :~: b`), so the declaration is still recorded.
-        // It must not replace one that a plain import already put here, though:
-        // `import Data.Semigroup qualified as Semigroup` would otherwise answer
-        // for `Product`, which `Data.Functor.Product` is what the module meant.
         foreach ($selected['typeSynonyms'] as $name => $type) {
             $existing = $symbols[$name] ?? null;
             if ($import->qualifiedOnly && $existing !== null

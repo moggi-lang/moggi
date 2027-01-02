@@ -22,6 +22,7 @@ final class TestCase
      * @param list<string> $files every path this case is made of: its input, its goldens, its
      *                             `.exec.php` — what a path selector is matched against
      * @param list<string> $backends declared by a script case; empty = derived from the goldens
+     * @param list<string> $warmupBackends managed targets a script case asks the suite to prewarm
      */
     public function __construct(
         public string $name,
@@ -38,6 +39,7 @@ final class TestCase
          * happens to print, and the thing the suite is guarding is that the sample still compiles.
          */
         public bool $buildOnly = false,
+        public array $warmupBackends = [],
     ) {
     }
 
@@ -581,7 +583,39 @@ function scriptCase(string $path, string $root): TestCase
         files: [$path],
         backends: declaredScriptBackends($path),
         scriptCase: true,
+        warmupBackends: declaredScriptWarmupBackends($path),
     );
+}
+
+/**
+ * Managed targets a script asks the suite to prewarm.
+ *
+ * `// warm-backends: jvm dotnet` is the explicit metadata; a script's
+ * `// backends:` declaration supplies the same answer when it names a managed
+ * target. No source scan guesses from words in comments or strings.
+ *
+ * @return list<string>
+ */
+function declaredScriptWarmupBackends(string $path): array
+{
+    $head = \file_get_contents($path, false, null, 0, 2048);
+    if ($head === false) {
+        return [];
+    }
+    if (\preg_match('/^\/\/ warm-backends: ([a-z ]+)$/m', $head, $match) === 1) {
+        $targets = \array_values(\array_unique(\preg_split('/\s+/', \trim($match[1])) ?: []));
+        foreach ($targets as $target) {
+            if ($target !== 'jvm' && $target !== 'dotnet') {
+                throw new \RuntimeException(
+                    'unknown warm backend on the `// warm-backends:` line of ' . testRelativePath($path),
+                );
+            }
+        }
+
+        return $targets;
+    }
+
+    return \array_values(\array_intersect(declaredScriptBackends($path), ['jvm', 'dotnet']));
 }
 
 /**

@@ -2,8 +2,7 @@ moggi: Uncaught exception base:Moggi.Exception.Type.ErrorCall:
 
 boom
 
-site
+HasCallStack backtrace:
+  Main.main, called at tests/backend/runtime/Exec-Exception-Context-Uncaught.mog:14:8 in :
 
-CallStack (from HasCallStack):
-  at Control.Exception.Base.throwIO (libraries/base/src/Control/Exception/Base.mog:93:13)
-  at Main.main (tests/backend/runtime/Exec-Exception-Context-Uncaught.mog:14:8)
+site

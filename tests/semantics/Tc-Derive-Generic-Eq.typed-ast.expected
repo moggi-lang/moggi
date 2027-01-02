@@ -273,9 +273,6 @@ program
   function __ev_Constructor_h_2b5aa0174a16097d__m_b0000ec1c8_conArity :: MetaProxy MetaCons "MkPair" 'PrefixI 'False -> Int
     pat_var _c
     integer 2
-  function __ev_Selector_h_267033c39ff05e23__m_b0000ec1c8_selName :: MetaProxy MetaSel Nothing 'NoSourceUnpackedness 'NoSourceStrictness 'DecidedLazy -> String
-    pat_var _s
-    string ""
   function __ev_Typeable_h_809ab9f3cbd4cefa__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t197 -> __Dict_Typeable t198 -> TypeRep Pair t197 t198
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1

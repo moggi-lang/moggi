@@ -100,8 +100,6 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op, array $argExprs): ?s
         'natSing#' => $argExprs[0],
         'symbolSing#' => $argExprs[0],
         'charSing#' => $argExprs[0],
-        // A list is a chain of ListCell objects ending in `null`, so consing and
-        // taking the tail are O(1). See the class's comment in runtime.php.
         'listCons#' => '\\Moggi\\listCons(' . $argExprs[0] . ', ' . $argExprs[1] . ')',
         'listHead#' => '\\Moggi\\listHead(' . $argExprs[0] . ')',
         'listTail#' => '\\Moggi\\listTail(' . $argExprs[0] . ')',

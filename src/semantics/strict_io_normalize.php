@@ -139,8 +139,6 @@ function arrowArity(?Ast\TypeNode $type): int
 
 function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
-    // A node this pass already produced is the answer: normalizing it again
-    // would wrap an action in an action and give one effect two boxes.
     if ($expr instanceof Ast\IoStatementExpression) {
         return $expr;
     }
@@ -243,8 +241,6 @@ function normalizeIoBindings(array $bindings, Ast\AstNode $bodyExpr, Ast\AstNode
     $stmts = [];
     $groupBindings = [];
     foreach ($bindings as $binding) {
-        // One group stays one group: its members are mutually recursive, so a
-        // value may name an action and an action may name a value.
         $binding->value = exprHasIoType($binding->value)
             ? normalizeIoBody($binding->value, $counter)
             : normalizePureExpr($binding->value, $counter);
@@ -311,9 +307,6 @@ function ioBodyAsStmts(Ast\AstNode $body): array
 
 function normalizePureExpr(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
-    // An `IO` expression is a value, so an action held inside a pure expression
-    // — a `let`-bound action, an argument, a lambda body — is normalised as the
-    // action it is. Lowering boxes it where its value is wanted.
     if (exprHasIoType($expr) && ! $expr instanceof Ast\IoStatementExpression) {
         return normalizeIoBody($expr, $counter);
     }
@@ -326,9 +319,6 @@ function normalizePureExprBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
     return match ($expr::class) {
         Ast\Apply::class => (function () use ($expr, &$counter): Ast\AstNode {
-            // The callee is applied, not evaluated as an action value: an overloaded
-            // function's node can carry its instantiated result type (`IO a`) even
-            // though it is only waiting for its evidence arguments.
             $expr->function = normalizePureExprBody($expr->function, $counter);
             $expr->argument = normalizePureExpr($expr->argument, $counter);
 

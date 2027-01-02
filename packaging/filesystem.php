@@ -81,9 +81,6 @@ function extractArchive(string $archive, string $format, string $destination, in
         throw new \RuntimeException("cannot create {$destination}");
     }
 
-    // An upstream archive is hash-pinned, but a compromised upstream or a
-    // poisoned cache must not be able to write outside the staging tree through
-    // `../`, an absolute name, or a symlink that points out of the archive.
     assertArchiveEntryNames($archive, $format);
 
     if ($format === 'zip') {
@@ -134,8 +131,6 @@ function assertArchiveEntryNames(string $archive, string $format): void
         : ['tar', '-tf', $archive];
     [$code, $stdout, $stderr] = runProcess($command);
     if ($code !== 0 && $format === 'zip') {
-        // Windows and minimal images may have tar but not unzip; the extractor
-        // already has that fallback, so the lister must too.
         [$code, $stdout, $stderr] = runProcess(['tar', '-tf', $archive]);
     }
     if ($code !== 0) {

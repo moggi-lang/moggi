@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: jvm dotnet
+
 /**
  * A project compile lowers the modules it writes, and the export memo outlives the project.
  *

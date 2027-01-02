@@ -32,8 +32,8 @@ require_once __DIR__ . '/../st_boundary.php';
  *
  * The kind travels with the entry because a module that imports the synonym
  * cannot recompute it: `type IO = IO#` expands to the machine type `IO`, whose
- * kind is the kernel's, and the importer of `System.IO.Base` (which names only
- * the synonym) has no `IO#` of its own to ask.
+ * kind is the kernel's, and the importer of `Moggi.Internal.Base` (which names
+ * only the synonym) has no `IO#` of its own to ask.
  *
  * @param list<string> $params
  * @param array<string, Kinds\Kind> $bodyKinds the declared kinds of the
@@ -100,9 +100,6 @@ function typeConKindsOf(TypeCheckState $state, Type $type): array
  */
 function installTypeSynonymKind(TypeCheckState $state, string $name, array $info): bool
 {
-    // The body's constructors come along too: the importer wrote only the
-    // synonym's name, so nothing else would tell it that `RWST r w s Identity a`
-    // applies `RWST` five times or that `Identity` takes one argument.
     foreach ($info['bodyKinds'] ?? [] as $conName => $conKind) {
         if (! $conKind instanceof Kinds\Kind || isset($state->kindEnv[Kinds\canonicalTypeConName($conName)])) {
             continue;
@@ -237,9 +234,6 @@ function registerData(TypeCheckState $state, Ast\DataDecl $decl): void
         throw typeFail($state, "kind error in data type `{$decl->name}`: " . $e->getMessage(), $decl);
     }
     Kinds\registerTypeKind($state, $decl->name, $dataKind);
-    // The name may already hold the arity-only kind registered before any body
-    // was checked, so that a use above the declaration kind-checks. The
-    // inferred kind, which also names the parameter kinds, replaces it.
     $state->kindEnvByArity[Kinds\canonicalTypeConName($decl->name)][Kinds\kindArity($dataKind)] = $dataKind;
     $paramKinds = \array_combine(
         $params,
@@ -716,11 +710,6 @@ function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): 
 
     $kindScope = Kinds\pushKindScope($state);
     foreach ($decl->params as $param) {
-        // A synonym's parameters take the kinds its right-hand side gives them,
-        // as they do in GHC: `type a <=? b = OrdCond (Compare a b) …` is
-        // `k -> k -> Bool`, not `Type -> Type -> Bool`, so it compares `Nat`
-        // literals too. A parameter the body never uses stays a kind variable
-        // and is generalized below.
         $state->varKinds[$param] = Kinds\freshStateKindVar($state);
     }
     $body = null;
@@ -729,11 +718,6 @@ function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): 
     try {
         $body = astType($state, $decl->type);
 
-        // Infer the parameters' kinds by walking the body as written: applying
-        // a constructor to them unifies their kinds with its parameter kinds,
-        // which `kindOfType` on the elaborated type does not do. `type a <=? b
-        // = OrdCond (Compare a b) …` is the case that matters — `Compare` ties
-        // `a` and `b` to one kind, and the synonym has to keep that.
         $inference = Kinds\newKindInferCtx($state);
         foreach ($decl->params as $param) {
             $inference->varKinds[$param] = Kinds\freshKindVar($inference);
@@ -749,15 +733,6 @@ function registerTypeSynonym(TypeCheckState $state, Ast\TypeSynonymDecl $decl): 
             }
         }
         foreach (\array_reverse($decl->params) as $param) {
-            // A parameter the body never constrains is `Type`, as it is in GHC
-            // without a kind signature. `type MVar a = MVar# a` is the case
-            // that matters: `MVar#`'s canonical kind is registered under the
-            // synonym's own name, so the body leaves `a` open.
-            //
-            // Parameters the body ties to one another keep that shared kind
-            // variable instead: `type a <=? b = OrdCond (Compare a b) …` has
-            // `a` and `b` at one `k`, and defaulting them to `Type` would stop
-            // the family comparing `Nat` literals.
             $paramKind = $paramKinds[$param];
             if ($paramKind instanceof Kinds\KVar && $shared[Kinds\kindVarKey($paramKind)] === 1) {
                 $paramKind = new Kinds\KType();
@@ -915,8 +890,6 @@ function registerTypeFamily(TypeCheckState $state, Ast\TypeSynonymDecl $decl): v
     };
 
     Kinds\registerTypeKind($state, $name, Kinds\generalizeKindVars($familyKind($paramKinds, $resultKind)));
-    // The family's own kind was registered after this context was built, and
-    // its equations may name the family (or another one this module declares).
     $inference->env = Kinds\kindEnvForState($state);
 
     $equations = [];
@@ -1146,13 +1119,6 @@ function registerClass(TypeCheckState $state, Ast\ClassDecl $decl, string $modul
                 }
             }
 
-            // `default name :: type` (DefaultSignatures) is parsed and kept on
-            // the declaration, but the body of an inherited default is checked
-            // against the method's own signature: the constraints the body
-            // needs surface there and are solved at the instance site. The
-            // written default signature is therefore not resolved here (it may
-            // name a class the module declares further down, as QuickCheck's
-            // `CoArbitrary` does with `GCoArbitrary`).
             $methods[$methodName] = [
                 'type' => $methodType,
                 'userConstraints' => $methodUserConstraints,
@@ -1463,8 +1429,6 @@ function registerClassAssociatedTypes(TypeCheckState $state, Ast\ClassDecl $decl
             'resultKind' => $resultKind,
             'kind' => $fullKind,
             'class' => $decl->name,
-            // The `= …` a class may write: an instance that leaves the type out
-            // takes this one.  Null when the class declares no default.
             'default' => $assoc->default,
         ];
         $associatedTypes[$famName] = $entry;

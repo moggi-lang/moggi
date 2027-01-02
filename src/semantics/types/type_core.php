@@ -1421,13 +1421,6 @@ function unifyVarApp(TypeCheckState $state, TVarApp $app, Type $other, ?Ast\AstN
 
             return;
         }
-
-        // The mirrored case: the left application is the longer one, so the
-        // right side's head takes the left side's leading arguments and the
-        // remaining arguments pair off (`f a b c` against `g x y` binds
-        // `g := f a`). Without it the same pair unifies when written the other
-        // way round, so the split is a property of the applications and not of
-        // the order the checker happened to build them in.
         unifyHktSplitVarHead($state, $other, $app, $at);
         return;
     }

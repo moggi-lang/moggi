@@ -190,11 +190,6 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
         }
 
         $typedProgram = $prepared->program($moduleName, $context);
-        // Mark every exported function: importers compile against the arity
-        // published from its source declaration, so the optimizer must not
-        // change its parameter count. A library also keeps every export as a
-        // tree-shake root; an executable shakes from `main` and keeps only the
-        // exports the program actually reaches.
         $exportedValues = $unit['exports']['env'] ?? [];
         foreach ($typedProgram->items as $item) {
             if ($item instanceof Ast\FunctionDecl && isset($exportedValues[$item->name])) {
@@ -352,7 +347,6 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             ?? throw new \LogicException("module `{$moduleName}` has no artifact to write");
     }
 
-    /** @var array<string, array{unit: array<string, mixed>, outputRelative: string, plan: EmitPlan, ir: Module, irUsage: array{callees: array<string, true>, intrinsics: array<string, true>}}> $plans */
     $plans = [];
     $entryModule = null;
     $entryRelative = null;

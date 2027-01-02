@@ -248,9 +248,6 @@ function canContinueTypeInfix(string $lexeme, bool $anyOperator): bool
  */
 function parseTypeAtom(ParserState $state): Ast\TypeNode
 {
-    // `!` marks a strict field in Haskell. Moggi's fields are already evaluated
-    // strictly, so the annotation says nothing extra here: it is accepted and
-    // ignored rather than rejected as a stray operator.
     while (isAt($state, TokenKind::Op, 0, '!')) {
         advance($state);
     }
@@ -463,14 +460,6 @@ function parseTypeHead(ParserState $state): Ast\TypeNode
 
 function isTypeArgStart(ParserState $state, ?int $headCol = null): bool
 {
-    // A type application may continue on the next line when the argument is
-    // indented past the head, as layout lets it in Haskell:
-    //
-    // > TypeError
-    // >   (msg)
-    //
-    // An argument at or left of the head starts nothing: at top level that is
-    // the next declaration, and inside a `where` block it is a sibling item.
     if ($headCol !== null && peek($state)->col <= $headCol
         && $state->pos > 0 && $state->tokens[$state->pos - 1]->line !== peek($state)->line
     ) {
@@ -493,12 +482,6 @@ function isTypeArgStart(ParserState $state, ?int $headCol = null): bool
     ) {
         return true;
     }
-
-    // A negative literal is not an argument start: `-` is a type-level operator,
-    // so `Div8 (n - 8)` is a subtraction and `n - 8` at type-argument position
-    // has to mean the same thing. Haskell's rule is the same one — a negative
-    // literal used as an argument is parenthesised, `Proxy (-1)` — and the
-    // parenthesised form still parses, through {@see parseTypeHead}.
     if ($kind === TokenKind::VarId) {
         if (isAt($state, TokenKind::Op, 1, '::')) {
             return false;

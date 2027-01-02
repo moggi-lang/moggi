@@ -673,8 +673,6 @@ function flexiblePatternScrutinee(TypeCheckState $state, Type $type): ?TVar
 function bindNilPattern(TypeCheckState $state, Type $expected, array $env, ?Ast\PatNil $pattern = null): array
 {
     $pruned = prune($state, $expected);
-    // `[]` on a String is "the empty string", which is the same shape with a
-    // different meaning: `String` is opaque, so the pattern says which it is.
     if ($pruned instanceof TStr) {
         if ($pattern !== null) {
             $pattern->onString = true;
@@ -749,9 +747,6 @@ function resolveDeferredPatternsForVar(TypeCheckState $state, string $name): voi
 
         return;
     }
-
-    // Neither a String nor a list: report it as the list mismatch the pattern
-    // would make, at the pattern that asked.
     $element = freshType($state);
     unify($state, $resolved, new TCon('List', [$element]), $entries[0]['node']);
 }
@@ -814,8 +809,6 @@ function defaultDeferredPatternsForType(TypeCheckState $state, Type $type, array
 function bindConsPattern(TypeCheckState $state, Ast\PatCons $pattern, Type $expected, array $env, bool $generalize, array $constraints = []): array
 {
     $pruned = prune($state, $expected);
-    // `c : cs` on a String splits one scalar off the front: the head is a Char
-    // and the tail the rest of the String.
     if ($pruned instanceof TStr) {
         $pattern->onString = true;
         [$_, $env] = bindPattern($state, $pattern->head, new TChar(), $env, generalize: false, constraints: $constraints);
@@ -951,9 +944,6 @@ function bindRecordPattern(TypeCheckState $state, Ast\PatRecord $pattern, Type $
 function recordPatternFields(TypeCheckState $state, Ast\PatRecord $pattern, array $meta): array
 {
     if ($pattern->wildcard) {
-        // `Foo{..}` binds every field the constructor has under the field's own
-        // name. Spelling the fields out here keeps the rest of the pipeline —
-        // lowering, exhaustiveness, the printer — unaware of the shorthand.
         $pattern->wildcard = false;
         $written = [];
         foreach ($pattern->fields as $field) {

@@ -105,6 +105,53 @@ $emph = Docs\renderDocMarkup('/emphasized/ text and __bold__ words');
 assertTrue(\str_contains($emph, '<em>emphasized</em>'), 'emph markup');
 assertTrue(\str_contains($emph, '<strong>bold</strong>'), 'bold markup');
 
+$haddockEscapes = Docs\renderDocMarkup(<<<'DOC'
+thread\'s stack and I\/O and \"x\" and \\ path.
+DOC);
+assertEq(
+    '<p>thread&#039;s stack and I/O and &quot;x&quot; and \\ path.</p>',
+    $haddockEscapes,
+    'haddock backslash escapes',
+);
+
+$since = Docs\renderDocMarkup('@since base-4.8.0.0');
+assertEq(
+    '<p class="since"><em>Since:</em> base-4.8.0.0</p>',
+    $since,
+    'haddock since annotation',
+);
+
+$bullets = Docs\renderDocMarkup("* first item\n  continued\n\n* second item");
+assertTrue(\str_contains($bullets, '<ul><li>first item'), 'haddock star bullet list');
+assertTrue(\str_contains($bullets, 'second item'), 'haddock star bullet second item');
+
+$birdTracks = Docs\renderDocMarkup(">  do r <- try @x@\n>     'not linked'");
+assertEq(
+    "<pre class=\"code-block\"> do r &lt;- try @x@\n    &#039;not linked&#039;</pre>",
+    $birdTracks,
+    'haddock bird-track code block is literal',
+);
+
+$markdownLink = Docs\renderDocMarkup('[wiki](https://example.com)');
+assertEq(
+    '<p><a href="https://example.com">wiki</a></p>',
+    $markdownLink,
+    'haddock markdown link',
+);
+
+$backtick = Docs\renderDocMarkup('Use `stderr` now.');
+assertEq('<p>Use <code>stderr</code> now.</p>', $backtick, 'haddock backtick identifier');
+
+$moduleDoc = Docs\renderModuleDocMarkup(<<<'DOC'
+Module : M
+License : see libraries/base/LICENSE
+
+Body text.
+DOC);
+assertTrue(\str_contains($moduleDoc, '<table class="module-info">'), 'module header fields table');
+assertTrue(\str_contains($moduleDoc, 'libraries/base/LICENSE'), 'module license path stays literal');
+assertTrue(! \str_contains($moduleDoc, '<em>base</em>'), 'module license path is not emphasis');
+
 $parserSource = <<<'MOG'
 -- | Module from parser.
 module Docs.ParserDoc
@@ -274,6 +321,41 @@ assertEq(
     'fix# :: (a -> a) -> a',
     $fixEntity?->signature,
     'higher-order signature parenthesizes its function argument',
+);
+
+$controlExceptionHtml = Docs\renderModulePage(
+    'Control.Exception',
+    $libIndex->byModule['Control.Exception'] ?? [],
+    Docs\buildLinkTargets($libIndex),
+    $libIndex,
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, '<h2 class="section">Catching Exceptions</h2>'),
+    'Control.Exception section order follows export list',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'There are several functions for catching and examining'),
+    'Control.Exception renders named chunk catching',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'Catching all exceptions'),
+    'Control.Exception renders subsection heading',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'This module provides support for raising'),
+    'Control.Exception module description renders',
+);
+assertTrue(
+    ! \str_contains($controlExceptionHtml, '@since base-4.8.0.0'),
+    'Control.Exception since annotation is formatted',
+);
+assertTrue(
+    ! \str_contains($controlExceptionHtml, 'thread\\&#039;s'),
+    'Control.Exception backslash escapes are decoded',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, '<pre class="code-block">'),
+    'Control.Exception named chunk code block renders',
 );
 
 $maybeHtml = Docs\renderModulePage(
@@ -1070,11 +1152,7 @@ if ($prevCacheDir !== '') {
 } else {
     \putenv('MOGGI_CACHE_DIR');
 }
-@\unlink($cachePath);
-@\unlink($cacheFixtureMog);
-@\rmdir($cacheFixtureDir . '/Docs');
-@\rmdir($cacheFixtureDir);
-@\rmdir($cacheWorkDir);
+removeDirectory($cacheWorkDir);
 
 if ($failures === 0) {
     echo "docs unit: ok\n";

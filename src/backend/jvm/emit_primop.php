@@ -577,6 +577,14 @@ function emitIntrinsicCompare(EmitEnv $env, IR\Intrinsic $op): bool
 
             return true;
 
+        case 'objectIdentityEq':
+            emitOperand($env, $args[0]);
+            emitOperand($env, $args[1]);
+            $env->c->invokestatic($env->cp->methodRef('moggi/rt/RT', 'identical', '(Ljava/lang/Object;Ljava/lang/Object;)Z'), 2, true);
+            $env->c->invokestatic($env->cp->methodRef('java/lang/Boolean', 'valueOf', '(Z)Ljava/lang/Boolean;'), 1, true);
+
+            return true;
+
         case 'word64Equality':
             emitOperand($env, $args[0]);
             unboxInt($env);

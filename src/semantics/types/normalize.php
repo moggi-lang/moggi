@@ -354,9 +354,6 @@ function matchAssociatedTypePattern(TypeCheckState $state, Ast\TypeNode $pattern
                 }
             }
         }
-        // A promoted constructor application (`'S n`) is a `TPromoted` in a
-        // written type and can arrive as a `TCon` from an elaborated one; a
-        // family equation matches either spelling of the same constructor.
         if (! ($target instanceof TCon || $target instanceof TPromoted)
             || $target->name !== $headName
         ) {
@@ -421,12 +418,6 @@ function reduceTypeFamily(TypeCheckState $state, TCon $type): ?Type
     $family = $state->typeSynonyms[$type->name]['family']
         ?? $state->supportTypes[$type->name]['family']
         ?? null;
-
-    // A primitive (`+`, `-`, `Compare`, `Text`) is not a declaration a module
-    // carries: the compiler answers for it by name on the whole application,
-    // so an imported equation's `M (n - 2)` still subtracts two literals even
-    // though `-` is not in the importing module's scope. A declared family is
-    // matched on its parameter arity and recurses through its equations below.
     $headArgs = $type->args;
     $remaining = [];
     if ($family !== null) {
@@ -438,11 +429,6 @@ function reduceTypeFamily(TypeCheckState $state, TCon $type): ?Type
         $headArgs = \array_slice($type->args, 0, $arity);
         $remaining = \array_slice($type->args, $arity);
     }
-
-    // `TypeError msg` is @base@'s user-written compile error: it has no
-    // equations because its whole meaning is to report `msg` where it is used.
-    // It reduces to an error once the message is concrete and stays stuck while
-    // the message still mentions a variable, as GHC's does.
     if ($family !== null && $type->name === 'TypeError' && \count($headArgs) === 1) {
         $rendered = renderTypeErrorMessage($headArgs[0]);
         if ($rendered !== null) {
@@ -463,15 +449,6 @@ function reduceTypeFamily(TypeCheckState $state, TCon $type): ?Type
             $astMapping[$var] = internalTypeToAst($matched, $state->subst);
         }
         $rhsAst = substituteTypeAstParams($equation['rhs'], $astMapping);
-
-        // A recursive equation only terminates when a recursive call makes
-        // structural progress: `F a ('S n) = F a n` passes the `n` inside the
-        // matched `'S n`, so it reduces however many other arguments are
-        // variables. A call built from the same variable (`Mod8 n = Mod8 (n
-        // - 64)`) has no smaller argument and would unfold forever, so the
-        // application is left stuck. Decided here, before the right-hand side
-        // is elaborated, because elaborating it would reduce the recursive
-        // call and never return.
         if (! everyRecursiveCallProgresses($state, $rhsAst, $type->name, $headArgs)) {
             return null;
         }
@@ -491,11 +468,6 @@ function reduceTypeFamily(TypeCheckState $state, TCon $type): ?Type
 
         return $reduced;
     }
-
-    // The compiler's primitive type functions answer by name whatever the
-    // module imported: `+`, `-`, `*`, `^`, `Div`, `Mod`, `Log2`, the ordering
-    // names, and the `Symbol`/`Char` functions. This is the same tail a
-    // declared family reaches when its equations do not match.
     if (\count($headArgs) === 2) {
         $arithmetic = reduceNatArithmetic($type->name, $headArgs[0], $headArgs[1]);
         if ($arithmetic !== null) {
@@ -534,9 +506,6 @@ function everyRecursiveCallProgresses(
     string $family,
     array $args,
 ): bool {
-    // Both sides are read back through the same converter, so an elaborated
-    // promoted constructor (`TCon 'S`) and a written one (`TPromoted 'S`) are
-    // compared in one representation.
     $oldArgs = [];
     foreach ($args as $arg) {
         $oldArgs[] = normalizeType(
@@ -551,17 +520,11 @@ function everyRecursiveCallProgresses(
     foreach ($calls as $call) {
         $newArgs = [];
         foreach ($call as $argAst) {
-            // An argument that itself applies the family is not something to
-            // measure here; leave the whole application stuck.
             $nested = [];
             collectFamilyApplications($argAst, $family, $nested);
             if ($nested !== []) {
                 return false;
             }
-
-            // Normalize after converting: a primitive family (`-`) reached
-            // through a support entry is not in `typeSynonyms`, and the
-            // normalizer is what reduces it by name.
             $newArgs[] = normalizeType(
                 $state,
                 typeAstToInternalForNormalize($state, $argAst, []),
@@ -709,8 +672,6 @@ function compareTypeLiterals(Type $left, Type $right): ?TPromoted
 
         return new TPromoted($order < 0 ? 'LT' : ($order > 0 ? 'GT' : 'EQ'));
     }
-
-    // Characters order by scalar value, which is also code-point order.
     if ($left instanceof TCharLit && $right instanceof TCharLit) {
         $order = $left->value <=> $right->value;
 
@@ -742,7 +703,6 @@ function reduceNatArithmetic(string $name, Type $left, Type $right): ?Type
         '-' => new TNatLit(natDifference($left->digits, $right->digits)),
         '*' => new TNatLit(natProduct($left->digits, $right->digits)),
         '^' => natPower($left->digits, $right->digits),
-        // `Div x 0` and `Mod x 0` have no value, so they stay stuck.
         'Div' => $right->digits === '0'
             ? null
             : new TNatLit(natDivMod($left->digits, $right->digits)[0]),

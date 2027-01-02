@@ -47,13 +47,6 @@ function foreignFunctionDecl(Ast\ForeignImportDecl $item): Ast\FunctionDecl
 function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportContext $importContext): void
 {
     $interface = $importContext->interface;
-
-    // A name this module declares itself shadows whatever an import spelled the
-    // same way, exactly as a local type declaration does below. Without this an
-    // import of `Data.List` (through `Prelude`) replaced `Data.Map`'s own
-    // `lookup` with the list one, so `findWithDefault` and `member` lowered to
-    // `Data.List.lookup` and crashed on a `Map` at run time. An instance method
-    // is not a top-level declaration: it keeps resolving to the class method.
     $declaredValueNames = [];
     foreach ($program->items as $item) {
         if ($item instanceof Ast\FunctionDecl && ! $item->instanceMethod) {
@@ -70,12 +63,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
 
         $state->env[$name] = $scheme;
     }
-
-    // A name this module declares itself shadows whatever an import spelled the
-    // same way. `Crypto.ECC` declares `type family Point curve`, while a module
-    // in its import closure exports a `Point` of kind `Type`; filing the
-    // imported kind here would put it in this module's own kind table, where
-    // `kindEnvForState` prefers it to the declaration.
     $declaredTypeNames = [];
     foreach ($program->items as $item) {
         if ($item instanceof Ast\TypeSynonymDecl || $item instanceof Ast\DataDecl) {
@@ -105,9 +92,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         if (\is_string($scopeModule) && $scopeModule !== '' && isset($type['kind']) && $type['kind'] instanceof Kinds\Kind) {
             Kinds\registerModuleScopedTypeKind($state, $name, $type['kind'], $scopeModule);
         }
-
-        // A synonym's body can name a family this module never imported; its
-        // equations came along with the synonym and reduce it here.
         foreach ($type['support'] ?? [] as $supportName => $supportType) {
             if (isset($state->typeSynonyms[$supportName]) || isset($state->supportTypes[$supportName])) {
                 continue;
@@ -134,10 +118,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
         }
         Kinds\installPromotedFromDataInfo($state, $name, $info);
     }
-
-    // Imported class associated types are visible names, while support data is
-    // private to an exported representation. A support declaration must not
-    // shadow a visible associated family of the same spelling.
     $associatedTypeNames = [];
     foreach ($program->items as $item) {
         if ($item instanceof Ast\ClassDecl) {
@@ -179,11 +159,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
     syncAssociatedFamiliesFromClasses($state);
 
     $state->qualifiedModules = $interface->qualifiedModules;
-
-    // A qualified import reaches its types by prefix, and the module that
-    // declares one is the only place its kind can be read from: the flat
-    // tables hold one kind per short name, so `Simple.Point` (arity one) and
-    // `P256.Point` (arity zero) cannot both be there.
     foreach ($interface->qualifiedData() as $prefix => $types) {
         $namespace = $interface->qualifiedModules[$prefix] ?? null;
         foreach ($types as $name => $info) {
@@ -205,12 +180,6 @@ function applyImportContext(TypeCheckState $state, Ast\Program $program, ImportC
 
     $state->ambiguousImports = $interface->ambiguousNames();
     $state->classModuleScopes = $importContext->classScopes;
-
-    // The import's call target is for names this module does not declare itself.
-    // Otherwise a module that defines `lookup` and also imports it (a `Prelude`
-    // re-export of `Data.List`) lowered its own calls to the imported function,
-    // which is how `Data.Map.findWithDefault` came to call `Data.List.lookup` on
-    // a `Map`.
     $externalFns = $interface->externalFns();
     foreach (\array_keys($declaredValueNames) as $name) {
         unset($externalFns[$name]);
@@ -258,10 +227,6 @@ function registerLocalTypeArities(TypeCheckState $state, Ast\Program $program): 
 function registerTypeDeclarations(TypeCheckState $state, Ast\Program $program): void
 {
     registerLocalTypeArities($state, $program);
-
-    // A field may name a record declared further down the module. The heads are
-    // registered in source order, so the kind of a name that is not registered
-    // yet is answered from its declaration when the field asks for it.
     $seenTypeSynonymNames = [];
     foreach ($program->items as $item) {
         if ($item instanceof Ast\DataDecl) {
@@ -275,10 +240,6 @@ function registerTypeDeclarations(TypeCheckState $state, Ast\Program $program): 
             $state->pendingTypeSynonymDecls[$item->name] = $item;
         }
     }
-
-    // A local declaration shadows an imported one of the same name before any
-    // field type is elaborated, so a type declared further down the module
-    // still refers to this module's declaration.
     foreach ($program->items as $item) {
         if ($item instanceof Ast\DataDecl) {
             $shadowed = [];
@@ -304,8 +265,6 @@ function registerTypeDeclarations(TypeCheckState $state, Ast\Program $program): 
 
     foreach ($program->items as $item) {
         if ($item instanceof Ast\TypeSynonymDecl) {
-            // A synonym referenced before its declaration was registered on
-            // demand; do not register it a second time.
             if (! $item->isFamily) {
                 if (! isset($state->pendingTypeSynonymDecls[$item->name])) {
                     continue;
@@ -579,11 +538,6 @@ function projectInstancesFromProgram(
         if (! isset($record['headModule'])) {
             $instances[$index]['headModule'] = $local ?? $mod;
         }
-        // `$headModules` answers what the instance's own module means by the
-        // spelling. `$dataModules` holds one entry per spelling for the whole
-        // project, so with two modules declaring `Version` it names whichever
-        // the canonical order reached first -- not the declaration this
-        // instance's module imports.
         $declaring = $local ?? $headModules[$mod . '::' . $name] ?? $dataModules[$name] ?? null;
         if (\is_string($declaring) && $declaring !== '') {
             $instances[$index]['headDeclaringModule'] = $declaring;

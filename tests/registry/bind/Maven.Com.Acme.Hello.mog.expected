@@ -21,7 +21,6 @@ module Maven.Com.Acme.Hello
 import Data.Int
 import Data.String
 import Moggi.Internal.Base
-import System.IO.Base (IO)
 
 foreign jvm type Greeter "com.acme.hello.Greeter"
 

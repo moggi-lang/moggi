@@ -41,7 +41,10 @@ function parseFixityOperator(ParserState $state): string
 {
     if (isAt($state, TokenKind::Backtick)) {
         advance($state);
-        $name = expect($state, TokenKind::VarId)->lexeme;
+        $nameToken = isAt($state, TokenKind::ConId)
+            ? advance($state)
+            : expect($state, TokenKind::VarId);
+        $name = $nameToken->lexeme;
         expect($state, TokenKind::Backtick);
 
         return $name;
@@ -94,20 +97,35 @@ function parseModuleExportList(ParserState $state): array
     $currentSection = null;
     $afterComma = false;
     $pendingDoc = null;
+    $flushPendingDoc = static function () use (&$exports, &$pendingDoc): void {
+        if ($pendingDoc === null || $exports === []) {
+            return;
+        }
+        $last = \count($exports) - 1;
+        $exports[$last]['doc'] = isset($exports[$last]['doc'])
+            ? $exports[$last]['doc'] . "\n" . $pendingDoc
+            : $pendingDoc;
+        $pendingDoc = null;
+    };
 
     while (! isAt($state, TokenKind::RParen)) {
-        while (isAt($state, TokenKind::DocSection)) {
-            $currentSection = advance($state)->lexeme;
-        }
-        // A `-- |` in an export list documents the item that follows it. It is
-        // not itself an item, so it never needs a comma around it. The doc is
-        // not in the trivia (docs live on the AST), so it is kept on that item:
-        // throwing it away here lost the text the moment the file was formatted.
-        while (isDocTokenKind(peek($state)->kind)) {
-            $token = advance($state);
-            if ($token->kind === TokenKind::DocComment) {
-                $pendingDoc = $pendingDoc === null ? $token->lexeme : $pendingDoc . "\n" . $token->lexeme;
+        while (true) {
+            if (isAt($state, TokenKind::DocSection)) {
+                $flushPendingDoc();
+                $currentSection = advance($state)->lexeme;
+
+                continue;
             }
+            if (isDocTokenKind(peek($state)->kind)) {
+                $token = advance($state);
+                if ($token->kind === TokenKind::DocComment) {
+                    $pendingDoc = $pendingDoc === null ? $token->lexeme : $pendingDoc . "\n" . $token->lexeme;
+                }
+
+                continue;
+            }
+
+            break;
         }
         if (isAt($state, TokenKind::RParen)) {
             break;
@@ -131,6 +149,7 @@ function parseModuleExportList(ParserState $state): array
         $exports[] = $item;
     }
 
+    $flushPendingDoc();
     expect($state, TokenKind::RParen);
 
     return $exports;
@@ -205,7 +224,6 @@ function parseModuleExportItem(ParserState $state, ?string $section = null): arr
 
     if (isAt($state, TokenKind::ConId)) {
         $name = advance($state)->lexeme;
-        // An export item may name its entity through a module: `Util.formatException`.
         while (isAt($state, TokenKind::Op, 0, '.')
             && (isAt($state, TokenKind::ConId, 1) || isAt($state, TokenKind::VarId, 1))
         ) {
@@ -354,9 +372,6 @@ function parseImportDecl(ParserState $state): ImportDecl
         $hiding = parseHidingList($state);
     }
 
-    // `import M as A (x, y)`: the list may follow the alias, which is the order
-    // GHC's own sources use.  It names what comes in, exactly as it would before
-    // the alias; the alias still gives the same names a qualified spelling.
     if ($items === [] && $hiding === [] && isAt($state, TokenKind::LParen)) {
         $kind = 'named';
         $items = parseImportItems($state);
