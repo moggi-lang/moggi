@@ -1,0 +1,7 @@
+-- A GADT constructor's context is checked with the declaration, and a
+-- `TypeError` there has no dictionary a construction site could supply, so the
+-- message is reported at the constructor.
+import Moggi.TypeLits
+
+data T where
+  MkT :: TypeError ('Text "no MkT") => T

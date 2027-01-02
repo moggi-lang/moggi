@@ -1,5 +1,7 @@
 data FixedBytes (n :: Nat) = FixedBytes
 
--- Negatives are not inhabitants of Nat.
-bad :: FixedBytes -1 -> String
+-- Negatives are not inhabitants of Nat. A negative literal used as a type
+-- argument is parenthesised, as it is in Haskell: `-` is a type-level operator,
+-- so `FixedBytes -1` would be a subtraction.
+bad :: FixedBytes (-1) -> String
 bad FixedBytes = "no"

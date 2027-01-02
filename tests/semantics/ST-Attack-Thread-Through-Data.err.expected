@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Thread-Through-Data.mog:10:19: type error: ST values are forbidden outside an ST-returning function
+
+  10 | data Wrap = Wrap (Box RealWorld)
+     |                   ^^^

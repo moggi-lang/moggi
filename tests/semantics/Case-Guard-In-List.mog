@@ -1,0 +1,19 @@
+-- A guarded case alternative inside a list literal is still an alternative: the
+-- enclosing `[ … ]` does not make its `|` a list separator.
+module Main where
+
+data Key = KeyA | KeyB
+
+pick :: Int -> [Int]
+pick s = concat
+  [ [0]
+  , go $ \key -> case key of
+      KeyA | s == 0 -> [1]
+      KeyB | s == 1 -> [2]
+      _ -> []
+  ]
+  where
+    go f = f KeyA ++ f KeyB
+
+main :: IO ()
+main = print (pick 0)

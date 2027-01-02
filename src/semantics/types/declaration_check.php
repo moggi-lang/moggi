@@ -52,6 +52,9 @@ function installConstraintMethods(
         }
 
         foreach ($classInfo['methods'] as $methodName => $methodInfo) {
+            if (isset($state->localDeclNames[$methodName])) {
+                continue;
+            }
             $substituted = substituteClassMethod(
                 $state,
                 $methodInfo['type'],
@@ -285,9 +288,10 @@ function checkFunction(TypeCheckState $state, Ast\FunctionDecl $fn): Ast\Functio
 
     $savedAmbientConstraints = $state->ambientConstraints;
     $savedAmbientByClass = $state->ambientConstraintsByClass;
-    $state->ambientConstraints = $methodConstraints;
+    $ambientWithGadt = [...$methodConstraints, ...$state->gadtAmbientConstraints];
+    $state->ambientConstraints = $ambientWithGadt;
     $byClass = [];
-    foreach ($methodConstraints as $constraint) {
+    foreach ($ambientWithGadt as $constraint) {
         $byClass[$constraint->class][] = $constraint;
     }
     $state->ambientConstraintsByClass = $byClass;
@@ -504,6 +508,7 @@ function settleCheckedBody(
         $fn,
     );
 
+    defaultDeferredPatternsForType($state, $fnType, $group->user, $skolemNames);
     resolveDeferredInfixPrimops($state, $fn->body);
     solveDeferredCoercionsInExpr($state, $fn->body);
     $fn->body = resolvePendingEvidenceInExpr($state, $fn->body);

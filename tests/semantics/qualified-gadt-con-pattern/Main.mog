@@ -1,0 +1,11 @@
+module Main where
+
+import Lib qualified as L
+
+eval :: L.Expr Int -> Int
+eval expr = case expr of
+  L.Lit n -> n
+  L.Add x y -> eval x + eval y
+
+main :: IO ()
+main = putStrLn (show (eval (L.Add (L.Lit 1) (L.Lit 2))))

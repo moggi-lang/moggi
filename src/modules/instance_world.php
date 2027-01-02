@@ -171,6 +171,7 @@ function canonicalInstanceRecord(array $record): string
             \array_keys($equations),
         )),
         (($record['fromDeriving'] ?? false) === true) ? 'derived' : 'declared',
+        (($record['viaDeriving'] ?? false) === true) ? 'via' : '',
     ]);
 }
 

@@ -3,7 +3,7 @@ program
     constructor Lit :: Int -> Expr Int
     constructor Truth :: Expr Bool
     constructor Pair :: Expr a -> Expr b -> Expr Tuple2 a b
-  function __ev_Typeable_h_a7c1511cbbdc3965_typeRepOf :: __Dict_Typeable t0 -> TypeRep Expr t0
+  function __ev_Typeable_h_a7c1511cbbdc3965__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> TypeRep Expr t0
     pat_var __ev_Typeable
     apply
       apply
@@ -53,7 +53,7 @@ program
   data Box
     constructor MkBox :: Show a => a -> Box
     constructor Anon :: forall b. b -> Box
-  function __ev_Typeable_Box_typeRepOf :: TypeRep Box
+  function __ev_Typeable_Box__m_b0000ec1c8_typeRepOf :: TypeRep Box
     apply
       apply
         apply
@@ -174,7 +174,7 @@ program
       alt
         pat_con False
         constructor_ref True
-  function __ev_Show_Shape_showsPrec :: Int -> Shape -> String -> String
+  function __ev_Show_Shape__m_b0000ec1c8_showsPrec :: Int -> Shape -> String -> String
     pat_var __d
     pat_var __x
     pat_var __s
@@ -190,7 +190,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -203,7 +203,7 @@ program
                     apply
                       apply
                         evidence_method Show.showsPrec evidence= nullary=0
-                          instance Int
+                          instance Int module=Data.Int
                         integer 0
                       variable __f0
                     intrinsic stringAppend#
@@ -221,7 +221,7 @@ program
               apply
                 apply
                   evidence_method Ord.> evidence= nullary=0
-                    instance Int
+                    instance Int module=Data.Ord
                   variable __d
                 integer 10
             lambda
@@ -234,7 +234,7 @@ program
                     apply
                       apply
                         evidence_method Show.showsPrec evidence= nullary=0
-                          instance Int
+                          instance Int module=Data.Int
                         integer 0
                       variable __f0
                     intrinsic stringAppend#
@@ -245,23 +245,23 @@ program
                           apply
                             apply
                               evidence_method Show.showsPrec evidence= nullary=0
-                                instance Int
+                                instance Int module=Data.Int
                               integer 0
                             variable __f1
                           intrinsic stringAppend#
                             string "}"
                             variable __r
           variable __s
-  function __ev_Show_Shape_show :: Shape -> String
+  function __ev_Show_Shape__m_b0000ec1c8_show :: Shape -> String
     pat_var x
     apply
       apply
         apply
           variable shows
-          evidence_ref Show Shape
+          evidence_ref Show Shape module=Main
         variable x
       string ""
-  function __ev_Show_Shape_showList :: [Shape] -> String -> String
+  function __ev_Show_Shape__m_b0000ec1c8_showList :: [Shape] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -270,10 +270,10 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Shape
+            evidence_ref Show Shape module=Main
         variable ls
       variable s
-  function __ev_Typeable_Shape_typeRepOf :: TypeRep Shape
+  function __ev_Typeable_Shape__m_b0000ec1c8_typeRepOf :: TypeRep Shape
     apply
       apply
         apply
@@ -307,7 +307,7 @@ program
         intrinsic intMul#
           variable w
           variable h
-  function __ev_Show_Expr_1_show :: Expr t69 -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_show :: Expr t70 -> String
     pat_var _p0
     case
       variable _p0
@@ -323,17 +323,17 @@ program
           pat_wild _
           pat_wild _
         string "pair"
-  function __ev_Show_Expr_1_showsPrec :: Int -> Expr t69 -> String -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_showsPrec :: Int -> Expr t70 -> String -> String
     pat_wild _
     pat_var x
     pat_var s
     intrinsic stringAppend#
       apply
         evidence_method Show.show evidence= nullary=0
-          instance Expr a
+          instance Expr a module=Main
         variable x
       variable s
-  function __ev_Show_Expr_1_showList :: [Expr t69] -> String -> String
+  function __ev_Show_Expr_1__m_b0000ec1c8_showList :: [Expr t70] -> String -> String
     pat_var ls
     pat_var s
     apply
@@ -342,14 +342,14 @@ program
           variable showListWith
           apply
             variable shows
-            evidence_ref Show Expr a
+            evidence_ref Show Expr a module=Main
         variable ls
       variable s
   data Tree f a
     constructor Leaf :: a -> Tree f a
     constructor Branch :: f a -> Tree f a -> Tree f a
     deriving (Functor, Foldable)
-  function map :: __Dict_Functor t93 -> t112 -> t98 -> Tree t93 t112 -> Tree t93 t98
+  function map :: __Dict_Functor t86 -> t109 -> t95 -> Tree t86 t109 -> Tree t86 t95
     pat_var __ev_Functor
     pat_var __f
     pat_var __x
@@ -378,10 +378,10 @@ program
           apply
             apply
               evidence_method Functor.map evidence= nullary=0
-                instance Tree f
+                instance Tree f module=Main
               variable __f
             variable __v1
-  function foldr :: __Dict_Foldable t129 -> t221 -> t149 -> t149 -> t149 -> Tree t129 t221 -> t149
+  function foldr :: __Dict_Foldable t121 -> t217 -> t145 -> t145 -> t145 -> Tree t121 t217 -> t145
     pat_var __ev_Foldable
     pat_var __f
     pat_var __z
@@ -409,12 +409,12 @@ program
               apply
                 apply
                   evidence_method Foldable.foldr evidence= nullary=0
-                    instance Tree f
+                    instance Tree f module=Main
                   variable __f
                 variable __z
               variable __v1
           variable __v0
-  function fold :: __Dict_Foldable t129 -> __Dict_Semigroup t233 -> __Dict_Monoid t233 -> Tree t129 t233 -> t233
+  function fold :: __Dict_Foldable t121 -> __Dict_Semigroup t225 -> __Dict_Monoid t225 -> Tree t121 t225 -> t225
     pat_var __ev_Foldable
     pat_var __ev_Semigroup_1
     pat_var __ev_Monoid_2
@@ -424,14 +424,14 @@ program
         apply
           apply
             evidence_method Foldable.foldMap evidence= nullary=0
-              instance Tree f
+              instance Tree f module=Main
             variable __ev_Semigroup_1
           variable __ev_Monoid_2
         lambda
           pat_var x
           variable x
       variable t
-  function foldMap :: __Dict_Foldable t129 -> __Dict_Semigroup t393 -> __Dict_Monoid t393 -> t389 -> t393 -> Tree t129 t389 -> t393
+  function foldMap :: __Dict_Foldable t121 -> __Dict_Semigroup t385 -> __Dict_Monoid t385 -> t381 -> t385 -> Tree t121 t381 -> t385
     pat_var __ev_Foldable
     pat_var __ev_Semigroup_1
     pat_var __ev_Monoid_2
@@ -441,7 +441,7 @@ program
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_var x
             pat_var acc
@@ -454,7 +454,7 @@ program
               variable acc
         evidence_method Monoid.mempty evidence=__ev_Monoid_2 nullary=1
       variable t
-  function foldl :: __Dict_Foldable t129 -> t471 -> t467 -> t471 -> t471 -> Tree t129 t467 -> t471
+  function foldl :: __Dict_Foldable t121 -> t462 -> t458 -> t462 -> t462 -> Tree t121 t458 -> t462
     pat_var __ev_Foldable
     pat_var f
     pat_var z
@@ -469,9 +469,9 @@ program
               apply
                 apply
                   evidence_method Foldable.foldMap evidence= nullary=0
-                    instance Tree f
-                  evidence_ref Semigroup Dual a
-                evidence_ref Monoid Dual a
+                    instance Tree f module=Main
+                  evidence_ref Semigroup Dual a module=Moggi.Internal.Data.Semigroup
+                evidence_ref Monoid Dual a module=Moggi.Internal.Data.Semigroup
               lambda
                 pat_var x
                 apply
@@ -487,14 +487,14 @@ program
                         variable x
             variable t
       variable z
-  function toList :: __Dict_Foldable t129 -> Tree t129 t500 -> [t500]
+  function toList :: __Dict_Foldable t121 -> Tree t121 t464 -> [t464]
     pat_var __ev_Foldable
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_var x
             pat_var xs
@@ -503,28 +503,28 @@ program
               variable xs
         list
       variable t
-  function null :: __Dict_Foldable t129 -> Tree t129 t575 -> Bool
+  function null :: __Dict_Foldable t121 -> Tree t121 t537 -> Bool
     pat_var __ev_Foldable
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldr evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_wild _
             pat_wild _
             constructor_ref False
         constructor_ref True
       variable t
-  function length :: __Dict_Foldable t129 -> Tree t129 t648 -> Int
+  function length :: __Dict_Foldable t121 -> Tree t121 t608 -> Int
     pat_var __ev_Foldable
     pat_var t
     apply
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_var n
             pat_wild _
@@ -533,7 +533,7 @@ program
               integer 1
         integer 0
       variable t
-  function elem :: __Dict_Foldable t129 -> __Dict_Eq t794 -> t794 -> Tree t129 t794 -> Bool
+  function elem :: __Dict_Foldable t121 -> __Dict_Eq t752 -> t752 -> Tree t121 t752 -> Bool
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var x
@@ -542,7 +542,7 @@ program
       apply
         apply
           variable any
-          evidence_ref Foldable Tree f
+          evidence_ref Foldable Tree f module=Main
         lambda
           pat_var y
           apply
@@ -551,7 +551,7 @@ program
               variable x
             variable y
       variable t
-  function maximum :: __Dict_Foldable t129 -> __Dict_Eq t887 -> __Dict_Ord t887 -> Tree t129 t887 -> t887
+  function maximum :: __Dict_Foldable t121 -> __Dict_Eq t837 -> __Dict_Ord t837 -> Tree t121 t837 -> t837
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var __ev_Ord_2
@@ -559,7 +559,7 @@ program
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree f
+          instance Tree f module=Main
         variable t
       alt
         pat_nil
@@ -599,7 +599,7 @@ program
               variable go
               variable x
             variable xs
-  function minimum :: __Dict_Foldable t129 -> __Dict_Eq t985 -> __Dict_Ord t985 -> Tree t129 t985 -> t985
+  function minimum :: __Dict_Foldable t121 -> __Dict_Eq t934 -> __Dict_Ord t934 -> Tree t121 t934 -> t934
     pat_var __ev_Foldable
     pat_var __ev_Eq_1
     pat_var __ev_Ord_2
@@ -607,7 +607,7 @@ program
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree f
+          instance Tree f module=Main
         variable t
       alt
         pat_nil
@@ -647,7 +647,7 @@ program
               variable go
               variable x
             variable xs
-  function sum :: __Dict_Foldable t129 -> __Dict_Num t998 -> Tree t129 t998 -> t998
+  function sum :: __Dict_Foldable t121 -> __Dict_Num t950 -> Tree t121 t950 -> t950
     pat_var __ev_Foldable
     pat_var __ev_Num_1
     pat_var t
@@ -655,7 +655,7 @@ program
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_var a
             pat_var b
@@ -669,7 +669,7 @@ program
           intrinsic intToInteger#
             integer 0
       variable t
-  function product :: __Dict_Foldable t129 -> __Dict_Num t1081 -> Tree t129 t1081 -> t1081
+  function product :: __Dict_Foldable t121 -> __Dict_Num t1030 -> Tree t121 t1030 -> t1030
     pat_var __ev_Foldable
     pat_var __ev_Num_1
     pat_var t
@@ -677,7 +677,7 @@ program
       apply
         apply
           evidence_method Foldable.foldl evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           lambda
             pat_var a
             pat_var b
@@ -691,7 +691,7 @@ program
           intrinsic intToInteger#
             integer 1
       variable t
-  function foldr1 :: __Dict_Foldable t129 -> t1231 -> t1231 -> t1231 -> Tree t129 t1231 -> t1231
+  function foldr1 :: __Dict_Foldable t121 -> t1189 -> t1189 -> t1189 -> Tree t121 t1189 -> t1189
     pat_var __ev_Foldable
     pat_var f
     pat_var t
@@ -727,16 +727,16 @@ program
         variable go
         apply
           evidence_method Foldable.toList evidence= nullary=0
-            instance Tree f
+            instance Tree f module=Main
           variable t
-  function foldl1 :: __Dict_Foldable t129 -> t1324 -> t1324 -> t1324 -> Tree t129 t1324 -> t1324
+  function foldl1 :: __Dict_Foldable t121 -> t1278 -> t1278 -> t1278 -> Tree t121 t1278 -> t1278
     pat_var __ev_Foldable
     pat_var f
     pat_var t
     case
       apply
         evidence_method Foldable.toList evidence= nullary=0
-          instance Tree f
+          instance Tree f module=Main
         variable t
       alt
         pat_nil
@@ -776,7 +776,7 @@ program
               variable go
               variable x
             variable xs
-  function __ev_Typeable_h_5ca80fac89d12494_typeRepOf :: __Dict_Typeable t1336 -> __Dict_Typeable t1337 -> TypeRep Tree t1336 t1337
+  function __ev_Typeable_h_5ca80fac89d12494__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t1280 -> __Dict_Typeable t1281 -> TypeRep Tree t1280 t1281
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

@@ -22,9 +22,9 @@ public class moggi.Main {
 
   public static java.lang.Object demo();
     Code:
-         0: invokestatic  #26                 // Method moggi/Data/Eq.__ev_Eq_Int:()Ljava/lang/Object;
+         0: invokestatic  #26                 // Method moggi/Data/Eq.__ev_Eq_Int__m_505d948dec:()Ljava/lang/Object;
          3: astore_0
-         4: invokestatic  #31                 // Method moggi/Data/Ord.__ev_Ord_Int:()Ljava/lang/Object;
+         4: invokestatic  #31                 // Method moggi/Data/Ord.__ev_Ord_Int__m_8866f3f964:()Ljava/lang/Object;
          7: astore_1
          8: lconst_1
          9: invokestatic  #37                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
@@ -65,27 +65,29 @@ public class moggi.Main {
 
   public static java.lang.Object __w_main();
     Code:
-         0: invokestatic  #66                 // Method moggi/Text/Show.__ev_Show_Bool:()Ljava/lang/Object;
+         0: invokestatic  #63                 // Method demo:()Ljava/lang/Object;
          3: astore_0
-         4: aload_0
-         5: ldc           #68                 // String show
-         7: iconst_1
-         8: anewarray     #4                  // class java/lang/Object
-        11: dup
-        12: iconst_0
-        13: invokestatic  #70                 // Method demo:()Ljava/lang/Object;
-        16: aastore
-        17: invokestatic  #19                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
-        20: astore_1
-        21: aload_1
+         4: invokestatic  #68                 // Method moggi/Text/Show.__ev_Show_Bool__m_885aafb575:()Ljava/lang/Object;
+         7: astore_1
+         8: aload_1
+         9: ldc           #70                 // String show
+        11: iconst_1
+        12: anewarray     #4                  // class java/lang/Object
+        15: dup
+        16: iconst_0
+        17: aload_0
+        18: aastore
+        19: invokestatic  #19                 // Method moggi/rt/RT.dictCall:(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;
         22: astore_2
         23: aload_2
-        24: invokestatic  #76                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
-        27: astore_3
-        28: aconst_null
-        29: areturn
-        30: aconst_null
-        31: areturn
+        24: astore_3
+        25: aload_3
+        26: invokestatic  #76                 // Method moggi/System/IO.__w_putStrLn:(Ljava/lang/Object;)Ljava/lang/Object;
+        29: astore        4
+        31: aconst_null
+        32: areturn
+        33: aconst_null
+        34: areturn
 
   public static void main(java.lang.String[]);
     Code:

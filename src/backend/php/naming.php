@@ -31,6 +31,41 @@ function isPhpKeyword(string $name): bool
     return isset(phpKeywords()[\strtolower($name)]);
 }
 
+/**
+ * Safe PHP namespace aliases for `use Foo as Alias;` lines.
+ *
+ * PHP rejects reserved keywords as namespace aliases and resolves aliases
+ * case-insensitively, so a keyword alias or a case-insensitive duplicate is
+ * renamed while the mapping stays consistent for call-site formatting.
+ *
+ * @param array<string, string> $aliases namespace => alias
+ * @return array<string, string>
+ */
+function phpSafeNamespaceAliases(array $aliases): array
+{
+    $used = [];
+    $safe = [];
+    foreach ($aliases as $namespace => $alias) {
+        if (!isSafeName($alias) || isPhpKeyword($alias)) {
+            $base = '__ns_' . \bin2hex($alias);
+        } else {
+            $base = $alias;
+        }
+
+        $candidate = $base;
+        $suffix = 2;
+        while (isset($used[\strtolower($candidate)])) {
+            $candidate = $base . '_' . $suffix;
+            ++$suffix;
+        }
+
+        $used[\strtolower($candidate)] = true;
+        $safe[$namespace] = $candidate;
+    }
+
+    return $safe;
+}
+
 function isPhpBuiltin(string $name): bool
 {
     static $builtins = [
@@ -153,11 +188,45 @@ function mangleVar(string $name): string
         return '_';
     }
 
-    if (isSafeName($name)) {
+    if (isSafeName($name) && ! isPhpReservedVariable($name)) {
         return $name;
     }
 
     return '_v_' . \bin2hex($name);
+}
+
+/**
+ * The alias an imported namespace is carried under.
+ *
+ * `use Data\List as List;` does not parse: an import alias may not be a
+ * reserved word, though the namespace it names may. The plan publishes this
+ * same spelling as `moduleAsNames`, so the `use` line and every reference to
+ * the imported module agree.
+ */
+function phpNamespaceAlias(string $name): string
+{
+    if (! isSafeName($name)) {
+        return '_m_' . \bin2hex($name);
+    }
+
+    return isPhpKeyword($name) ? $name . '_' : $name;
+}
+
+/**
+ * Names PHP itself owns. `$this` cannot be a parameter or a local, and the
+ * superglobals are the runtime's, so a Moggi binder spelled like one takes the
+ * escape spelling. Java reserves `this` too and the JVM backend escapes it; the
+ * names here are the ones PHP would accept as text and then reject or capture.
+ */
+function isPhpReservedVariable(string $name): bool
+{
+    static $reserved = null;
+    $reserved ??= \array_fill_keys([
+        'this', 'GLOBALS', '_SERVER', '_GET', '_POST', '_FILES', '_COOKIE',
+        '_SESSION', '_REQUEST', '_ENV', 'http_response_header',
+    ], true);
+
+    return isset($reserved[$name]);
 }
 
 /**

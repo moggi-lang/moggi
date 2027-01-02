@@ -48,17 +48,11 @@ function ensureSchnorrSources(string $repo, bool $windows = false): void
     foreach (schnorrDependencies($repo) as $name => $dep) {
         $dir = schnorrDependencyDir($repo, $name);
         if (\is_dir($dir)) {
-            // `git -C` walks up to the parent repository when the directory is
-            // not itself a worktree, which would compare this project's HEAD
-            // with the dependency pin. Require a real checkout here.
             if (! \is_dir($dir . '/.git') && ! \is_file($dir . '/.git')) {
                 throw new \RuntimeException(
                     "{$name}: {$dir} is not a git checkout, so its pinned commit cannot be verified — remove it and rebuild",
                 );
             }
-            // The pinned commit is the trust anchor for the verifier. An
-            // existing checkout may be a stale or hand-edited tree, so check it
-            // before compiling it, not only after a fresh clone.
             [$code, $stdout] = runProcess([$git, '-C', $dir, 'rev-parse', 'HEAD']);
             $head = \trim($stdout);
             if ($code !== 0 || $head !== $dep['commit']) {
@@ -157,10 +151,6 @@ function buildSchnorr(string $repo, bool $windows = false): string
     $make = schnorrBuildTool('MOGGI_SCHNORR_MAKE', ['make', 'mingw32-make'], 'make', $windows);
 
     $dir = $repo . '/' . SCHNORR_DIR;
-    // A previous binary or object file is not a build input here. Leaving one in
-    // place would let a substituted artifact satisfy `make` without referencing
-    // the pinned sources, which is exactly the substitution this build claims to
-    // rule out. Remove the outputs, then rebuild them from source.
     removeTree($dir . '/build');
     @\unlink($dir . '/schnorr');
     @\unlink($dir . '/schnorr.exe');

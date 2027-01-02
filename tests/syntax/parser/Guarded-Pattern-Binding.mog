@@ -1,0 +1,27 @@
+module Parser.GuardedPatternBinding where
+
+-- A pattern binding in a `let` block may carry guards, and its clauses may
+-- open on the line below the pattern, indented past it:
+--
+--   let (keep, ids')
+--         | bid /= 0 = ("", ids)
+--         | otherwise = ("", ids)
+--
+-- The binding after it still belongs to the same `let`.
+
+trim :: Int -> [Int] -> (String, [Int])
+trim bid ids =
+  let (keep, ids')
+        | bid /= 0 && bid `elem` ids = ("", ids)
+        | bid /= 0 = ("new", bid : ids)
+        | otherwise = ("", ids)
+      rest = length ids'
+  in (keep, rest : ids')
+
+-- The same shape in a `where` block.
+trimTwice :: Int -> [Int] -> (String, [Int])
+trimTwice bid ids = (first, rest)
+  where
+    (first, rest)
+      | bid /= 0 = ("", ids)
+      | otherwise = ("x", ids)

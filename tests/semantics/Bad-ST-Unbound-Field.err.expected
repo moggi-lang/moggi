@@ -1,0 +1,4 @@
+tests/semantics/Bad-ST-Unbound-Field.mog:7:23: type error: unbound type variable `s` in constructor field
+
+  7 | data Sneaky = Sneaky (STRef s Int)
+    |                       ^^^^^

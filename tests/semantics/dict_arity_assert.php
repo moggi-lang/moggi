@@ -35,7 +35,7 @@ $fixtures = [
     'tests/semantics/Tc-Recursive-Annotated-Local.mog',
     'tests/semantics/Tc-Restricted-Local-Signature.mog',
     'tests/backend/runtime/Exec-Let-Constrained-Lambda.mog',
-    'tests/backend/runtime/Exec-Traversable.mog',
+    'libraries/base/tests/Data/Traversable.mog',
 ];
 
 $failures = [];

@@ -1,0 +1,20 @@
+-- A data type may be named by a declaration above it: `View` carries
+-- `Handlers msg` while `Handlers` is declared below. The kind table has to hold
+-- `Handlers`'s arity before any body is checked, or the use reads as `Handlers`
+-- applied to too many arguments.
+
+data View msg
+  = OnEvent (Handlers msg) (View msg)
+  | Label String
+
+data Handlers msg = Handlers
+  { hClick :: Maybe msg
+  }
+
+noHandlers :: Handlers msg
+noHandlers = Handlers Nothing
+
+depth :: View msg -> Int
+depth v = case v of
+  OnEvent _ inner -> 1 + depth inner
+  Label _ -> 0

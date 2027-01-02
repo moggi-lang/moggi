@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Generic-Wrap.mog:13:1: type error: a pure result may carry an ST value only through a record selector of the data declaration that binds its thread
+
+  13 | steal :: Box s -> Wrap (STRef s Int)
+     | ^^^^^

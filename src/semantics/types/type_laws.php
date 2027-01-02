@@ -16,6 +16,7 @@ use Moggi\Semantics\TypeExpr\TInt8;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
 use Moggi\Semantics\TypeExpr\TStr;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -67,7 +68,8 @@ function typeChildren(Type $type): array
         TForall::class => [$type->body],
         TInt::class, TStr::class, TChar::class, TWord::class, TWord8::class, TWord16::class,
         TWord32::class, TWord64::class, TInt8::class, TInt16::class, TInt32::class, TInt64::class,
-        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TNatLit::class => [],
+        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TCharLit::class,
+        TNatLit::class => [],
         default => throw UnknownTypeHead::for($type),
     };
 }
@@ -133,7 +135,8 @@ function mapTypeChildren(Type $type, callable $map): Type
         })(),
         TInt::class, TStr::class, TChar::class, TWord::class, TWord8::class, TWord16::class,
         TWord32::class, TWord64::class, TInt8::class, TInt16::class, TInt32::class, TInt64::class,
-        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TNatLit::class => $type,
+        TBytes::class, TDouble::class, TUnit::class, TVar::class, TStringLit::class, TCharLit::class,
+        TNatLit::class => $type,
         default => throw UnknownTypeHead::for($type),
     };
 }

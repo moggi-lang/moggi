@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Synonym-Result.mog:12:1: type error: a pure result may carry an ST value only through a record selector of the data declaration that binds its thread
+
+  12 | sneak :: Box s -> Cell s
+     | ^^^^^

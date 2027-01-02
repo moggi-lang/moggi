@@ -1,0 +1,10 @@
+module Ternary (Product, mkProduct, getProduct) where
+
+-- A ternary `Product`, the shape `Data.Functor.Product` gives the name.
+data Product f g a = Product (f a) (g a)
+
+mkProduct :: f a -> g a -> Product f g a
+mkProduct = Product
+
+getProduct :: Product f g a -> (f a, g a)
+getProduct (Product x y) = (x, y)

@@ -16,7 +16,7 @@
  * Four things are worth a case rather than an argument:
  *
  * 1. **The publication covers the tree.** Every statement of a real program, and every `do` body (a
- *    function's, a `case` arm's, a nested `do`'s), carries its form, and each is one of the five the
+ *    function's, a `case` arm's, a nested `do`'s), carries its form, and each is one of the four the
  *    enum declares; every statement carries a disposition, and each is one of the four the enum
  *    declares. A missing one here would be a shape lowering could only guess at.
  * 2. **A cleared form refuses**, and **a cleared disposition refuses**, each naming the site — not
@@ -25,7 +25,7 @@
  *    The fact is published in the checked structure; the source node only carries a projection.
  * 3. **Restoring them changes nothing.** The IR is byte-identical to the IR from the untouched tree.
  *
- * The fixture deliberately exercises all five forms and all four dispositions: a pure statement
+ * The fixture deliberately exercises all four forms and all three dispositions: a pure statement
  * (`pure ()`), a `case` (a run), a `let` group, a `let`-bound action used by a later bind, a nested
  * `do` in bind position, and an ordinary action call.
  */
@@ -103,7 +103,7 @@ try {
         }
 
         Modules\walkElaboration($item->body, static function (Ast\AstNode $node) use (&$sites, &$statements, $item): void {
-            if ($node instanceof Ast\IoLet || $node instanceof Ast\IoLetAction
+            if ($node instanceof Ast\IoLet
                 || $node instanceof Ast\IoBind || $node instanceof Ast\IoExpr) {
                 $statements[] = ['node' => $node, 'function' => $item->name];
             }
@@ -111,7 +111,7 @@ try {
             if ($node instanceof Ast\IoStatementExpression) {
                 // A body: a `do` block, a `case` body, a nested `do`, a `pure` body.
                 $sites[] = ['node' => $node, 'function' => $item->name];
-            } elseif ($node instanceof Ast\IoExpr || $node instanceof Ast\IoBind || $node instanceof Ast\IoLetAction) {
+            } elseif ($node instanceof Ast\IoExpr || $node instanceof Ast\IoBind) {
                 $sites[] = ['node' => $node->expr, 'function' => $item->name];
             }
         });

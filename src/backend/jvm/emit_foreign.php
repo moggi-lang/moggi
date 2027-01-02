@@ -251,6 +251,8 @@ function emitPackVarargs(EmitEnv $env, IR\Operand $list, string $arrayKind): voi
     $atype = ['Z' => 4, 'C' => 5, 'F' => 6, 'D' => 7, 'B' => 8, 'S' => 9, 'I' => 10, 'J' => 11][$component] ?? null;
     if ($atype !== null) {
         $env->c->newarray($atype);
+    } elseif (\str_starts_with($component, '[')) {
+        $env->c->anewarray($env->cp->class_($component));
     } else {
         $env->c->anewarray($env->cp->class_(\substr($component, 1, -1)));
     }
@@ -304,6 +306,12 @@ function emitPackElement(EmitEnv $env, string $component): void
 
         return;
     }
+    if (\str_starts_with($component, '[')) {
+        $env->c->checkcast($env->cp->class_($component));
+        $env->c->aastore();
+
+        return;
+    }
     if (\str_starts_with($component, 'L') && \str_ends_with($component, ';')) {
         $internal = \substr($component, 1, -1);
         if ($internal !== 'java/lang/Object') {
@@ -322,7 +330,7 @@ function emitPackElement(EmitEnv $env, string $component): void
 function emitForeignIoWrap(EmitEnv $env, IR\IoWrap $wrap): void
 {
     match ($wrap) {
-        IR\IoWrap::MaybeString => emitForeignMaybeStringWrap($env),
+        IR\IoWrap::Maybe => emitForeignMaybeWrap($env),
         IR\IoWrap::Either => throw new \RuntimeException(
             'JVM foreign IoWrap::Either is not implemented; use Moggi try/catch',
         ),
@@ -331,7 +339,7 @@ function emitForeignIoWrap(EmitEnv $env, IR\IoWrap $wrap): void
 }
 
 /** Host null → Nothing; otherwise Just. */
-function emitForeignMaybeStringWrap(EmitEnv $env): void
+function emitForeignMaybeWrap(EmitEnv $env): void
 {
     $tmp = $env->freshLocal();
     $env->c->astore($tmp);

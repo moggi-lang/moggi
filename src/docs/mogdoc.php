@@ -24,6 +24,8 @@ function generateMogdoc(DocIndex $index, string $outputDir, string $siteTitle = 
     }
 
     $linkTargets = buildLinkTargets($index);
+    $suffixIndex = qualifiedLinkSuffixIndex($linkTargets);
+    $foreignInstances = foreignInstancesByParent($index);
     $moduleNames = \array_keys($index->byModule);
     \sort($moduleNames);
 
@@ -42,7 +44,14 @@ function generateMogdoc(DocIndex $index, string $outputDir, string $siteTitle = 
 
     $written = 0;
     foreach ($index->byModule as $moduleName => $entities) {
-        $body = renderModulePage($moduleName, $entities, $linkTargets, $index);
+        $body = renderModulePage(
+            $moduleName,
+            $entities,
+            $linkTargets,
+            $index,
+            $foreignInstances,
+            $suffixIndex,
+        );
         writeHtmlFile(
             $outputDir . '/' . modulePageName($moduleName),
             $moduleName,
@@ -88,20 +97,50 @@ function buildLinkTargets(DocIndex $index): array
     return $targets;
 }
 
-/** @param list<DocEntity> $entities */
-function renderModulePage(string $moduleName, array $entities, array $linkTargets, DocIndex $index): string
+/**
+ * Instance declarations keyed by the type or class they implement. Build once
+ * for the whole docs pass.
+ *
+ * @return array<string, list<DocEntity>>
+ */
+function foreignInstancesByParent(DocIndex $index): array
 {
+    $byParent = [];
+    foreach ($index->all as $entity) {
+        if (($entity->declKind ?? '') !== 'instance' || $entity->parentName === null) {
+            continue;
+        }
+        $byParent[$entity->parentName][] = $entity;
+    }
+
+    return $byParent;
+}
+
+/**
+ * @param list<DocEntity> $entities
+ * @param ?array<string, list<DocEntity>> $foreignInstancesByParent precomputed instance map
+ * @param ?array<string, ?string> $suffixIndex precomputed qualified link suffix map
+ */
+function renderModulePage(
+    string $moduleName,
+    array $entities,
+    array $linkTargets,
+    DocIndex $index,
+    ?array $foreignInstancesByParent = null,
+    ?array $suffixIndex = null,
+): string {
+    $suffixIndex ??= qualifiedLinkSuffixIndex($linkTargets);
+    $foreignInstancesByParent ??= foreignInstancesByParent($index);
     $html = '<h1 class="page-title" id="' . escapeHtml(anchorId($moduleName, $moduleName)) . '">'
         . escapeHtml($moduleName) . '</h1>';
 
     $heads = [];
-    /** @var array<string, list<DocEntity>> $childrenByParent */
     $childrenByParent = [];
 
     foreach ($entities as $entity) {
         if ($entity->kind === 'module') {
             if ($entity->doc !== null && $entity->doc !== '') {
-                $html .= renderDocMarkup($entity->doc, $linkTargets);
+                $html .= renderModuleDocMarkup($entity->doc, $linkTargets, $suffixIndex);
             }
             $html .= renderBackendNav($moduleName, $index);
 
@@ -118,39 +157,63 @@ function renderModulePage(string $moduleName, array $entities, array $linkTarget
     }
 
     foreach ($heads as $head) {
-        foreach ($index->all as $entity) {
-            if (($entity->declKind ?? '') !== 'instance'
-                || $entity->parentName !== $head->name
-                || $entity->module === $moduleName
-            ) {
-                continue;
+        foreach ($foreignInstancesByParent[$head->name] ?? [] as $entity) {
+            if ($entity->module !== $moduleName) {
+                $childrenByParent[$head->name][] = $entity;
             }
-
-            $childrenByParent[$head->name][] = $entity;
         }
+    }
+
+    $hasExplicitSections = false;
+    foreach ($heads as $head) {
+        if ($head->kind === 'chunk' || $head->section !== null) {
+            $hasExplicitSections = true;
+
+            break;
+        }
+    }
+    if (! $hasExplicitSections) {
+        $sectionRank = static fn (DocEntity $entity): int => match (defaultSectionLabel($entity)) {
+            'Data types' => 0,
+            'Classes' => 1,
+            'Operations' => 2,
+            default => 3,
+        };
+        \usort($heads, static fn (DocEntity $a, DocEntity $b): int => $sectionRank($a) <=> $sectionRank($b));
     }
 
     $currentSection = null;
     foreach ($heads as $entity) {
         if ($entity->section !== null && $entity->section !== $currentSection) {
             $currentSection = $entity->section;
-            $html .= '<h2 class="section">' . escapeHtml($currentSection) . '</h2>';
+            $html .= '<h2 class="section">' . renderInlineMarkup($currentSection, $linkTargets, false, $suffixIndex) . '</h2>';
+        }
+        if ($entity->kind === 'chunk') {
+            if ($entity->doc !== null && $entity->doc !== '') {
+                $html .= '<div class="doc chunk" id="' . escapeHtml(anchorId($entity->module, $entity->name)) . '">'
+                    . renderDocMarkup($entity->doc, $linkTargets, $suffixIndex) . '</div>';
+            }
+
+            continue;
         }
 
         $defaultSection = defaultSectionLabel($entity);
         if ($defaultSection !== null && $defaultSection !== $currentSection) {
             $currentSection = $defaultSection;
-            $html .= '<h2 class="section">' . escapeHtml($defaultSection) . '</h2>';
+            $html .= '<h2 class="section">' . renderInlineMarkup($defaultSection, $linkTargets, false, $suffixIndex) . '</h2>';
         }
 
-        $html .= renderDeclGroup($entity, $childrenByParent[$entity->name] ?? [], $linkTargets);
+        $html .= renderDeclGroup($entity, $childrenByParent[$entity->name] ?? [], $linkTargets, $suffixIndex);
     }
 
     return $html;
 }
 
-/** @param list<DocEntity> $children */
-function renderDeclGroup(DocEntity $head, array $children, array $linkTargets): string
+/**
+ * @param list<DocEntity> $children
+ * @param ?array<string, ?string> $suffixIndex precomputed qualified link suffix map
+ */
+function renderDeclGroup(DocEntity $head, array $children, array $linkTargets, ?array $suffixIndex = null): string
 {
     $id = anchorId($head->module, $head->name);
     $kindLabel = declKindLabel($head);
@@ -175,7 +238,7 @@ function renderDeclGroup(DocEntity $head, array $children, array $linkTargets): 
         $html .= '<pre class="signature">' . escapeHtml($head->signature) . '</pre>';
     }
     if ($head->doc !== null && $head->doc !== '') {
-        $html .= '<div class="doc">' . renderDocMarkup($head->doc, $linkTargets) . '</div>';
+        $html .= '<div class="doc">' . renderDocMarkup($head->doc, $linkTargets, $suffixIndex) . '</div>';
     }
 
     $ctors = [];
@@ -191,7 +254,7 @@ function renderDeclGroup(DocEntity $head, array $children, array $linkTargets): 
 
     if ($ctors !== []) {
         $html .= '<h4 class="subsection">Constructors</h4>';
-        $html .= renderCtorTable($ctors, $linkTargets);
+        $html .= renderCtorTable($ctors, $linkTargets, $suffixIndex);
     }
     if ($instances !== []) {
         $html .= '<h4 class="subsection">Instances</h4>';
@@ -205,7 +268,7 @@ function renderDeclGroup(DocEntity $head, array $children, array $linkTargets): 
         if ($sectionTitle !== null && ! $isDataHead) {
             $html .= '<h4 class="subsection">' . escapeHtml($sectionTitle) . '</h4>';
         }
-        $html .= renderSubDeclList($methods, $linkTargets, $isClass);
+        $html .= renderSubDeclList($methods, $linkTargets, $isClass, $suffixIndex);
     }
 
     if ($head->aliases !== []) {
@@ -221,8 +284,11 @@ function renderDeclGroup(DocEntity $head, array $children, array $linkTargets): 
     return $html;
 }
 
-/** @param list<DocEntity> $ctors */
-function renderCtorTable(array $ctors, array $linkTargets): string
+/**
+ * @param list<DocEntity> $ctors
+ * @param ?array<string, ?string> $suffixIndex precomputed qualified link suffix map
+ */
+function renderCtorTable(array $ctors, array $linkTargets, ?array $suffixIndex = null): string
 {
     $html = '<table class="ctor-table"><tbody>';
     foreach ($ctors as $child) {
@@ -230,7 +296,7 @@ function renderCtorTable(array $ctors, array $linkTargets): string
         $html .= '<tr id="' . escapeHtml($childId) . '"><td class="ctor-name"><code>'
             . escapeHtml($child->name) . '</code></td><td class="ctor-doc">';
         if ($child->doc !== null && $child->doc !== '') {
-            $html .= '<div class="doc">' . renderDocMarkup($child->doc, $linkTargets) . '</div>';
+            $html .= '<div class="doc">' . renderDocMarkup($child->doc, $linkTargets, $suffixIndex) . '</div>';
         }
         $html .= '</td></tr>';
     }
@@ -258,8 +324,11 @@ function renderInstanceList(array $instances, array $linkTargets): string
     return $html;
 }
 
-/** @param list<DocEntity> $children */
-function renderSubDeclList(array $children, array $linkTargets, bool $hideLabels): string
+/**
+ * @param list<DocEntity> $children
+ * @param ?array<string, ?string> $suffixIndex precomputed qualified link suffix map
+ */
+function renderSubDeclList(array $children, array $linkTargets, bool $hideLabels, ?array $suffixIndex = null): string
 {
     $html = '<ul class="sub-decls">';
     foreach ($children as $child) {
@@ -281,7 +350,7 @@ function renderSubDeclList(array $children, array $linkTargets, bool $hideLabels
                 . '</div>';
         }
         if ($child->doc !== null && $child->doc !== '') {
-            $html .= '<div class="doc">' . renderDocMarkup($child->doc, $linkTargets) . '</div>';
+            $html .= '<div class="doc">' . renderDocMarkup($child->doc, $linkTargets, $suffixIndex) . '</div>';
         }
         $html .= '</li>';
     }

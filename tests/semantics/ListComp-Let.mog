@@ -1,0 +1,8 @@
+module Main where
+
+-- A `let` qualifier binds names for the qualifiers after it.
+doubled :: Int -> [Int]
+doubled n = [z | x <- [1 .. n], y <- [x * 2], z <- [y, y + 1], z > 2]
+
+main :: IO ()
+main = print (doubled 3)

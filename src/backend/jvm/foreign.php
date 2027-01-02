@@ -674,14 +674,10 @@ function jvmVarargsElementCompat(?Ast\TypeNode $moggiType, string $component): ?
     } catch (\Throwable $e) {
         return 'cannot map the supplied list element type: ' . $e->getMessage();
     }
-    if (\str_starts_with($component, 'L') || $component === 'Ljava/lang/Object;') {
-        if ($component === 'Ljava/lang/Object;' || $elementDesc === $component) {
-            return null;
-        }
-        if (\str_starts_with($elementDesc, 'L')) {
-            return "list elements are `{$elementDesc}` but the host takes `{$component}`";
-        }
-
+    if ($component === 'Ljava/lang/Object;' || $elementDesc === $component) {
+        return null;
+    }
+    if (\str_starts_with($component, 'L') || \str_starts_with($component, '[')) {
         return "list elements are `{$elementDesc}` but the host takes `{$component}`";
     }
     $numeric = ['J' => ['J', 'I', 'S', 'B'], 'I' => ['J', 'I', 'S', 'B']];

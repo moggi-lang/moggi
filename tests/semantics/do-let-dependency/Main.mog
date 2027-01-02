@@ -1,0 +1,12 @@
+module Main where
+
+-- The bindings of one `let` in a `do` block may depend on each other in any
+-- order; each is in scope for the ones after it, wherever it is written.
+main :: IO ()
+main = do
+  let total = first + second
+      first = scale 2
+      second = scale 3
+      scale k = k * base
+      base = 10
+  putStrLn (show total)

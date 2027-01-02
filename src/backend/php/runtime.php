@@ -2,6 +2,16 @@
 
 namespace Moggi;
 
+if (!\defined('STDIN')) {
+    \define('STDIN', \fopen('php://stdin', 'rb'));
+}
+if (!\defined('STDOUT')) {
+    \define('STDOUT', \fopen('php://stdout', 'wb'));
+}
+if (!\defined('STDERR')) {
+    \define('STDERR', \fopen('php://stderr', 'wb'));
+}
+
 /**
  * Apply one or more arguments to a partial application or a PHP callable.
  *
@@ -38,16 +48,35 @@ function __apply(callable|array $fn, mixed ...$args): mixed
         $applied = \count($fn) - 3;
         $incoming = \count($args);
 
-        if ($applied + $incoming >= $arity) {
-            $need = $arity - $applied;
-            $name = $fn[2];
+        if ($applied + $incoming < $arity) {
+            if ($incoming === 1) {
+                $fn[] = $args[0];
 
-            if ($need === 0) {
-                return $name(...\array_slice($fn, 3, $arity));
+                return $fn;
             }
-            if ($applied === 0) {
-                return $name(...\array_slice($args, 0, $arity));
+            foreach ($args as $arg) {
+                $fn[] = $arg;
             }
+
+            return $fn;
+        }
+
+        $need = $arity - $applied;
+        $name = $fn[2];
+
+        if ($need <= 0) {
+            $result = $name(...\array_slice($fn, 3, $arity));
+
+            return __applyRemaining($result, $incoming === 0 ? [] : $args);
+        }
+
+        if ($applied === 0) {
+            $result = $name(...\array_slice($args, 0, $arity));
+
+            return __applyRemaining($result, $incoming === $arity ? [] : \array_slice($args, $arity));
+        }
+
+        if ($incoming === $need) {
             if ($need === 1) {
                 $last = $args[0];
 
@@ -85,16 +114,10 @@ function __apply(callable|array $fn, mixed ...$args): mixed
             return $name(...$result);
         }
 
-        if ($incoming === 1) {
-            $fn[] = $args[0];
+        $all = [...\array_slice($fn, 3), ...\array_slice($args, 0, $need)];
+        $result = $name(...$all);
 
-            return $fn;
-        }
-        foreach ($args as $arg) {
-            $fn[] = $arg;
-        }
-
-        return $fn;
+        return __applyRemaining($result, \array_slice($args, $need));
     }
 
     $callable = $fn;
@@ -104,11 +127,362 @@ function __apply(callable|array $fn, mixed ...$args): mixed
 
     $ref = new \ReflectionFunction($callable);
     $arity = $ref->getNumberOfParameters();
-    if (\count($args) < $arity) {
+    $incoming = \count($args);
+    if ($ref->isVariadic() && $incoming >= 1) {
+        return $callable(...$args);
+    }
+    if ($incoming < $arity) {
         return ['__partial', $arity, $callable, ...$args];
     }
+    if ($incoming === $arity) {
+        return $callable(...$args);
+    }
 
-    return $callable(...$args);
+    $result = $callable(...\array_slice($args, 0, $arity));
+
+    return __applyRemaining($result, \array_slice($args, $arity));
+}
+
+/**
+ * Apply arguments left over after one curried stage saturated.
+ *
+ * A stage that returns a partial cell or a callable hands the stage on, so
+ * composition applied by `foldr` works. A stage that returns a plain value
+ * keeps the existing permissive contract: extra arguments are ignored.
+ *
+ * @param list<mixed> $args
+ */
+function __applyRemaining(mixed $result, array $args): mixed
+{
+    if ($args === []) {
+        return $result;
+    }
+    if (\is_array($result) && ($result[0] ?? null) === '__partial') {
+        return __apply($result, ...$args);
+    }
+    if (\is_callable($result)) {
+        return __apply($result, ...$args);
+    }
+
+    return $result;
+}
+
+/**
+ * The arity of a callable, caching the lookup for closures and function names.
+ *
+ * Used once per byte-wise walk to choose a direct call over `__apply`; the
+ * lookup happens outside the byte loop.
+ */
+function __callableArity(callable $fn): int
+{
+    static $closureArity = null;
+    static $functionArity = [];
+
+    if ($fn instanceof \Closure) {
+        $closureArity ??= new \WeakMap();
+        $arity = $closureArity[$fn] ?? null;
+        if ($arity === null) {
+            $arity = (new \ReflectionFunction($fn))->getNumberOfParameters();
+            $closureArity[$fn] = $arity;
+        }
+
+        return $arity;
+    }
+
+    if (\is_string($fn) && ! \str_contains($fn, '::')) {
+        $arity = $functionArity[$fn] ?? null;
+        if ($arity === null) {
+            $arity = (new \ReflectionFunction($fn))->getNumberOfParameters();
+            $functionArity[$fn] = $arity;
+        }
+
+        return $arity;
+    }
+
+    return (new \ReflectionFunction(\Closure::fromCallable($fn)))->getNumberOfParameters();
+}
+
+/** A direct one-byte callback for a saturated function value, or null. */
+function __mapCallback(callable|array $fn): ?callable
+{
+    if (\is_array($fn)) {
+        if (($fn[0] ?? null) !== '__partial') {
+            return null;
+        }
+        $arity = $fn[1];
+        $applied = \count($fn) - 3;
+        if ($applied + 1 !== $arity) {
+            return null;
+        }
+        $name = $fn[2];
+        if ($applied === 0) {
+            return static fn (int $byte): mixed => $name($byte);
+        }
+        if ($applied === 1) {
+            $a = $fn[3];
+
+            return static fn (int $byte): mixed => $name($a, $byte);
+        }
+        $prefix = \array_slice($fn, 3);
+
+        return static fn (int $byte): mixed => $name(...[...$prefix, $byte]);
+    }
+
+    return __callableArity($fn) <= 1 ? $fn : null;
+}
+
+/** A direct two-byte callback for a saturated function value, or null. */
+function __zipCallback(callable|array $fn): ?callable
+{
+    if (\is_array($fn)) {
+        if (($fn[0] ?? null) !== '__partial') {
+            return null;
+        }
+        $arity = $fn[1];
+        $applied = \count($fn) - 3;
+        if ($applied + 2 !== $arity) {
+            return null;
+        }
+        $name = $fn[2];
+        if ($applied === 0) {
+            return static fn (int $x, int $y): mixed => $name($x, $y);
+        }
+        if ($applied === 1) {
+            $a = $fn[3];
+
+            return static fn (int $x, int $y): mixed => $name($a, $x, $y);
+        }
+        $prefix = \array_slice($fn, 3);
+
+        return static fn (int $x, int $y): mixed => $name(...[...$prefix, $x, $y]);
+    }
+
+    return __callableArity($fn) === 2 ? $fn : null;
+}
+
+/**
+ * Find one byte string inside another, or -1 when it is absent.
+ */
+function __findSubstring(string $needle, string $hay): int
+{
+    $pos = \strpos($hay, $needle);
+
+    return $pos === false ? -1 : $pos;
+}
+
+/** One host byte that equals the given byte, or -1 when it is absent. */
+function __findByte(int $byte, string $hay): int
+{
+    $pos = \strpos($hay, \chr($byte));
+
+    return $pos === false ? -1 : $pos;
+}
+
+/** Number of occurrences of one byte in a byte string. */
+function __countBytes(int $byte, string $hay): int
+{
+    return \substr_count($hay, \chr($byte));
+}
+
+/** Split a byte string on one byte; an empty input gives the empty list. */
+function __splitBytes(int $byte, string $bytes): mixed
+{
+    if ($bytes === '') {
+        return null;
+    }
+
+    return listFromArray(\explode(\chr($byte), $bytes));
+}
+
+/** Split on every byte satisfying the predicate; an empty input gives []. */
+function __splitWithBytes(callable|array $fn, string $bytes): mixed
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return null;
+    }
+
+    $out = [];
+    $start = 0;
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                $out[] = \substr($bytes, $start, $i - $start);
+                $start = $i + 1;
+            }
+        }
+    } else {
+        for ($i = 0; $i < $length; ++$i) {
+            if ($call(\ord($bytes[$i]))) {
+                $out[] = \substr($bytes, $start, $i - $start);
+                $start = $i + 1;
+            }
+        }
+    }
+    $out[] = \substr($bytes, $start, $length - $start);
+
+    return listFromArray($out);
+}
+
+/** Keep the bytes for which the predicate answers true. */
+function __filterBytes(callable|array $fn, string $bytes): string
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                $out .= $bytes[$i];
+            }
+        }
+
+        return $out;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            $out .= $bytes[$i];
+        }
+    }
+
+    return $out;
+}
+
+/** Whether any byte satisfies the predicate. */
+function __anyBytes(callable|array $fn, string $bytes): bool
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Whether every byte satisfies the predicate. */
+function __allBytes(callable|array $fn, string $bytes): bool
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (! __apply($fn, \ord($bytes[$i]))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if (! $call(\ord($bytes[$i]))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/** First byte index satisfying the predicate, or -1 when none does. */
+function __findIndexBytes(callable|array $fn, string $bytes): int
+{
+    $length = \strlen($bytes);
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            if (__apply($fn, \ord($bytes[$i]))) {
+                return $i;
+            }
+        }
+
+        return -1;
+    }
+    for ($i = 0; $i < $length; ++$i) {
+        if ($call(\ord($bytes[$i]))) {
+            return $i;
+        }
+    }
+
+    return -1;
+}
+
+/**
+ * `map` over a PHP byte string, one host byte at a time.
+ *
+ * The callback is resolved once, outside the loop, so a saturated function
+ * calls directly and every other shape falls back to `__apply` per byte. The
+ * result is the same as `__apply($fn, $byte)` and `chr` for each byte.
+ */
+function __mapBytes(callable|array $fn, string $bytes): string
+{
+    $length = \strlen($bytes);
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __mapCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            $out .= \chr(__apply($fn, \ord($bytes[$i])));
+        }
+
+        return $out;
+    }
+
+    for ($i = 0; $i < $length; ++$i) {
+        $out .= \chr($call(\ord($bytes[$i])));
+    }
+
+    return $out;
+}
+
+/**
+ * `zipWith` over two PHP byte strings, one host byte pair at a time.
+ *
+ * Answers the same bytes as `Data.ByteString.packZipWith` on PHP. A saturated
+ * callback calls directly; every other shape uses the same two-step `__apply`
+ * a curried call would, so a callback that returns a function keeps its
+ * meaning.
+ */
+function __zipWithBytes(callable|array $fn, string $left, string $right): string
+{
+    $length = \min(\strlen($left), \strlen($right));
+    if ($length === 0) {
+        return '';
+    }
+
+    $out = '';
+    $call = __zipCallback($fn);
+    if ($call === null) {
+        for ($i = 0; $i < $length; ++$i) {
+            $out .= \chr(__apply(__apply($fn, \ord($left[$i])), \ord($right[$i])));
+        }
+
+        return $out;
+    }
+
+    for ($i = 0; $i < $length; ++$i) {
+        $out .= \chr($call(\ord($left[$i]), \ord($right[$i])));
+    }
+
+    return $out;
 }
 
 /**
@@ -278,6 +652,218 @@ function ioRun(mixed $action): mixed
     return ($action[1])();
 }
 
+/**
+ * One cons cell of a PHP-backend list.
+ *
+ * A list is a chain of cells ending in `null`. An object makes consing and
+ * taking the tail O(1): the old array encoding, `[$x, ...$tail]`, copied the
+ * tail, and a tail-recursive builder then kept every intermediate copy alive,
+ * so building a 5000-element list cost O(n^2) memory. Objects also keep a host
+ * PHP array coming back from `foreign php` distinguishable from a cell; the
+ * list helpers below accept such an array as a list too.
+ */
+final class ListCell
+{
+    public function __construct(public mixed $head, public mixed $tail)
+    {
+    }
+}
+
+/** Nil is `null`; a host array from `foreign php` may be an empty list too. */
+function listIsNil(mixed $list): bool
+{
+    return $list === null || $list === [];
+}
+
+/**
+ * Whether a `String` is empty, for a pattern `[]` over one.
+ *
+ * `String` is a host string of Unicode scalars (see "Data.String.PHP"), so the
+ * empty string is the only empty `String`.
+ */
+function stringIsNil(mixed $string): bool
+{
+    return $string === '';
+}
+
+/** The first scalar of a `String` as a `Char`, for a pattern `c : cs`. */
+function stringHead(mixed $string): int
+{
+    return \mb_ord(\mb_substr((string) $string, 0, 1, 'UTF-8'), 'UTF-8');
+}
+
+/** The rest of a `String` after its first scalar, for a pattern `c : cs`. */
+function stringTail(mixed $string): string
+{
+    return \mb_substr((string) $string, 1, null, 'UTF-8');
+}
+
+/** The end cursor of a `String` in the PHP backend's byte-offset cursor model. */
+function stringCursorEnd(mixed $string): int
+{
+    return \strlen((string) $string);
+}
+
+/** The Unicode scalar at a UTF-8 byte cursor. */
+function stringCursorChar(mixed $string, int $offset): int
+{
+    $s = (string) $string;
+    $b0 = \ord($s[$offset]);
+    if ($b0 < 0x80) {
+        return $b0;
+    }
+    if (($b0 & 0xE0) === 0xC0) {
+        return (($b0 & 0x1F) << 6) | (\ord($s[$offset + 1]) & 0x3F);
+    }
+    if (($b0 & 0xF0) === 0xE0) {
+        return (($b0 & 0x0F) << 12)
+            | ((\ord($s[$offset + 1]) & 0x3F) << 6)
+            | (\ord($s[$offset + 2]) & 0x3F);
+    }
+
+    return (($b0 & 0x07) << 18)
+        | ((\ord($s[$offset + 1]) & 0x3F) << 12)
+        | ((\ord($s[$offset + 2]) & 0x3F) << 6)
+        | (\ord($s[$offset + 3]) & 0x3F);
+}
+
+/** The next UTF-8 byte cursor after the scalar at @offset. */
+function stringCursorNext(mixed $string, int $offset): int
+{
+    $b = \ord(((string) $string)[$offset]);
+    if ($b < 0x80) {
+        return $offset + 1;
+    }
+    if (($b & 0xE0) === 0xC0) {
+        return $offset + 2;
+    }
+    if (($b & 0xF0) === 0xE0) {
+        return $offset + 3;
+    }
+
+    return $offset + 4;
+}
+
+/** The substring from one UTF-8 byte cursor to another. */
+function stringSliceCursor(mixed $string, int $start, int $end): string
+{
+    return \substr((string) $string, $start, $end - $start);
+}
+
+function listCons(mixed $head, mixed $tail): ListCell
+{
+    return new ListCell($head, $tail);
+}
+
+function listHead(mixed $list): mixed
+{
+    return $list instanceof ListCell ? $list->head : $list[0];
+}
+
+function listTail(mixed $list): mixed
+{
+    if ($list instanceof ListCell) {
+        return $list->tail;
+    }
+
+    return listFromArray(\array_slice($list, 1));
+}
+
+/**
+ * Append two lists, `(++)`.
+ *
+ * The first list's spine is copied once, by consing from the last head
+ * backwards so every cons is O(1); the second list is shared as the result's
+ * tail, which is the same sharing `(++)` has on every other backend.
+ */
+function listAppend(mixed $xs, mixed $ys): mixed
+{
+    $heads = [];
+    while (! listIsNil($xs)) {
+        if ($xs instanceof ListCell) {
+            $heads[] = $xs->head;
+            $xs = $xs->tail;
+        } else {
+            foreach ($xs as $item) {
+                $heads[] = $item;
+            }
+            $xs = null;
+        }
+    }
+
+    $result = $ys;
+    for ($i = \count($heads) - 1; $i >= 0; --$i) {
+        $result = new ListCell($heads[$i], $result);
+    }
+
+    return $result;
+}
+
+/** Element equality, using the same `===` the array encoding compared with. */
+function listEquals(mixed $left, mixed $right): bool
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        if (listHead($left) !== listHead($right)) {
+            return false;
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+
+    return listIsNil($left) && listIsNil($right);
+}
+
+/** Lexicographic comparison, answering the `Ordering` tag. */
+function listCompare(mixed $left, mixed $right): array
+{
+    while (! listIsNil($left) && ! listIsNil($right)) {
+        $ordering = listHead($left) <=> listHead($right);
+        if ($ordering < 0) {
+            return ['LT'];
+        }
+        if ($ordering > 0) {
+            return ['GT'];
+        }
+        $left = listTail($left);
+        $right = listTail($right);
+    }
+    if (listIsNil($left)) {
+        return listIsNil($right) ? ['EQ'] : ['LT'];
+    }
+
+    return ['GT'];
+}
+
+/** A Moggi list (cells or a host array) as a host array, for `foreign php`. */
+function listToArray(mixed $list): array
+{
+    $out = [];
+    while (! listIsNil($list)) {
+        if ($list instanceof ListCell) {
+            $out[] = $list->head;
+            $list = $list->tail;
+        } else {
+            foreach ($list as $item) {
+                $out[] = $item;
+            }
+            $list = null;
+        }
+    }
+
+    return $out;
+}
+
+/** Turn a host array into a list, in order; the reverse of {@see listToArray()}. */
+function listFromArray(array $items): mixed
+{
+    $result = null;
+    for ($i = \count($items) - 1; $i >= 0; --$i) {
+        $result = new ListCell($items[$i], $result);
+    }
+
+    return $result;
+}
+
 /** The id of the current Moggi thread; forked threads carry the id they were given. */
 function concurrentMyThreadId(): int
 {
@@ -291,6 +877,19 @@ function concurrentMyThreadId(): int
  * it is escaped by serializing that string too.
  */
 const CONCURRENT_MVAR_SERIALIZED = "\0moggi:mvar\0";
+
+/**
+ * Whether a value is an instance of one of the optional `parallel` classes.
+ *
+ * The extension is not part of this PHP build, so naming `parallel\Sync` or
+ * `parallel\Channel` in an `instanceof` would leave an unresolved class name in
+ * the compiler's class-reference scan. Matching the class string keeps the
+ * runtime independent of the extension's presence in the source tree.
+ */
+function concurrentIsParallelClass(mixed $value, string $class): bool
+{
+    return \is_object($value) && $value::class === 'parallel\\' . $class;
+}
 
 /**
  * Turn an MVar value into something an `ext-parallel` channel accepts.
@@ -327,20 +926,41 @@ function concurrentMVarEncode(mixed $value): mixed
  * Drop state that belongs to the thread that raised an exception.
  *
  * A `SomeException#` carries its host `MoggiException` in slot 4 so a report
- * can show where it was raised. That object holds PHP stack metadata and is not
- * serializable; the tag, payload, display, show, type and rendered context
- * already in slots 1-3 and 6-8 are the cross-thread value. Every other array
+ * can show where it was raised, and its annotation-context in slot 5 whose
+ * dictionary entries hold PHP closures. Neither is serializable; the rendered
+ * context text in slot 8 keeps the user-facing context across the thread. The
+ * tag, payload, display, show, type, rendered context and backtrace flag
+ * already in slots 1-3 and 6-9 are the cross-thread value. Every other array
  * is copied unchanged.
  */
 function concurrentMVarTransferable(mixed $value): mixed
 {
+    if ($value instanceof WeakRef) {
+        if (! $value->immortal) {
+            throw new \RuntimeException(
+                'MVar cannot share a weak pointer whose key can be collected: '
+                . 'weakness is per process, so the pointer would stop referring to the '
+                . 'same lifetime',
+            );
+        }
+
+        return concurrentMVarTransferable(['__mweak', $value->pair, $value->strongKey, $value->value]);
+    }
+
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarTransferable($value->head),
+            concurrentMVarTransferable($value->tail),
+        );
+    }
+
     if (! \is_array($value)) {
         return $value;
     }
 
     if (($value[0] ?? null) === '__mvar'
-        && ($value[1] ?? null) instanceof \parallel\Sync
-        && ($value[2] ?? null) instanceof \parallel\Channel) {
+        && concurrentIsParallelClass($value[1] ?? null, 'Sync')
+        && concurrentIsParallelClass($value[2] ?? null, 'Channel')) {
         $name = 'moggi:mvar:' . \getmypid() . ':' . \bin2hex(\random_bytes(16));
         $relay = \parallel\Channel::make($name, 2);
         $relay->send($value[1]);
@@ -350,7 +970,7 @@ function concurrentMVarTransferable(mixed $value): mixed
     }
 
     if (($value[0] ?? null) === '__se') {
-        unset($value[4]);
+        unset($value[4], $value[5]);
     }
     foreach ($value as $key => $item) {
         $value[$key] = concurrentMVarTransferable($item);
@@ -367,11 +987,25 @@ function concurrentMVarRestore(mixed $value): mixed
         $state = $relay->recv();
         $cell = $relay->recv();
         $relay->close();
-        if (! $state instanceof \parallel\Sync || ! $cell instanceof \parallel\Channel) {
+        if (! concurrentIsParallelClass($state, 'Sync')
+            || ! concurrentIsParallelClass($cell, 'Channel')) {
             throw new \RuntimeException('MVar relay did not carry a valid MVar handle');
         }
 
         return ['__mvar', $state, $cell, $value->id];
+    }
+    if (\is_array($value) && ($value[0] ?? null) === '__mweak') {
+        $pair = (bool) $value[1];
+        $key = concurrentMVarRestore($value[2]);
+        $stored = concurrentMVarRestore($value[3]);
+
+        return platformMkWeak($key, $stored, null, $pair);
+    }
+    if ($value instanceof ListCell) {
+        return new ListCell(
+            concurrentMVarRestore($value->head),
+            concurrentMVarRestore($value->tail),
+        );
     }
     if (\is_array($value)) {
         foreach ($value as $key => $item) {
@@ -389,7 +1023,35 @@ function concurrentMVarDecode(mixed $value): mixed
     }
 
     return concurrentMVarRestore(
-        \unserialize(\substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED))),
+        \unserialize(
+            \substr($value, \strlen(CONCURRENT_MVAR_SERIALIZED)),
+            ['max_depth' => 1_000_000],
+        ),
+    );
+}
+
+/**
+ * Refuse to run the thread runtime on a PHP that cannot host it.
+ *
+ * `MVar`, `forkIO` and `STM` are built on `parallel\Sync`, `parallel\Channel`
+ * and `parallel\Runtime`, which exist only in a ZTS PHP build with
+ * ext-parallel loaded. Without the extension the first `new \parallel\Sync`
+ * raises a bare "Class not found" fatal that names neither the extension nor
+ * the build it needs; this guard turns that into one actionable error.
+ */
+function concurrentRequireParallel(): void
+{
+    if (\extension_loaded('parallel') && \class_exists(\parallel\Sync::class)) {
+        return;
+    }
+
+    throw new \RuntimeException(
+        'the PHP backend needs a ZTS PHP build with ext-parallel for MVar, forkIO and STM; '
+        . 'this runtime is ' . (\PHP_ZTS ? 'ZTS' : 'NTS')
+        . ' and has ' . (\extension_loaded('parallel')
+            ? 'ext-parallel without parallel\\Sync'
+            : 'no ext-parallel')
+        . ' (the project dev shell provides PHP 8.6 ZTS with parallel 1.2.16)',
     );
 }
 
@@ -399,13 +1061,14 @@ function concurrentMVarDecode(mixed $value): mixed
  * The value lives in a one-slot {@see \parallel\Channel} and the full/empty
  * flag in a {@see \parallel\Sync}; the flag is the lock, and `wait()` releases it
  * while a thread sleeps, so a blocked writer never keeps a reader out. There is
- * no single-threaded fallback: if ext-parallel is absent, constructing these
- * host objects fails.
+ * no single-threaded fallback: if ext-parallel is absent,
+ * {@see concurrentRequireParallel()} raises an actionable error.
  *
  * @return array{string, mixed, mixed, string}
  */
 function concurrentMakeMVar(mixed $value, bool $full): array
 {
+    concurrentRequireParallel();
     $id = 'mvar:' . \getmypid() . ':' . \bin2hex(\random_bytes(16));
     $state = new \parallel\Sync($full);
     $cell = new \parallel\Channel(1);
@@ -548,20 +1211,49 @@ function concurrentIsEmptyMVar(array $mvar): bool
 }
 
 /**
+ * The runtime file of the program that is running, for a forked child's bootstrap.
+ *
+ * A forked thread receives the parent's closure through `parallel\Runtime::run`,
+ * and ext-parallel transfers that argument before any of this program's code
+ * runs in the child. A value of a class the child has not declared yet arrives
+ * as `parallel\Runtime\Type\Unavailable`, and a list is a `ListCell` now, so a
+ * captured list would reach the child as a placeholder. Declaring the runtime as
+ * the child's bootstrap puts its classes there first; the child's own
+ * `require` of the entry then finds the runtime already loaded.
+ *
+ * A phar or a native build answers the path inside the archive, which is not a
+ * file the host can bootstrap; those fall back to a plain runtime.
+ */
+function concurrentRuntimeBootstrapFile(): ?string
+{
+    foreach (\get_included_files() as $file) {
+        if (\basename($file) === '_runtime.php' && \is_file($file)) {
+            return $file;
+        }
+    }
+
+    return null;
+}
+
+/**
  * Start a host thread running the given IO action.
  *
  * The action value is a compiled `['__io', closure]`. ext-parallel copies a
- * closure into the new thread by value, and the child `require`s the entry file
- * first, so the functions and classes the closure calls exist there. The guard
+ * closure into the new thread by value. The child loads the runtime as its
+ * bootstrap and then `require`s the entry file, so the functions and classes the
+ * closure calls, and the classes of whatever it captured, exist there. The guard
  * is a thread-local global, set before the include: `putenv` is process-wide and
  * would make the parent skip its own `main`.
  *
  * The runtime is kept in a global so it is not closed while its task runs; the
  * process ends without joining, which is the daemonic-thread rule `forkIO`
- * promises.
+ * promises. A runtime whose task has finished is released by
+ * `concurrentReapForks()`, because each one keeps a whole interpreter and the
+ * loaded program alive.
  */
 function concurrentFork(array $action): int
 {
+    concurrentRequireParallel();
     $entry = $GLOBALS['__moggiEntryFile'] ?? null;
     if (! \is_string($entry) || ! \is_file($entry)) {
         throw new \RuntimeException('forkIO cannot locate the compiled entry file to load in the child thread');
@@ -586,8 +1278,11 @@ function concurrentFork(array $action): int
         });
     }
 
-    $runtime = new \parallel\Runtime();
-    $GLOBALS['__moggiForkRuntimes'][] = $runtime;
+    concurrentReapForks();
+
+    $bootstrap = concurrentRuntimeBootstrapFile();
+    $runtime = $bootstrap === null ? new \parallel\Runtime() : new \parallel\Runtime($bootstrap);
+    $GLOBALS['__moggiForkRuntimes'][$id] = $runtime;
     $runtime->run(static function (array $action, string $entry, int $id): void {
         $GLOBALS['__moggiForkChild'] = true;
         $GLOBALS['__moggiThreadId'] = $id;
@@ -597,10 +1292,60 @@ function concurrentFork(array $action): int
             ($action[1])();
         } catch (\Throwable $error) {
             \file_put_contents('php://stderr', formatExceptionReport($error));
+        } finally {
+            concurrentForkFinished($id);
         }
     }, [$action, $entry, $id]);
 
     return $id;
+}
+
+/**
+ * Record that a forked thread's action has finished.
+ *
+ * Written last, after any uncaught report, so the runtime is only reaped once
+ * its task has nothing left to run.
+ */
+function concurrentForkFinished(int $threadId): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId . '.done';
+    @\file_put_contents($file, '1', \LOCK_EX);
+}
+
+/**
+ * Release the interpreters of forked threads that have finished.
+ *
+ * Each fork owns a `parallel\Runtime`, and a runtime keeps a PHP interpreter
+ * with the whole loaded program -- tens of megabytes for a compiled program.
+ * Holding a finished thread's runtime until the process exits makes a program
+ * that forks many short-lived threads cost memory in proportion to the number
+ * of forks rather than the number of threads alive at once, so the next fork
+ * kills the runtimes whose marker says their task is done. The thread's gate
+ * binding and marker go with it: a killThread that arrives later finds no gate
+ * and is the best-effort no-op it already is for a thread that has exited.
+ */
+function concurrentReapForks(): void
+{
+    $dir = concurrentThreadRegistryDir();
+    $markers = \glob($dir . '/*.done');
+    if ($markers === false) {
+        return;
+    }
+
+    foreach ($markers as $marker) {
+        $id = (int) \substr(\basename($marker), 0, -5);
+        $runtime = $GLOBALS['__moggiForkRuntimes'][$id] ?? null;
+        if ($runtime === null) {
+            continue;
+        }
+        try {
+            $runtime->kill();
+        } catch (\Throwable) {
+        }
+        unset($GLOBALS['__moggiForkRuntimes'][$id]);
+        @\unlink($marker);
+        @\unlink($dir . '/' . $id);
+    }
 }
 
 function concurrentThreadDelay(int $microseconds): void
@@ -616,6 +1361,133 @@ function concurrentThreadDelay(int $microseconds): void
 function concurrentYield(): void
 {
     \usleep(0);
+}
+
+/**
+ * Directory holding the per-thread retry gates. MVars cannot live in shared
+ * memory across parallel runtimes, so each binding writes the (encoded) gate
+ * to a pid- and thread-keyed file that any thread can read.
+ */
+function concurrentThreadRegistryDir(): string
+{
+    $dir = \sys_get_temp_dir() . '/moggi-thread-registry-' . \getmypid();
+    if (! \is_dir($dir)) {
+        @\mkdir($dir, 0700, true);
+    }
+
+    return $dir;
+}
+
+/** Bind the current thread to a retry gate so foreign threads can cancel it. */
+function concurrentThreadBind(mixed $gate): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . concurrentMyThreadId();
+    $encoded = concurrentMVarEncode($gate);
+    \file_put_contents($file, \is_string($encoded) ? $encoded : \serialize($encoded), \LOCK_EX);
+}
+
+/** Signal a foreign thread's retry gate, if it is bound. */
+function concurrentThreadSignal(int $threadId, mixed $value): void
+{
+    $file = concurrentThreadRegistryDir() . '/' . $threadId;
+    if (! \is_file($file)) {
+        return;
+    }
+    $raw = \file_get_contents($file);
+    if ($raw === false) {
+        return;
+    }
+    if (! \str_starts_with($raw, CONCURRENT_MVAR_SERIALIZED)) {
+        try {
+            $raw = \unserialize($raw);
+        } catch (\Throwable) {
+            return;
+        }
+    }
+    try {
+        $gate = concurrentMVarDecode($raw);
+    } catch (\Throwable) {
+        return;
+    }
+    if (! \is_array($gate)) {
+        return;
+    }
+    try {
+        concurrentTryPutMVar($gate, $value);
+    } catch (\Throwable) {
+    }
+}
+
+/**
+ * Enter a transaction, answering the nesting depth after this call.
+ *
+ * The depth is thread-local state, not a lock: a transaction runs with no lock
+ * held at all, so entering one never blocks and a thread that dies between
+ * entering and leaving cannot wedge any other thread. `atomically` reports
+ * depth 2 as a nested transaction, which is reachable only from an unsafely
+ * performed action.
+ */
+function stmEnter(): int
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    $GLOBALS['__moggiStmDepth'] = $depth + 1;
+
+    return $depth + 1;
+}
+
+/** Leave a transaction, restoring the nesting depth of the caller outside it. */
+function stmLeave(): void
+{
+    $depth = (int) ($GLOBALS['__moggiStmDepth'] ?? 0);
+    if ($depth <= 0) {
+        throw new \RuntimeException('stmLeave called outside an STM transaction');
+    }
+    $GLOBALS['__moggiStmDepth'] = $depth - 1;
+}
+
+/**
+ * Take the process-wide STM commit lock.
+ *
+ * Only the commit phase — validating the read set and applying the write set —
+ * runs under this lock. It is a channel opened by name: `ext-parallel` threads
+ * share no ordinary PHP state (a forked thread re-`require`s the entry file and
+ * gets its own globals), so a channel named for the process is the one thing
+ * every thread can reach. The first caller makes it and puts the permit in;
+ * anyone else opens it.
+ */
+function stmLock(): void
+{
+    stmChannel()->recv();
+}
+
+/** Release the STM commit lock. */
+function stmUnlock(): void
+{
+    stmChannel()->send(true);
+}
+
+/** The process-wide STM commit mutex: a named channel holding one permit. */
+function stmChannel(): \parallel\Channel
+{
+    concurrentRequireParallel();
+    static $channel = null;
+    if ($channel !== null) {
+        return $channel;
+    }
+
+    $name = 'moggi:stm:' . \getmypid();
+    try {
+        $channel = \parallel\Channel::open($name);
+    } catch (\Throwable) {
+        try {
+            $channel = \parallel\Channel::make($name, 1);
+            $channel->send(true);
+        } catch (\Throwable) {
+            $channel = \parallel\Channel::open($name);
+        }
+    }
+
+    return $channel;
 }
 
 /**
@@ -857,6 +1729,15 @@ function stThawArray(ArrArray $a, bool $copy): array
     }];
 }
 
+/** The program's arguments after its name, as a list. */
+function platformArgv(): mixed
+{
+    global $argv;
+    $values = $argv ?? $GLOBALS['argv'] ?? [];
+
+    return listFromArray(\array_values(\array_slice($values, 1)));
+}
+
 /**
  * The program's argv with the program name first.
  *
@@ -865,11 +1746,10 @@ function stThawArray(ArrArray $a, bool $copy): array
  * called; a value this program installed with `platformSetProgArgv()` is
  * answered exactly as given, so `withProgName` can choose a name of its own.
  */
-function platformProgArgv(): array
+function platformProgArgv(): mixed
 {
-    $saved = $GLOBALS['__moggiProgArgv'] ?? null;
-    if (\is_array($saved)) {
-        return $saved;
+    if (\array_key_exists('__moggiProgArgv', $GLOBALS)) {
+        return $GLOBALS['__moggiProgArgv'];
     }
 
     global $argv;
@@ -878,11 +1758,11 @@ function platformProgArgv(): array
         $values[0] = \basename($values[0]);
     }
 
-    return $values;
+    return listFromArray($values);
 }
 
 /** Replace argv; the action answers Unit. */
-function platformSetProgArgv(array $argv): mixed
+function platformSetProgArgv(mixed $argv): mixed
 {
     $GLOBALS['__moggiProgArgv'] = $argv;
 
@@ -890,11 +1770,11 @@ function platformSetProgArgv(array $argv): mixed
 }
 
 /** The host environment as `NAME=value` entries, one string per variable. */
-function platformEnvEntries(): array
+function platformEnvEntries(): mixed
 {
     $entries = \getenv();
     if (! \is_array($entries)) {
-        return [];
+        return null;
     }
 
     $out = [];
@@ -902,7 +1782,7 @@ function platformEnvEntries(): array
         $out[] = $name . '=' . $value;
     }
 
-    return $out;
+    return listFromArray($out);
 }
 
 /**
@@ -911,11 +1791,11 @@ function platformEnvEntries(): array
  * An entry is `NAME=value` for a set variable, and a bare `NAME` for one that
  * was unset, so a set-to-empty is told apart from an absence.
  *
- * @return list<string>
+ * @return mixed the entries as a list, or nil when there are none
  */
-function platformEnvOverrides(): array
+function platformEnvOverrides(): mixed
 {
-    return $GLOBALS['__moggiEnvOverrides'] ?? [];
+    return $GLOBALS['__moggiEnvOverrides'] ?? null;
 }
 
 /** Set a variable, the empty value included; the action answers Unit. */
@@ -936,9 +1816,7 @@ function platformUnsetenv(string $name): mixed
 
 function platformPushEnvOverride(string $entry): void
 {
-    $list = $GLOBALS['__moggiEnvOverrides'] ?? [];
-    \array_unshift($list, $entry);
-    $GLOBALS['__moggiEnvOverrides'] = $list;
+    $GLOBALS['__moggiEnvOverrides'] = new ListCell($entry, $GLOBALS['__moggiEnvOverrides'] ?? null);
 }
 
 /** The path of the script the host started, resolved against the working directory. */
@@ -1222,7 +2100,7 @@ function phpMapEntries(array $entries): array
 
 /* ---------------------------------------------------------------------------
    Exception runtime
-   (SomeException# = ['__se', stableTag, payload, display, origin, context, show, type, contextDisplay])
+   (SomeException# = ['__se', stableTag, payload, display, origin, context, show, type, contextDisplay, backtraceDesired])
    --------------------------------------------------------------------------- */
 
 /** Stable exception type tags (must match Control.Exception / Moggi.IO.Exception). */
@@ -1297,6 +2175,13 @@ function exceptionClearContext(mixed $se): mixed
     return $se;
 }
 
+/** True when context text already carries a rendered backtrace. */
+function exceptionContextHasBacktrace(string $context): bool
+{
+    return \str_contains($context, 'HasCallStack backtrace:')
+        || \str_contains($context, 'Native stack backtrace:');
+}
+
 /** The pre-rendered context text, or the empty string. */
 function exceptionContextDisplay(mixed $se): string
 {
@@ -1318,7 +2203,6 @@ function exceptionContextDisplay(mixed $se): string
  */
 function moduleMap(string $function): ?array
 {
-    /** @var array<string, ?array> module namespace => its map, or null */
     static $maps = [];
     if ($function === '') {
         return null;
@@ -1399,8 +2283,22 @@ function exceptionWrap(
     string $show,
     string $typeDisplay,
     mixed $payload,
+    mixed $backtraceDesired = true,
 ): array {
-    return ['__se', $tag, $payload, $display, null, null, $show, $typeDisplay, null];
+    return ['__se', $tag, $payload, $display, null, null, $show, $typeDisplay, null, $backtraceDesired];
+}
+
+/** Whether the wrapped exception wants a backtrace. */
+function exceptionBacktraceDesired(mixed $se): bool
+{
+    if (\is_array($se) && ($se[0] ?? null) === '__se') {
+        $value = $se[9] ?? null;
+        if (\is_bool($value)) {
+            return $value;
+        }
+    }
+
+    return true;
 }
 
 /** @return array{'Nothing'}|array{0: 'Just', 1: mixed} */
@@ -1426,25 +2324,62 @@ function exceptionUnwrap(string $tag, mixed $se): array
  */
 function callStack(): string
 {
-    $frames = \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 48);
-    $out = '';
-    foreach ($frames as $frame) {
-        $function = (string) ($frame['function'] ?? '');
-        if (($frame['file'] ?? '') === __FILE__) {
+    $frames = \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS, 256);
+    $out = "-\t-\t-\t-\t0\t0\n";
+    $prevKey = null;
+    $count = \count($frames);
+    for ($i = 0; $i < $count; ++$i) {
+        $frame = $frames[$i];
+        $file = (string) ($frame['file'] ?? '');
+        if ($file === '' || isMoggiRuntimeFile($file)) {
             continue;
         }
-        if ($function === '') {
-            $function = '<top-level>';
-        }
-        $file = displaySourcePath((string) ($frame['file'] ?? ''));
-        if ($file === '') {
-            $file = '-';
-        }
         $line = (int) ($frame['line'] ?? 0);
-        $out .= "-\t-\t" . $function . "\t" . $file . "\t" . $line . "\t0\n";
+        if ($line <= 0) {
+            continue;
+        }
+        $executing = (string) ($frames[$i + 1]['function'] ?? '');
+        $mapFunction = callStackOwnerFunction($executing);
+        if (isGeneratedEntryFrame($mapFunction)) {
+            continue;
+        }
+        $resolved = lookupGeneratedFrame($line, $mapFunction)
+            ?? lookupGeneratedFunction($mapFunction);
+        if ($resolved === null || isCallStackLibraryPath($resolved['displayPath'])) {
+            continue;
+        }
+        $key = frameKey($resolved);
+        if ($key === $prevKey) {
+            continue;
+        }
+        $prevKey = $key;
+        $out .= "-\t-\t" . $resolved['symbolId'] . "\t" . $resolved['displayPath']
+            . "\t" . $resolved['line'] . "\t" . $resolved['col'] . "\n";
     }
 
     return $out;
+}
+
+/** The named function a closure frame was lifted from, or the name itself. */
+function callStackOwnerFunction(string $function): string
+{
+    if ($function !== '' && \preg_match('/:([A-Za-z_][A-Za-z0-9_\\\\]*)\(\)/', $function, $m) === 1) {
+        return $m[1];
+    }
+
+    return $function;
+}
+
+/**
+ * Whether a display path is compiler/library source rather than test or user code.
+ *
+ * `HasCallStack` lists call sites in the code that uses an API; frames inside the
+ * standard libraries and vendors are scaffolding, matching what GHC's implicit
+ * call stacks omit. Test trees and project `lib/` remain visible.
+ */
+function isCallStackLibraryPath(string $path): bool
+{
+    return \preg_match('#^libraries/[^/]+/(?:src|vendor)/#', $path) === 1;
 }
 
 function throwErrorCall(string $message, ?array $throwSite = null): never
@@ -1527,15 +2462,16 @@ function formatExceptionReport(\Throwable $e): string
         $shown = [];
         $frames = [];
         $throwKey = null;
+        $suppressFrames = exceptionContextHasBacktrace(exceptionContextDisplay($e->someException));
         $noStack = $tag === EX_TAG_ERROR_CALL && $e->throwSite === null;
-        if ($e->throwSite !== null) {
+        if ($e->throwSite !== null && ! $suppressFrames) {
             $loc = resolveThrowSite($e->throwSite);
             $frames[] = $loc;
             $throwKey = frameKey($loc);
             $shown[$throwKey] = true;
         }
 
-        if (! $noStack) {
+        if (! $noStack && ! $suppressFrames) {
             foreach (moggCallerFrames($e, ! $hasHostSection) as $frame) {
                 $key = frameKey($frame);
                 if ($throwKey !== null && $key === $throwKey) {
@@ -1546,7 +2482,7 @@ function formatExceptionReport(\Throwable $e): string
             }
         }
 
-        if ($tag === EX_TAG_ERROR_CALL && ! $noStack) {
+        if ($tag === EX_TAG_ERROR_CALL && ! $noStack && ! $suppressFrames) {
             $out .= "\nCallStack (from HasCallStack):\n";
         }
 
@@ -1864,6 +2800,18 @@ function displaySourcePath(string $file): string
 
 function reportUncaught(\Throwable $e): never
 {
+    if ($e instanceof MoggiException) {
+        $se = $e->someException;
+        if (\is_array($se) && ($se[1] ?? null) === 'ExitCode') {
+            $payload = $se[2] ?? null;
+            if (\is_array($payload) && ($payload[0] ?? null) === 'ExitSuccess') {
+                exit(0);
+            }
+            if (\is_array($payload) && ($payload[0] ?? null) === 'ExitFailure') {
+                exit((int) ($payload[1] ?? 1));
+            }
+        }
+    }
     \fwrite(STDERR, formatExceptionReport($e));
     exit(1);
 }

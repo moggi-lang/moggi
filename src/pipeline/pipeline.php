@@ -15,6 +15,7 @@ use function Moggi\Optimize\optimize;
 use function Moggi\Optimize\PassCheckpoints\enabled;
 use function Moggi\Optimize\Partial\legalizeCallables;
 use function Moggi\Optimize\Support\visibleConstructors;
+use function Moggi\Optimize\Tco\lowerSelfTailCalls;
 
 use Moggi\Optimize\Facts\Facts;
 use function Moggi\Semantics\Effects\checkAndNormalize;
@@ -83,7 +84,7 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
             . 'program without one is a producer bug, not a module that imports nothing',
         );
     }
-    $ir = lower($checked, $interface->data(), $request->filename);
+    $ir = lower($checked, $interface->dataLayout(), $request->filename);
     $artifacts->ir = $ir;
     $artifacts->entry = $ir->entry;
 
@@ -97,11 +98,11 @@ function run(PipelineRequest $request, PipelineStage $stopAt = PipelineStage::Em
 
     if ($request->optimize) {
         $facts = new Facts();
-        $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->data()));
+        $facts->publishConstructors(visibleConstructors($ir, $checked, $interface->dataLayout()));
         $irOpt = optimize($ir, $facts);
     } else {
         $irOpt = new Module(
-            legalizeCallables($ir->functions),
+            lowerSelfTailCalls(legalizeCallables($ir->functions, true)),
             $ir->data,
             $ir->instanceEvidence,
             $ir->entry,

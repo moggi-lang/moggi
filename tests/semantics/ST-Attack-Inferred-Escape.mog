@@ -1,0 +1,15 @@
+-- A binding with no signature must not launder a cell out of the run that
+-- made it: the inferred type is `STRef s Int` with no argument to carry `s`.
+module Bad.ST.InferredEscape
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+newBox :: Int -> ST s (Box s)
+newBox n = do
+  cell <- newSTRef n
+  pure (Box cell)
+
+leaked = bCell (runST (newBox 0))

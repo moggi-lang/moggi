@@ -1,0 +1,8 @@
+import System.IO
+import Data.List as List
+
+-- `import Data.List as List` used to be emitted as `use Data\List as List;`,
+-- which PHP refuses to parse: a namespace may be named `List`, an import alias
+-- may not. The alias is escaped and every call goes through the escaped name.
+main :: IO ()
+main = putStrLn (show (List.sort [3, 1, 2]))

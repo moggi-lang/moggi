@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Dummy-Arg.mog:15:1: type error: a pure result may carry an ST value only through a record selector of the data declaration that binds its thread
+
+  15 | steal :: Box s -> Int -> STRef s Int
+     | ^^^^^

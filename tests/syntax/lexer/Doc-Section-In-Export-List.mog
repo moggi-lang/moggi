@@ -1,0 +1,7 @@
+module Lexer.Doc.Section
+  ( -- * Grouped exports
+    thing
+  ) where
+
+-- * Not a section: this is not an export list.
+thing = 1

@@ -268,13 +268,14 @@ function inferVariable(TypeCheckState $state, Ast\AstNode &$expr, array $env): T
         throw typeFail($state, \sprintf('ambiguous class method `%s`', $expr->name), $expr);
     }
 
-    if (isset($state->ambiguousImports[$expr->name])
+    $localScheme = resolveBinderScheme($state, $expr->name, $env);
+    if ($localScheme === null
+        && isset($state->ambiguousImports[$expr->name])
         && ! isset($state->localDeclNames[$expr->name])
     ) {
         throw typeFail($state, ambiguousImportMessage($expr->name, $state->ambiguousImports[$expr->name]), $expr);
     }
 
-    $localScheme = resolveBinderScheme($state, $expr->name, $env);
     $scheme = $localScheme
         ?? $env[$expr->name]
         ?? throw typeFail(
@@ -372,7 +373,9 @@ function inferOperatorRef(TypeCheckState $state, Ast\AstNode &$expr, array $env)
         throw typeFail($state, "ambiguous class method `{$expr->name}`", $expr);
     }
 
-    if (isset($state->ambiguousImports[$expr->name])
+    $localScheme = resolveBinderScheme($state, $expr->name, $env);
+    if ($localScheme === null
+        && isset($state->ambiguousImports[$expr->name])
         && ! isset($state->localDeclNames[$expr->name])
     ) {
         throw typeFail($state, ambiguousImportMessage($expr->name, $state->ambiguousImports[$expr->name]), $expr);
@@ -381,7 +384,7 @@ function inferOperatorRef(TypeCheckState $state, Ast\AstNode &$expr, array $env)
     if ($expr->name === $state->instanceSelfMethod && $state->instanceSelfScheme !== null) {
         $env[$expr->name] = $state->instanceSelfScheme;
     }
-    $scheme = resolveBinderScheme($state, $expr->name, $env)
+    $scheme = $localScheme
         ?? $env[$expr->name]
         ?? throw typeFail(
             $state,
@@ -513,6 +516,28 @@ function restoreDictArgGiven(TypeCheckState $state, array $saved): void
 }
 
 /**
+ * Whether a call states a context and then hands its argument the dictionary
+ * the context describes.
+ *
+ * These are the `withDict` shapes: the caller has a value-level witness
+ * (`TypeRep`, `SNat`, `SSymbol`, `SChar`) and passes it as a class dictionary
+ * (`typeableDict#`, `knownNatDict#`, …). Elaboration wraps the argument in a
+ * lambda taking that dictionary, so the context it was written with is in
+ * scope inside it. The names are the library functions that do the passing;
+ * a context stated anywhere else is not given a dictionary, as before.
+ */
+function isDictCarryingCall(Ast\AstNode $callee): bool
+{
+    $name = match (true) {
+        $callee instanceof Ast\Variable => $callee->name,
+        $callee instanceof Ast\QualifiedRef => $callee->name,
+        default => null,
+    };
+
+    return \in_array($name, ['withTypeable', 'withKnownNat', 'withKnownSymbol', 'withKnownChar'], true);
+}
+
+/**
  * The type of an application: unify the argument against the callee's domain and
  * park whatever the callee owes as an obligation.
  *
@@ -564,9 +589,7 @@ function inferApply(TypeCheckState $state, Ast\Apply $expr, array $env, ?Type $e
         while ($callee instanceof Ast\Apply) {
             $callee = $callee->function;
         }
-        $wrapped = ! $expr->argument instanceof Ast\Lambda
-            && (($callee instanceof Ast\Variable && $callee->name === 'withTypeable')
-                || ($callee instanceof Ast\QualifiedRef && $callee->name === 'withTypeable'));
+        $wrapped = ! $expr->argument instanceof Ast\Lambda && isDictCarryingCall($callee);
         $dictName = '__dictArg_' . dictArgClass($constraint);
         if ($wrapped) {
             $original = $expr->argument;
@@ -756,13 +779,22 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
     if (lookupConstructorMeta($state, $op) !== null) {
         $left = $expr->left;
         $right = $expr->right;
+        $line = $expr->line;
+        $col = $expr->col;
+        $endCol = $expr->endCol;
         $surface = $expr;
         $expr = new Ast\Apply(
             new Ast\Apply(
-                new Ast\ConstructorRef($op),
+                new Ast\ConstructorRef($op, $line, $col, $endCol),
                 $left,
+                $line,
+                $col,
+                $endCol,
             ),
             $right,
+            $line,
+            $col,
+            $endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -772,12 +804,13 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
         $left = $expr->left;
         $right = $expr->right;
         $surface = $expr;
-        $expr = new Ast\Apply(
-            new Ast\Apply(
-                new Ast\OperatorRef($op),
-                $left,
-            ),
+        $expr = infixApplicationNode(
+            $op,
+            $left,
             $right,
+            $expr->line,
+            $expr->col,
+            $expr->endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -789,12 +822,21 @@ function inferInfix(TypeCheckState $state, Ast\AstNode &$expr, array $env): Type
         $left = $expr->left;
         $right = $expr->right;
         $surface = $expr;
+        $callee = $state->resolveBinder($op) !== null
+            ? new Ast\Variable($op, $expr->line, $expr->col, $expr->endCol)
+            : new Ast\OperatorRef($op, $expr->line, $expr->col, $expr->endCol);
         $expr = new Ast\Apply(
             new Ast\Apply(
-                new Ast\OperatorRef($op),
+                $callee,
                 $left,
+                $expr->line,
+                $expr->col,
+                $expr->endCol,
             ),
             $right,
+            $expr->line,
+            $expr->col,
+            $expr->endCol,
         );
 
         return inferRewrittenInfix($state, $surface, $expr, $env);
@@ -1298,6 +1340,14 @@ function inferCase(TypeCheckState $state, Ast\CaseExpr $expr, array $env, ?Type 
             $altEnvs[] = $altEnv;
             $altScopes[] = $state->binderScopes[\count($state->binderScopes) - 1];
             $altGadt[] = gadtPatternSnapshot($state);
+            $snap = $altGadt[\count($altGadt) - 1];
+            if ($snap['equal'] !== $outer['equal']
+                || $snap['gadtAmbient'] !== $outer['gadtAmbient']
+                || $snap['ambient'] !== $outer['ambient']
+                || $snap['rigid'] !== $outer['rigid']
+            ) {
+                $alt->gadtSnapshot = $snap;
+            }
         } finally {
             $state->popBinderScope();
             gadtPatternRestore($state, $outer);
@@ -1403,6 +1453,13 @@ function assertNoPendingConstraintsInExpr(TypeCheckState $state, Ast\AstNode $ex
         if ($pending === []) {
             return;
         }
+        $pending = \array_values(\array_filter(
+            $pending,
+            static fn (Ast\PendingConstraint $constraint): bool => !(constraintIsErased($constraint) && erasedConstraintSatisfied($state, $constraint)),
+        ));
+        if ($pending === []) {
+            return;
+        }
 
         throw typeFail($state, describeUnresolvedConstraints($state, $pending), $at ?? $node);
     });
@@ -1427,11 +1484,54 @@ function unifyCaseBranches(TypeCheckState $state, Type $left, Type $right, Ast\A
 
 function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env): Type
 {
-    $meta = lookupConstructorMeta($state, $expr->name)
-        ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
+    $scheme = null;
+    if (\str_contains($expr->name, '.')) {
+        $separator = \strrpos($expr->name, '.');
+        $prefix = \substr($expr->name, 0, $separator);
+        $local = \substr($expr->name, $separator + 1);
+        if (! isset($state->qualifiedModules[$prefix])) {
+            throw typeFail(
+                $state,
+                appendDidYouMean(
+                    "unknown module prefix `{$prefix}`",
+                    $prefix,
+                    \array_keys($state->qualifiedModules),
+                ),
+                $expr,
+            );
+        }
+        $meta = null;
+        foreach ($state->qualifiedData[$prefix] ?? [] as $dataName => $info) {
+            if (! \is_array($info) || ! isset($info['constructors'][$local])) {
+                continue;
+            }
+            $meta = ['dataName' => $dataName, ...$info['constructors'][$local]];
+            $declaring = $info['declaringModule'] ?? ($info['result'] ?? null)?->module ?? null;
+            if (! \is_string($declaring) || $declaring === '') {
+                $declaring = $state->qualifiedModules[$prefix] ?? null;
+            }
+            if (\is_string($declaring) && $declaring !== '') {
+                $expr->resolvedOrigin = resolvedSymbol($declaring, $constructorName = ($info['constructors'][$local]['aliasOf'] ?? $local));
+            }
+            break;
+        }
+        if ($meta === null) {
+            $meta = lookupConstructorMeta($state, $local)
+                ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
+        }
+        $scheme = $state->qualifiedEnv[$prefix][$local]
+            ?? $state->env[$local]
+            ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
+        $expr->name = $local;
+        $expr->resolvedFieldOrder = $meta['fields'] ?? null;
+    } else {
+        $meta = lookupConstructorMeta($state, $expr->name)
+            ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
+        $expr->resolvedFieldOrder = $meta['fields'] ?? null;
+    }
     recordValueFields($state, $expr, $meta);
 
-    $scheme = $state->env[$expr->name]
+    $scheme ??= $state->env[$expr->name]
         ?? throw typeFail($state, "unknown constructor {$expr->name}", $expr);
     $instantiated = instantiateScheme($state, $scheme);
     $type = $instantiated['type'];
@@ -1444,8 +1544,10 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
 
     $surfaceNames = $meta['surfaceFieldNames'] ?? $meta['fields'];
     foreach ($surfaceNames as $i => $fieldName) {
-        $fieldExpr = recordValueFieldExpr($expr, $fieldName);
+        $index = recordValueFieldIndex($expr, $fieldName);
+        $fieldExpr = &$expr->fields[$index]->expr;
         unify($state, inferExpr($state, $fieldExpr, $env, $fieldTypes[$i]), $fieldTypes[$i], $fieldExpr);
+        unset($fieldExpr);
     }
 
     if ($instantiated['constraints'] !== []) {
@@ -1455,9 +1557,24 @@ function inferRecordCon(TypeCheckState $state, Ast\RecordCon $expr, array $env):
     return $resultType;
 }
 
-function instantiateConstructorTypes(TypeCheckState $state, string $ctorName): array
+function instantiateConstructorTypes(TypeCheckState $state, string $ctorName, ?string $preferredModule = null): array
 {
-    $ctorScheme = $state->env[$ctorName] ?? throw typeFail($state, "unknown constructor {$ctorName}");
+    $ctorScheme = $state->env[$ctorName] ?? null;
+    if ($ctorScheme === null) {
+        foreach ($state->qualifiedEnv as $prefix => $entries) {
+            $candidate = $entries[$ctorName] ?? null;
+            if ($candidate === null) {
+                continue;
+            }
+            $origin = $state->qualifiedOrigins[$prefix][$ctorName]['module'] ?? null;
+            if ($preferredModule !== null && $origin === $preferredModule) {
+                $ctorScheme = $candidate;
+                break;
+            }
+            $ctorScheme ??= $candidate;
+        }
+    }
+    $ctorScheme ??= throw typeFail($state, "unknown constructor {$ctorName}");
     $type = instantiate($state, $ctorScheme);
     $fieldTypes = [];
     while ($type instanceof TArrow) {
@@ -1468,11 +1585,16 @@ function instantiateConstructorTypes(TypeCheckState $state, string $ctorName): a
     return [$fieldTypes, $type];
 }
 
-function recordValueFieldExpr(Ast\RecordCon $expr, string $fieldName): Ast\AstNode
+function &recordValueFieldExpr(Ast\RecordCon $expr, string $fieldName): Ast\AstNode
 {
-    foreach ($expr->fields as $field) {
+    return $expr->fields[recordValueFieldIndex($expr, $fieldName)]->expr;
+}
+
+function recordValueFieldIndex(Ast\RecordCon $expr, string $fieldName): int
+{
+    foreach ($expr->fields as $index => $field) {
         if ($field->name === $fieldName) {
-            return $field->expr;
+            return $index;
         }
     }
 
@@ -1608,6 +1730,23 @@ function inferFieldAccess(TypeCheckState $state, Ast\AstNode &$expr, array $env)
 }
 
 /**
+ * The data declaration a constant type head names, using its declaring module
+ * when it is known so a hidden or shadowed imported type resolves to itself.
+ *
+ * @return ?array<string, mixed>
+ */
+function dataInfoForType(TypeCheckState $state, TCon $type): ?array
+{
+    if (\is_string($type->module) && $type->module !== ''
+        && isset($state->moduleData[$type->module][$type->name])
+    ) {
+        return $state->moduleData[$type->module][$type->name];
+    }
+
+    return $state->data[$type->name] ?? null;
+}
+
+/**
  * `r { f = e }`: the receiver with the named fields replaced, and the receiver's
  * own type.
  *
@@ -1617,7 +1756,7 @@ function inferFieldAccess(TypeCheckState $state, Ast\AstNode &$expr, array $env)
  */
 function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array $env): Type
 {
-    if ($expr->fields === []) {
+    if ($expr->fields === [] && ! $expr->wildcard) {
         throw typeFail($state, 'a record update names at least one field', $expr);
     }
 
@@ -1626,7 +1765,8 @@ function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array 
         $objectType = resolveRecordUpdateReceiver($state, $expr, $objectType);
     }
 
-    if (! ($objectType instanceof TCon) || ! isset($state->data[$objectType->name])) {
+    $data = $objectType instanceof TCon ? dataInfoForType($state, $objectType) : null;
+    if ($data === null) {
         throw typeFail(
             $state,
             'record update requires a record value, found `'
@@ -1636,11 +1776,37 @@ function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array 
     }
 
     $dataName = $objectType->name;
-    [$constructor, $positions] = recordUpdateConstructor($state, $expr, $dataName);
+    [$constructor, $positions] = recordUpdateConstructor($state, $expr, $dataName, $data);
     $expr->constructor = $constructor;
-    $expr->fieldOnNewtype = (bool) ($state->data[$dataName]['newtype'] ?? false);
+    $expr->resolvedFieldOrder = $data['constructors'][$constructor]['fields'] ?? null;
+    $expr->fieldOnNewtype = (bool) ($data['newtype'] ?? false);
+    $declaringModule = $data['declaringModule'] ?? ($data['result'] ?? null)?->module ?? $objectType->module;
 
-    [$fieldTypes, $resultType] = instantiateConstructorTypes($state, $constructor);
+    if ($expr->wildcard) {
+        $expr->wildcard = false;
+        $written = [];
+        foreach ($expr->fields as $field) {
+            $written[$field->name] = true;
+        }
+        foreach (\array_keys($positions) as $fieldName) {
+            if (isset($written[$fieldName])) {
+                continue;
+            }
+            $expr->fields[] = new Ast\RecordField(
+                $fieldName,
+                new Ast\Variable($fieldName, $expr->line, $expr->col, $expr->endCol),
+                $expr->line,
+                $expr->col,
+                $expr->endCol,
+            );
+        }
+    }
+
+    [$fieldTypes, $resultType] = instantiateConstructorTypes(
+        $state,
+        $constructor,
+        \is_string($declaringModule) && $declaringModule !== '' ? $declaringModule : null,
+    );
     unify($state, $resultType, $objectType, $expr->object);
     foreach ($expr->fields as $field) {
         $type = $fieldTypes[$positions[$field->name]];
@@ -1658,6 +1824,10 @@ function inferRecordUpdate(TypeCheckState $state, Ast\RecordUpdate $expr, array 
  */
 function resolveRecordUpdateReceiver(TypeCheckState $state, Ast\RecordUpdate $expr, TVar $objectType): Type
 {
+    if ($expr->fields === []) {
+        throw typeFail($state, 'a record update with `..` and no field needs a known record type; add a type signature', $expr);
+    }
+
     $candidates = null;
     foreach ($expr->fields as $field) {
         $here = [];
@@ -1709,9 +1879,9 @@ function resolveRecordUpdateReceiver(TypeCheckState $state, Ast\RecordUpdate $ex
  *
  * @return array{0: string, 1: array<string, int>}
  */
-function recordUpdateConstructor(TypeCheckState $state, Ast\RecordUpdate $expr, string $dataName): array
+function recordUpdateConstructor(TypeCheckState $state, Ast\RecordUpdate $expr, string $dataName, ?array $data = null): array
 {
-    $data = $state->data[$dataName];
+    $data ??= $state->data[$dataName];
     $carrying = [];
     foreach ($data['constructors'] as $constructor => $ctor) {
         $positions = [];

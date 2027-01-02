@@ -181,6 +181,7 @@ const COMPARE_JOBS = [
     'orderingEq#' => ['orderingEq'],
     'orderingNe#' => ['orderingNe'],
     'orderingCompare#' => ['orderingCompare'],
+    'sameHandle#' => ['objectIdentityEq'],
 ];
 
 /** @return array{0: string, 1?: string, 2?: string}|null */

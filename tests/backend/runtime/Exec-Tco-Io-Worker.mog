@@ -1,0 +1,13 @@
+module Main (main) where
+
+-- A deep worker recursion in IO: the sequence operator must lower to direct
+-- effect execution, and the discarded final call must become a loop instead of
+-- one stack frame per iteration.
+
+loop :: Int -> Int -> IO Int
+loop n acc = case n <= 0 of
+  True -> pure acc
+  False -> pure () >> loop (n - 1) (acc + 1)
+
+main :: IO ()
+main = loop 100000 0 >>= print

@@ -1,0 +1,80 @@
+-- The edges of `name@pat`: a guard, a folded constructor case, an as-name that
+-- shadows an outer binding, a newtype, a record, a `let` and a lambda.
+module Main where
+
+data Pair = Pair Int Int
+
+pairSum :: Pair -> Int
+pairSum (Pair a b) = a + b
+
+-- The scrutinee is a constructor the compiler can fold away: the arm body
+-- reads the as-name, so the fold has to keep that binding.
+sumCase :: Int -> Int
+sumCase n = case Pair n (n + 1) of
+  p@(Pair a b) -> a + b + pairSum p
+
+-- A guard reads the as-name, before the body binds it.
+bigFirst :: [Int] -> Int
+bigFirst xs = case xs of
+  all@(x : _) | length all > 2 -> x
+  _ -> 0
+
+-- The as-name shadows an outer binding of the same name; the body must see the
+-- pattern's value, not the parameter's.
+shadow :: Int -> [Int] -> Int
+shadow q xs = case xs of
+  q@(x : _) -> length q + x
+  [] -> 0
+
+newtype Meters = Meters Int
+
+metersOf :: Meters -> Int
+metersOf m@(Meters k) = k + (case m of Meters j -> j)
+
+data Rec = Rec { rA :: Int, rB :: Int }
+
+recOf :: Rec -> Int
+recOf r@Rec { rA = a } = a + rB r
+
+letPat :: Int
+letPat = let p@(a, b) = (3, 4) in a + b
+
+tupleSum :: (Int, Int) -> Int
+tupleSum (a, b) = a + b
+
+-- An as-pattern in a `where` binding: the name and both fields are in scope.
+whereAs :: Int -> Int
+whereAs n = tupleSum p + first * second + n
+  where p@(first, second) = (1, 2)
+
+-- An as-pattern in a `do` block's `let` statement.
+doLet :: IO ()
+doLet = do
+  let q@(a, b) = (6, 7)
+  print (a + b + tupleSum q)
+
+-- An as-pattern parameter that is not the last one.
+before :: Maybe Int -> Int -> Int
+before p@(Just x) y = x + y
+before _ y = y
+
+beforeList :: [Int] -> [Int] -> Int
+beforeList all@(x : _) rest = x + length all + length rest
+beforeList [] _ = 0
+
+main :: IO ()
+main = do
+  print (sumCase 10)
+  print (bigFirst [1, 2, 3])
+  print (bigFirst [1])
+  print (shadow 100 [1, 2])
+  print (metersOf (Meters 5))
+  print (recOf (Rec 2 3))
+  print letPat
+  print ((\p@(a, b) -> a * b) (2, 5))
+  let f = \(p@(a, b)) -> a + b
+  print (f (10, 20))
+  print (whereAs 10)
+  print (before (Just 1) 2)
+  print (beforeList [1, 2] [3])
+  doLet

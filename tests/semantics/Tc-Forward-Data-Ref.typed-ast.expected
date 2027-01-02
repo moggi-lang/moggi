@@ -1,0 +1,89 @@
+program
+  data View msg
+    constructor OnEvent
+      field  :: Handlers msg
+      field  :: View msg
+    constructor Label
+      field  :: String
+  function __ev_Typeable_View_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> TypeRep View t0
+    pat_var __ev_Typeable
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "View"
+        list
+          apply
+            qualified_ref MoggiTypeable.SomeTypeRep
+            type_asc MoggiTypeable.TypeRep msg
+              apply
+                qualified_ref MoggiTypeable.typeRep
+                variable __ev_Typeable
+      apply
+        apply
+          qualified_ref MoggiTypeable.kindFun
+          qualified_ref MoggiTypeable.trLiftedRep
+        qualified_ref MoggiTypeable.trLiftedRep
+  data Handlers msg
+    constructor Handlers
+      field hClick :: Maybe msg
+  function hClick :: Handlers a -> Maybe a
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Handlers
+          pat_var __value
+        variable __value
+  function __ev_Typeable_Handlers_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t13 -> TypeRep Handlers t13
+    pat_var __ev_Typeable
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "Handlers"
+        list
+          apply
+            qualified_ref MoggiTypeable.SomeTypeRep
+            type_asc MoggiTypeable.TypeRep msg
+              apply
+                qualified_ref MoggiTypeable.typeRep
+                variable __ev_Typeable
+      apply
+        apply
+          qualified_ref MoggiTypeable.kindFun
+          qualified_ref MoggiTypeable.trLiftedRep
+        qualified_ref MoggiTypeable.trLiftedRep
+  function noHandlers :: Handlers msg
+    apply
+      constructor_ref Handlers
+      constructor_ref Nothing
+  function depth :: View msg -> Int
+    pat_var v
+    case
+      variable v
+      alt
+        pat_con OnEvent
+          pat_wild _
+          pat_var inner
+        intrinsic intAdd#
+          integer 1
+          apply
+            variable depth
+            variable inner
+      alt
+        pat_con Label
+          pat_wild _
+        integer 0

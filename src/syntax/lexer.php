@@ -288,15 +288,15 @@ function lexNumericEscape(
 
     if ($kind === 'x') {
         $digits = '';
-        for ($k = 0; $k < 2; ++$k) {
-            if ($i >= $len || ! \ctype_xdigit($source[$i])) {
-                throw lexError('invalid \\x escape: expected exactly 2 hex digits', $source, $filename, $line, $startCol, $col);
-            }
+        while ($i < $len && \ctype_xdigit($source[$i])) {
             $digits .= $source[$i];
             ++$i;
             ++$col;
         }
-        $cp = (int) \hexdec($digits);
+        if ($digits === '') {
+            throw lexError('invalid \\x escape: expected at least one hex digit', $source, $filename, $line, $startCol, $col);
+        }
+        $cp = \strlen($digits) > 6 ? 0x110000 : (int) \hexdec($digits);
     } else {
         if ($i >= $len || $source[$i] !== '{') {
             throw lexError('invalid \\u escape: expected { after \\u', $source, $filename, $line, $startCol, $col);
@@ -327,6 +327,93 @@ function lexNumericEscape(
 
         $cp = \strlen($digits) > 6 ? 0x110000 : (int) \hexdec($digits);
     }
+
+    if (! isUnicodeScalar($cp)) {
+        throw lexError(
+            \sprintf('invalid Unicode scalar value in numeric escape (U+%X is out of range or a surrogate)', $cp),
+            $source,
+            $filename,
+            $line,
+            $startCol,
+            $col,
+        );
+    }
+
+    return $cp;
+}
+
+/**
+ * The named escapes of the Haskell report: the single-letter ones (`\a`, `\b`,
+ * `\f`, `\v`, plus `\n` `\r` `\t` `\\` `\'` `\"`) and the ASCII mnemonics
+ * (`\NUL`, `\SOH` … `\US`, `\SP`, `\DEL`).
+ *
+ * Returns the scalar and the number of source characters the escape spans
+ * (backslash included), or null when `$source[$i]` starts no known escape.
+ * Mnemonics are matched longest first, so `\SOH` wins over `\SO`.
+ *
+ * @return array{int, int}|null
+ */
+function lexNamedEscape(string $source, int $i): ?array
+{
+    static $names = null;
+    if ($names === null) {
+        $names = [
+            'NUL' => 0, 'SOH' => 1, 'STX' => 2, 'ETX' => 3, 'EOT' => 4,
+            'ENQ' => 5, 'ACK' => 6, 'BEL' => 7, 'BS' => 8, 'HT' => 9,
+            'LF' => 10, 'VT' => 11, 'FF' => 12, 'CR' => 13, 'SO' => 14,
+            'SI' => 15, 'DLE' => 16, 'DC1' => 17, 'DC2' => 18, 'DC3' => 19,
+            'DC4' => 20, 'NAK' => 21, 'SYN' => 22, 'ETB' => 23, 'CAN' => 24,
+            'EM' => 25, 'SUB' => 26, 'ESC' => 27, 'FS' => 28, 'GS' => 29,
+            'RS' => 30, 'US' => 31, 'SP' => 32, 'DEL' => 127,
+        ];
+        \uksort($names, static fn (string $a, string $b): int => \strlen($b) <=> \strlen($a));
+    }
+
+    static $single = [
+        'a' => 7, 'b' => 8, 'f' => 12, 'n' => 10, 'r' => 13, 't' => 9, 'v' => 11,
+        '\\' => 92, '\'' => 39, '"' => 34,
+    ];
+
+    $next = $source[$i + 1] ?? '';
+    if ($next === '') {
+        return null;
+    }
+    if (isset($single[$next])) {
+        return [$single[$next], 2];
+    }
+    foreach ($names as $name => $cp) {
+        if (\substr_compare($source, $name, $i + 1, \strlen($name)) === 0) {
+            return [$cp, \strlen($name) + 1];
+        }
+    }
+
+    return null;
+}
+
+/**
+ * `\<digits>`: a decimal code point, as Haskell writes `'\0'` and `'\127'`.
+ */
+function lexDecimalEscape(
+    string $source,
+    int &$i,
+    int &$col,
+    int $len,
+    int $line,
+    string $filename,
+): int {
+    $startCol = $col;
+    $digits = '';
+
+    for ($k = 0; $k < 7; ++$k) {
+        if ($i >= $len || ! isDigit($source[$i])) {
+            break;
+        }
+        $digits .= $source[$i];
+        ++$i;
+        ++$col;
+    }
+
+    $cp = \strlen($digits) > 6 ? 0x110000 : (int) $digits;
 
     if (! isUnicodeScalar($cp)) {
         throw lexError(
@@ -408,6 +495,12 @@ function lexDocCommentLine(
 ): Token {
     $i += 4;
     $col += 4;
+    if ($kind === TokenKind::DocSection) {
+        while ($i < $len && $source[$i] === '*') {
+            ++$i;
+            ++$col;
+        }
+    }
     $text = '';
     while ($i < $len && $source[$i] !== "\n") {
         $text .= $source[$i];
@@ -415,6 +508,7 @@ function lexDocCommentLine(
         ++$col;
     }
     $text = \trim($text);
+    $firstLineRead = true;
 
     if ($kind === TokenKind::DocComment || $kind === TokenKind::DocTrailing) {
         while ($i < $len && $source[$i] === "\n") {
@@ -432,14 +526,15 @@ function lexDocCommentLine(
             $lineText = \rtrim($lineText, "\r");
 
             $pattern = $kind === TokenKind::DocTrailing
-                ? '/^[ \t]*--(?: \^)?(?!-|\|)(?: (.*))?$/'
-                : '/^[ \t]*--(?!-|\|)(?: (.*))?$/';
+                ? '/^[ \t]*--(?: \^)?(?!-|\|| [|^])(?: (.*))?$/'
+                : '/^[ \t]*--(?!-|\|| [|^])(?: (.*))?$/';
             if (! \preg_match($pattern, $lineText, $m)) {
                 break;
             }
 
             $contLine = $m[1] ?? '';
-            $text .= ($text === '' ? '' : "\n") . $contLine;
+            $text .= ($firstLineRead ? "\n" : '') . $contLine;
+            $firstLineRead = true;
 
             $i = $lineEnd === false ? $len : $lineEnd;
         }
@@ -550,6 +645,92 @@ function skipBlockComment(
     }
 }
 
+/**
+ * Drop the `-- *` tokens that head nothing.
+ *
+ * `-- *` heads a section of an export list (`docs/language.md`); anywhere else it
+ * is an ordinary comment, exactly like a `--` line. The lexer cannot know where
+ * the export list is while it scans, but the token stream does: it is the
+ * parenthesized list after `module`. A section token outside that span is
+ * dropped rather than left for the grammar, which has nowhere to put one — it
+ * reported `expected keyword 'in', found export section heading` inside a `let`,
+ * `expected expression, found end of file` at the end of a module, and the
+ * formatter then had no comment text to print it from.
+ *
+ * @param list<Token> $tokens
+ * @return list<Token>
+ */
+function dropSectionsOutsideExportList(array $tokens): array
+{
+    [$open, $close] = exportListSpan($tokens);
+
+    $kept = [];
+    foreach ($tokens as $index => $token) {
+        $inExportList = $open !== null && $index >= $open && $index <= $close;
+        if ($token->kind === TokenKind::DocSection && ! $inExportList) {
+            continue;
+        }
+        $kept[] = $token;
+    }
+
+    return $kept;
+}
+
+/**
+ * The indices of the `(` and `)` that hold a module's export list, or `[null,
+ * null]` for a module with none.
+ *
+ * @param list<Token> $tokens
+ * @return array{0: ?int, 1: ?int}
+ */
+function exportListSpan(array $tokens): array
+{
+    $docKinds = [
+        TokenKind::Pragma,
+        TokenKind::DocComment,
+        TokenKind::DocSection,
+        TokenKind::DocTrailing,
+        TokenKind::DocBlock,
+    ];
+
+    $count = \count($tokens);
+    $i = 0;
+    while ($i < $count && \in_array($tokens[$i]->kind, $docKinds, true)) {
+        ++$i;
+    }
+
+    if ($i >= $count || $tokens[$i]->kind !== TokenKind::KwModule) {
+        return [null, null];
+    }
+
+    for (++$i; $i < $count; ++$i) {
+        $kind = $tokens[$i]->kind;
+        if ($kind === TokenKind::KwWhere || $kind === TokenKind::Eof) {
+            return [null, null];
+        }
+
+        if ($kind !== TokenKind::LParen) {
+            continue;
+        }
+
+        $depth = 0;
+        for ($j = $i; $j < $count; ++$j) {
+            if ($tokens[$j]->kind === TokenKind::LParen) {
+                ++$depth;
+            } elseif ($tokens[$j]->kind === TokenKind::RParen) {
+                --$depth;
+                if ($depth === 0) {
+                    return [$i, $j];
+                }
+            }
+        }
+
+        return [null, null];
+    }
+
+    return [null, null];
+}
+
 /** @return list<Token> */
 function lex(string $source, string $filename = ''): array
 {
@@ -658,6 +839,39 @@ function lex(string $source, string $filename = ''): array
         $startCol = $col;
 
         if (isDigit($c)) {
+            if ($c === '0' && $i + 1 < $len) {
+                $base = match (\strtolower($source[$i + 1])) {
+                    'x' => 16,
+                    'o' => 8,
+                    'b' => 2,
+                    default => 0,
+                };
+                if ($base !== 0) {
+                    $isRadixDigit = static fn (string $ch): bool => match ($base) {
+                        16 => \ctype_xdigit($ch),
+                        8 => $ch >= '0' && $ch <= '7',
+                        default => $ch === '0' || $ch === '1',
+                    };
+                    $end = $i + 2;
+                    $digits = '';
+                    while ($end < $len && $isRadixDigit($source[$end])) {
+                        $digits .= $source[$end];
+                        ++$end;
+                    }
+                    if ($digits !== '') {
+                        $value = 0;
+                        foreach (\str_split($digits) as $digit) {
+                            $value = $value * $base + (int) \hexdec($digit);
+                        }
+                        $col += $end - $i;
+                        $i = $end;
+                        $tokens[] = new Token(TokenKind::Integer, (string) $value, $startLine, $startCol);
+
+                        continue;
+                    }
+                }
+            }
+
             $start = $i;
             while ($i < $len && isDigit($source[$i])) {
                 ++$i;
@@ -709,14 +923,26 @@ function lex(string $source, string $filename = ''): array
                         continue;
                     }
 
-                    $value .= match ($next) {
-                        'n' => "\n",
-                        't' => "\t",
-                        'r' => "\r",
-                        '\\' => '\\',
-                        '"' => '"',
-                        default => $next,
-                    };
+                    if (isDigit($next)) {
+                        ++$i;
+                        ++$col;
+                        $cp = lexDecimalEscape($source, $i, $col, $len, $line, $filename);
+                        $value .= \mb_chr($cp, 'UTF-8');
+
+                        continue;
+                    }
+
+                    $named = lexNamedEscape($source, $i);
+                    if ($named !== null) {
+                        [$cp, $width] = $named;
+                        $value .= \mb_chr($cp, 'UTF-8');
+                        $i += $width;
+                        $col += $width;
+
+                        continue;
+                    }
+
+                    $value .= $next;
                     $i += 2;
                     $col += 2;
 
@@ -741,6 +967,26 @@ function lex(string $source, string $filename = ''): array
         }
 
         if ($c === '\'') {
+            if ($i + 1 < $len && $source[$i + 1] === ':') {
+                $opStart = $i + 1;
+                $opEnd = $opStart;
+                while ($opEnd < $len && isSymbol($source[$opEnd])) {
+                    ++$opEnd;
+                }
+                if ($opEnd >= $len || $source[$opEnd] !== '\'') {
+                    $tokens[] = new Token(
+                        TokenKind::Op,
+                        \substr($source, $i, $opEnd - $i),
+                        $startLine,
+                        $startCol,
+                    );
+                    $col += $opEnd - $i;
+                    $i = $opEnd;
+
+                    continue;
+                }
+            }
+
             if ($i + 1 < $len && isLarge($source[$i + 1]) && ! ($i + 2 < $len && $source[$i + 2] === '\'')) {
                 ++$i;
                 ++$col;
@@ -769,14 +1015,16 @@ function lex(string $source, string $filename = ''): array
                         continue;
                     }
 
-                    $cp = match ($next) {
-                        'n' => 0x0A,
-                        't' => 0x09,
-                        'r' => 0x0D,
-                        '\\' => 0x5C,
-                        '\'' => 0x27,
-                        default => null,
-                    };
+                    if (isDigit($next)) {
+                        ++$i;
+                        ++$col;
+                        $scalars[] = lexDecimalEscape($source, $i, $col, $len, $line, $filename);
+
+                        continue;
+                    }
+
+                    $named = lexNamedEscape($source, $i);
+                    $cp = $named === null ? null : $named[0];
 
                     if ($cp === null) {
                         throw lexError(
@@ -790,8 +1038,9 @@ function lex(string $source, string $filename = ''): array
                     }
 
                     $scalars[] = $cp;
-                    $i += 2;
-                    $col += 2;
+                    $width = $named === null ? 2 : $named[1];
+                    $i += $width;
+                    $col += $width;
 
                     continue;
                 }
@@ -992,7 +1241,7 @@ function lex(string $source, string $filename = ''): array
 
     $tokens[] = new Token(TokenKind::Eof, '', $line, $col);
 
-    return $tokens;
+    return dropSectionsOutsideExportList($tokens);
 }
 
 /**

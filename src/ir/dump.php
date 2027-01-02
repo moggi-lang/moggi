@@ -152,6 +152,7 @@ function dumpPatternInline(IR\Pattern $pattern): string
     return match ($pattern::class) {
         IR\PatWild::class => '_',
         IR\PatVar::class => $pattern->name,
+        IR\PatAs::class => $pattern->name . '@' . dumpPatternInline($pattern->pattern),
         IR\PatLit::class => (string) $pattern->value,
         IR\PatChar::class => \sprintf("'\\u{%X}'", $pattern->value),
         IR\PatCon::class => (isConstructorOperator($pattern->name) && \count($pattern->args) === 2)
@@ -162,6 +163,8 @@ function dumpPatternInline(IR\Pattern $pattern): string
         IR\PatTuple::class => '(' . \implode(', ', \array_map(dumpPatternInline(...), $pattern->elements)) . ')',
         IR\PatNil::class => '[]',
         IR\PatCons::class => dumpPatternInline($pattern->head) . ' : ' . dumpPatternInline($pattern->tail),
+        IR\PatStringNil::class => '[]',
+        IR\PatStringCons::class => dumpPatternInline($pattern->head) . ' : ' . dumpPatternInline($pattern->tail),
         default => throw new \InvalidArgumentException('unknown pattern: ' . $pattern::class),
     };
 }

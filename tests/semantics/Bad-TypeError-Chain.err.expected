@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Chain.mog:11:1: type error: inner refusal
+
+  11 | bad :: Outer -> Int
+     | ^^^

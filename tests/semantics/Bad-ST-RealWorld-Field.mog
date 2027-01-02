@@ -1,0 +1,8 @@
+-- The shared `RealWorld` thread is not a variable the declaration can bind, so
+-- a cell in it may not hide behind a pure type either.
+module Bad.ST.RealWorldField
+
+import Control.Monad.ST
+import Data.STRef
+
+data Shared = Shared (STRef RealWorld Int)

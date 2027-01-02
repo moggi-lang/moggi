@@ -1,0 +1,88 @@
+program
+  data Wrapper
+    constructor Wrapper
+      field wrapped :: Payload
+      field wrappedCount :: Int
+  function wrapped :: Wrapper -> Payload
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Wrapper
+          pat_var __value
+          pat_wild _
+        variable __value
+  function wrappedCount :: Wrapper -> Int
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Wrapper
+          pat_wild _
+          pat_var __value
+        variable __value
+  function __ev_Typeable_Wrapper__m_b0000ec1c8_typeRepOf :: TypeRep Wrapper
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "Wrapper"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  data Payload
+    constructor Payload
+      field payloadSize :: Int
+      field payloadName :: String
+  function payloadSize :: Payload -> Int
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Payload
+          pat_var __value
+          pat_wild _
+        variable __value
+  function payloadName :: Payload -> String
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Payload
+          pat_wild _
+          pat_var __value
+        variable __value
+  function __ev_Typeable_Payload__m_b0000ec1c8_typeRepOf :: TypeRep Payload
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "Payload"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  function sizeOf :: Wrapper -> Int
+    pat_var w
+    case
+      apply
+        variable wrapped
+        variable w
+      alt
+        pat_con Payload
+          pat_var n
+          pat_wild _
+        intrinsic intAdd#
+          variable n
+          apply
+            variable wrappedCount
+            variable w

@@ -20,7 +20,7 @@ function User($name, $age) {
     return ['User', $name, $age];
 }
 
-function __ev_Typeable_User(): array {
+function __ev_Typeable_User__m_b0000ec1c8(): array {
     return [
         "typeRepOf" => fn(...$args) => typeRepOf(...$args)
     ];
@@ -47,7 +47,7 @@ function age($__record) {
 
 function typeRepOf() {
     $__t8 = MoggiTypeable\mkTyCon("Main", "main", "User");
-    return MoggiTypeable\mkTyConApp($__t8, [], MoggiTypeable\trLiftedRep());
+    return MoggiTypeable\mkTyConApp($__t8, null, MoggiTypeable\trLiftedRep());
 }
 
 function makeUser() {

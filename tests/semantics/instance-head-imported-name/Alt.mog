@@ -1,0 +1,7 @@
+module Alt where
+
+-- A second `Version` in the project. It is a different type from
+-- `Prov.Version`, but the project has two declarations of the spelling, so an
+-- instance head has to be compared by the declaration it names.
+data Version = AltVersion
+  deriving (Eq)

@@ -289,6 +289,7 @@ function formatPatternPreview(AstNode $pattern): string
         Ast\PatTuple::class => '(' . \implode(', ', \array_map(formatPatternPreview(...), $pattern->elements)),
         Ast\PatNil::class => '[]',
         Ast\PatCons::class => formatPatternPreview($pattern->head) . ' : ' . formatPatternPreview($pattern->tail),
+        Ast\PatAs::class => $pattern->name . '@' . formatPatternPreview($pattern->pattern),
         Ast\PatView::class => '(… -> ' . formatPatternPreview($pattern->pattern) . ')',
         Ast\PatRecord::class => $pattern->name . ' { '
             . \implode(', ', \array_map(
@@ -499,6 +500,58 @@ function skipDocComments(ParserState $state): void
 }
 
 /**
+ * Whether the doc comments at the cursor document a constructor alternative.
+ *
+ * A `-- |` may stand between a type's alternatives, but the very same token
+ * starts the doc of whatever declaration follows the type — a second `data`, a
+ * function, an import. It belongs to an alternative only when a `|` follows it:
+ * consuming it otherwise deletes the next declaration's doc, which no printer
+ * can put back.
+ */
+function docCommentsLeadToPipe(ParserState $state): bool
+{
+    $token = tokenAfterDocComments($state);
+
+    return $token !== null && $token->kind === TokenKind::Pipe;
+}
+
+/**
+ * Whether the doc comments at the cursor document a type's first constructor.
+ *
+ * Same hazard as {@see docCommentsLeadToPipe()}: an empty declaration —
+ * `data E0`, with no `=` and no alternatives — has nowhere to put a doc, so the
+ * `-- |` after it is the next declaration's.
+ */
+function docCommentsLeadToConstructorList(ParserState $state): bool
+{
+    $token = tokenAfterDocComments($state);
+    if ($token === null) {
+        return false;
+    }
+
+    return $token->kind === TokenKind::KwWhere
+        || ($token->kind === TokenKind::Op && $token->lexeme === '=');
+}
+
+/**
+ * The token the doc comments at the cursor introduce, or null when a section
+ * comment (`-- *`) ends the run: a section is a heading, never a declaration's
+ * doc, so it is left where it is.
+ */
+function tokenAfterDocComments(ParserState $state): ?Token
+{
+    $offset = 0;
+    while (isDocTokenKind(peekAt($state, $offset)->kind)) {
+        if (peekAt($state, $offset)->kind === TokenKind::DocSection) {
+            return null;
+        }
+        ++$offset;
+    }
+
+    return peekAt($state, $offset);
+}
+
+/**
  * Skip the doc comments before the construct `$starts` recognises, leaving the
  * cursor on that construct's first token.
  *
@@ -579,14 +632,8 @@ function attachTrailingDocToPreviousMethod(array &$methods, ?string $trailingDoc
 
     $last = \array_pop($methods);
     if ($last instanceof Ast\ClassMethodSig) {
-        $methods[] = new Ast\ClassMethodSig(
-            $last->name,
-            $last->type,
-            mergeDoc($last->doc, $trailingDoc),
-            $last->params,
-            $last->body,
-            $last->infixDefinition,
-        );
+        $last->doc = mergeDoc($last->doc, $trailingDoc);
+        $methods[] = $last;
     } elseif ($last instanceof Ast\FunctionDecl) {
         $last->doc = mergeDoc($last->doc, $trailingDoc);
         $methods[] = $last;

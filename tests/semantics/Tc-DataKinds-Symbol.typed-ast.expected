@@ -1,7 +1,13 @@
 program
+  function __ev_KnownSymbol_h_5e393c214af67648__m_b0000ec1c8_symbolSing :: SSymbol "hello"
+    intrinsic symbolSing#
+      string "hello"
+  function __ev_KnownSymbol_h_cf07102312b0df8c__m_b0000ec1c8_symbolSing :: SSymbol "world"
+    intrinsic symbolSing#
+      string "world"
   data Label (s :: Symbol)
     constructor Label
-  function typeRepOf :: __Dict_Typeable t0 -> TypeRep Label t0
+  function typeRepOf :: __Dict_Typeable t4 -> TypeRep Label t4
     pat_var __ev_Typeable
     apply
       apply

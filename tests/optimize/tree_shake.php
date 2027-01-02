@@ -83,6 +83,15 @@ $check(
 $check($shaken['removed'] === 3 && $shaken['kept'] === 5, 'the counts report what was removed and kept');
 $check($shaken['total'] === 8, 'the total counts every declaration the input had');
 
+// ---- Executable mode drops exported functions nothing can reach ----
+
+$shaken = treeShakeModules($program, false);
+$check(
+    $names($shaken['modules']['Lib']) === ['calledHost'],
+    'an executable does not keep an unused export',
+);
+$check($shaken['removed'] === 4 && $shaken['kept'] === 4, 'the counts report the dropped export');
+
 // ---- A method named only by the emitted evidence table ----
 
 $evidence = new IR\InstanceEvidence('__ev_Describe_Color', ['describe' => 'describeColor']);

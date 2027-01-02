@@ -142,6 +142,14 @@ final class TStringLit implements Type
     }
 }
 
+/** A character type literal of kind `Char` (DataKinds), e.g. `'a'`, as a Unicode scalar. */
+final class TCharLit implements Type
+{
+    public function __construct(public readonly int $value)
+    {
+    }
+}
+
 /**
  * A numeric type literal of kind `Nat` (DataKinds), e.g. `1024`.
  *

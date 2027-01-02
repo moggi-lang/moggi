@@ -88,6 +88,12 @@ function validateFunctionList(array $functions, string $pass, string $source): v
  */
 function validateCallableLayouts(IR\Module $module, string $pass, array $importedArities = []): void
 {
+    foreach ($module->data as $decl) {
+        foreach ($decl->constructors as $ctor) {
+            unset($importedArities[$ctor->name]);
+        }
+    }
+
     $table = table($module->functions, (string) $module->moduleName);
     if ($table->byEntry === [] && $importedArities === []) {
         return;

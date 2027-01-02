@@ -203,7 +203,7 @@ function rewriteIntrinsicApplies(TypeCheckState $state, Ast\AstNode $expr): Ast\
  * body has been inferred. User functions can never carry a `#` name, so the
  * name test can only match real intrinsics.
  */
-function trivialIntrinsicWrapper(Ast\FunctionDecl $fn): ?string
+function trivialIntrinsicWrapper(Ast\FunctionDecl $fn, bool $useAnnotations = true): ?string
 {
     $body = $fn->body;
     $parts = $body instanceof Ast\IntrinsicCall
@@ -216,7 +216,7 @@ function trivialIntrinsicWrapper(Ast\FunctionDecl $fn): ?string
         $internalId = resolveIntrinsicName($callee->name)
             ?? $callee->name;
     } elseif ($callee instanceof Ast\Variable || $callee instanceof Ast\QualifiedRef) {
-        $internalId = $callee->intrinsicWrapper
+        $internalId = ($useAnnotations ? $callee->intrinsicWrapper : null)
             ?? resolveIntrinsicName($callee->name);
     }
 

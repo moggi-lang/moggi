@@ -726,7 +726,8 @@ function coercionMessage(TypeCheckState $state, array $args): string
 function constraintIsErased(Ast\PendingConstraint $constraint): bool
 {
     return isCoercionClass($constraint->class)
-        || ($constraint->class === 'HasCallStack' && $constraint->args === []);
+        || (($constraint->class === 'HasCallStack' || $constraint->class === 'HasExceptionContext')
+            && $constraint->args === []);
 }
 
 /**

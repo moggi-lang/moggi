@@ -7,6 +7,11 @@ description: The optimizer's model, the stage order, what each pass family may a
 The optimizer runs on IR after type checking and before codegen, on every
 backend. `--no-opt` skips it; `--ir` and `--opt-ir` show before and after.
 
+One pass is not an optimization and does not wait for the optimizer: a self tail
+call is lowered to a loop (`Moggi\Optimize\Tco`) on both paths, because the
+managed backends have no proper tail calls and a tail-recursive loop would
+otherwise grow the host stack one frame per iteration.
+
 ## The model
 
 IR has one shape worth knowing: **a computation is an operand, not a statement

@@ -1,0 +1,65 @@
+program
+  data V2
+    constructor V2
+      field vx :: Int
+      field vy :: Int
+  function vx :: V2 -> Int
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con V2
+          pat_var __value
+          pat_wild _
+        variable __value
+  function vy :: V2 -> Int
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con V2
+          pat_wild _
+          pat_var __value
+        variable __value
+  function typeRepOf :: TypeRep V2
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "V2"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  function sumOf :: V2 -> Int
+    pat_record V2
+      vx =
+        pat_var vx
+      vy =
+        pat_var vy
+    intrinsic intAdd#
+      variable vx
+      variable vy
+  function punV2 :: Int -> Int -> V2
+    pat_var vx
+    pat_var vy
+    record_con V2
+      vx =
+        variable vx
+      vy =
+        variable vy
+  function build :: Int -> V2
+    pat_var a
+    where
+      record_con V2
+        vx =
+          variable a
+        vy =
+          variable vy
+      binding
+        pat_var vy
+        variable a

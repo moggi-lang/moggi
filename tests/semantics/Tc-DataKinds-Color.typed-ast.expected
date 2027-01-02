@@ -3,7 +3,7 @@ program
     constructor Red
     constructor Blue
     constructor Yellow
-  function __ev_Typeable_Color_typeRepOf :: TypeRep Color
+  function __ev_Typeable_Color__m_b0000ec1c8_typeRepOf :: TypeRep Color
     apply
       apply
         apply
@@ -19,7 +19,7 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   data OnlyColor (c :: Color)
     constructor OnlyColor
-  function __ev_Typeable_OnlyColor_1_typeRepOf :: __Dict_Typeable t3 -> TypeRep OnlyColor t3
+  function __ev_Typeable_OnlyColor_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t3 -> TypeRep OnlyColor t3
     pat_var __ev_Typeable
     apply
       apply
@@ -46,7 +46,7 @@ program
         qualified_ref MoggiTypeable.trLiftedRep
   data PairColor (a :: Color) (b :: Color)
     constructor PairColor
-  function __ev_Typeable_h_ed65176d5db81b85_typeRepOf :: __Dict_Typeable t12 -> __Dict_Typeable t13 -> TypeRep PairColor t12 t13
+  function __ev_Typeable_h_ed65176d5db81b85__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t12 -> __Dict_Typeable t13 -> TypeRep PairColor t12 t13
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

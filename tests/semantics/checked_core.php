@@ -198,7 +198,7 @@ try {
     \sort($names);
     $check(
         $names === [
-            '__ev_Peek_Box_bigness', 'bigness', 'both', 'bound', 'chosen', 'countdown', 'hold', 'hollow',
+            '__ev_Peek_Box__m_b0000ec1c8_bigness', 'bigness', 'both', 'bound', 'chosen', 'countdown', 'hold', 'hollow',
             'inferred', 'inferredConstrained', 'keyed', 'label', 'listed', 'main', 'openValue', 'projected',
             'shown', 'sumDown', 'tag', 'twice', 'typeRepOf',
         ],

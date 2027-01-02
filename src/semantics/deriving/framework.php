@@ -132,6 +132,17 @@ final class StockDerive
         public $derive,
         public string $stubConstraints = 'none',
         public bool $synthesizesRepresentation = false,
+        /**
+         * Whether this class's generator delegates to the representation type
+         * for a given declaration (`deriving Enum` on a single-field newtype).
+         *
+         * The project-instance stub is built before any type check, so it
+         * cannot call the generator; it asks this instead. A stub that describes
+         * a stock instance where the generated one is a delegation carries the
+         * wrong context, and a caller then builds the instance's dictionary
+         * without the representation's.
+         */
+        public ?\Closure $delegatesNewtype = null,
     ) {
     }
 }
@@ -148,11 +159,11 @@ function stockDeriveClasses(): array
     return $classes ??= [
         'Eq' => new StockDerive(deriveEq(...), 'params'),
         'Ord' => new StockDerive(deriveOrd(...), 'params'),
-        'Enum' => new StockDerive(deriveEnum(...)),
+        'Enum' => new StockDerive(deriveEnum(...), delegatesNewtype: enumDelegatesToNewtype(...)),
         'Bounded' => new StockDerive(deriveBounded(...)),
         'Ix' => new StockDerive(deriveIx(...)),
         'Show' => new StockDerive(deriveShow(...), 'params'),
-        'Read' => new StockDerive(deriveRead(...)),
+        'Read' => new StockDerive(deriveRead(...), 'params'),
         'Functor' => new StockDerive(deriveFunctor(...), 'functorial'),
         'Foldable' => new StockDerive(deriveFoldable(...), 'functorial'),
         'Traversable' => new StockDerive(deriveTraversable(...), 'functorial'),
@@ -165,6 +176,26 @@ function stockDeriveClasses(): array
 function stockDeriveFor(string $className): ?StockDerive
 {
     return stockDeriveClasses()[$className] ?? null;
+}
+
+/**
+ * Whether a deriving clause asks for an instance the compiler already gives the type.
+ *
+ * `Typeable` is given to every data declaration before the instance world is
+ * built (`synthesizeTypeableInstances`), so the Haskell sources this port copies
+ * -- which write `deriving (Eq, Show, Typeable)` -- ask for an instance the type
+ * already has. Deriving it again would be the duplicate GHC accepts, so the
+ * request is accepted here and contributes nothing: the synthesized instance,
+ * whose representation is built from the declaration, is the one that answers.
+ */
+function isImplicitlyDerivedClass(string $className): bool
+{
+    $separator = \strrpos($className, '.');
+    if ($separator !== false) {
+        $className = \substr($className, $separator + 1);
+    }
+
+    return $className === 'Typeable';
 }
 
 /**
@@ -352,6 +383,7 @@ function standaloneDerivingProjectRecords(
         'constraints' => $constraints,
         'associatedEquations' => [],
         'fromDeriving' => true,
+        'viaDeriving' => $strategy === 'Via',
     ]];
 
     $stock = $strategy === 'Stock' ? stockDeriveFor($decl->className) : null;
@@ -410,6 +442,10 @@ function processDeriving(TypeCheckState $state, Ast\DataDecl $decl): array
     $derived = [];
     $metadataSeen = [];
     foreach ($decl->derivingClasses as $ref) {
+        if (isImplicitlyDerivedClass($ref->name)) {
+            continue;
+        }
+
         $item = resolveAndDerive($state, $decl, $ref);
         $derived[] = $item;
         if ($item->contributesMetadata) {
@@ -439,7 +475,7 @@ function processDeriving(TypeCheckState $state, Ast\DataDecl $decl): array
         foreach ($derived as $item) {
             $inst = derivedInstanceToDecl($item);
             commitProjectInstance($state, $inst);
-            $evName = evidenceFunctionName($item->className, $item->typeHead);
+            $evName = evidenceFunctionName($item->className, $item->typeHead, $state->currentModule ?? '');
             if (instanceEvidenceAlreadyElaborated($state, $evName)) {
                 continue;
             }
@@ -882,6 +918,10 @@ function derivedProjectInstanceRecords(Ast\DataDecl $decl, string $moduleName, C
     $records = [];
     $derivesGeneric = false;
     foreach ($decl->derivingClasses as $ref) {
+        if (isImplicitlyDerivedClass($ref->name)) {
+            continue;
+        }
+
         if (! hasDeriveBackend($ref->name, $ref->strategy, $facts)) {
             continue;
         }
@@ -889,6 +929,10 @@ function derivedProjectInstanceRecords(Ast\DataDecl $decl, string $moduleName, C
         $stock = stockDeriveFor($ref->name);
         if ($stock !== null && $stock->synthesizesRepresentation) {
             $derivesGeneric = true;
+        }
+
+        if ($stock !== null && $stock->delegatesNewtype !== null && ($stock->delegatesNewtype)($decl)) {
+            $stock = null;
         }
 
         if ($ref->strategy === 'via') {
@@ -901,6 +945,7 @@ function derivedProjectInstanceRecords(Ast\DataDecl $decl, string $moduleName, C
                     : [],
                 'associatedEquations' => [],
                 'fromDeriving' => true,
+                'viaDeriving' => true,
             ];
 
             continue;
@@ -980,7 +1025,7 @@ function genericMetadataProjectInstances(Ast\DataDecl $decl, string $moduleName)
         }
 
         foreach ($ctor->fields as $field) {
-            if (isset($seenSels[$field->name])) {
+            if ($field->name === '' || isset($seenSels[$field->name])) {
                 continue;
             }
             $seenSels[$field->name] = true;
@@ -1019,13 +1064,17 @@ function projectStubConstraints(
                     ? $field->con
                     : new Ast\TypeApp($field->con, $underArgs);
 
-                return [new Ast\TypeApp(new Ast\TypeCon($className), [$under])];
+                $constraint = new Ast\TypeApp(new Ast\TypeCon($className), [$under]);
+
+                return typeNodeMentionsVar($constraint) ? [$constraint] : [];
             }
 
             return [];
         }
         if ($field !== null) {
-            return [new Ast\TypeApp(new Ast\TypeCon($className), [$field])];
+            $constraint = new Ast\TypeApp(new Ast\TypeCon($className), [$field]);
+
+            return typeNodeMentionsVar($constraint) ? [$constraint] : [];
         }
 
         return [];

@@ -119,6 +119,164 @@ function viewPatternSite(Ast\AstNode $site): Ast\PatView
 }
 
 /**
+ * One clause of an action-body `case` whose patterns contain views, as a
+ * chain of IO matches. Each arm answers by returning, so a view at any depth
+ * can fail through to the next clause exactly as the pure chain does.
+ *
+ * @param list<array{site: Ast\AstNode, body: Ast\AstNode, guard: ?Ast\AstNode}> $clauses
+ */
+function ioClauseChain(array $clauses, int $index, Operand $value, LowerCtx $ctx, bool &$ok): Block
+{
+    if (! isset($clauses[$index])) {
+        return new Block([]);
+    }
+
+    $clause = $clauses[$index];
+    $onFailure = static fn (): Block => ioClauseChain($clauses, $index + 1, $value, $ctx, $ok);
+
+    $onSuccess = static function (LowerCtx $armCtx, Pattern $pattern) use ($clause, $ctx, &$ok): array {
+        if ($clause['guard'] === null) {
+            $guards = [];
+        } else {
+            $bindings = $armCtx->items;
+            $isVarPattern = $pattern instanceof PatVar;
+            $armCtx->items = [];
+            $guards = [lowerArmGuard($clause['guard'], $armCtx, $isVarPattern ? $bindings : [])];
+            $armCtx->items = $isVarPattern ? [] : $bindings;
+        }
+        $armCtx->externalFnNames = $ctx->externalFnNames;
+        $armCtx->functionArity = $ctx->functionArity;
+        if (! lowerIoFunctionBody($clause['body'], $armCtx)) {
+            $ok = false;
+
+            return [[], []];
+        }
+
+        return [$armCtx->items, $guards];
+    };
+
+    return ioPatternAttempt($clause['site'], $value, $ctx, $clause['body'], $onSuccess, $onFailure);
+}
+
+/**
+ * Attempt one IO-clause pattern against a value, including its views.
+ *
+ * @param callable(LowerCtx, Pattern): array{0: list<Stmt>, 1: list<Guard>} $onSuccess
+ * @param callable(): Block $onFailure
+ */
+function ioPatternAttempt(
+    Ast\AstNode $site,
+    Operand $value,
+    LowerCtx $ctx,
+    Ast\AstNode $bodyAst,
+    callable $onSuccess,
+    callable $onFailure,
+): Block {
+    $term = plannedPattern($site, $ctx);
+
+    if ($term->shape === PatternShape::View) {
+        [$stmts, $result] = applyView($site, $value, $ctx);
+        $inner = ioPatternAttempt(
+            viewPatternSite($site)->pattern,
+            $result,
+            $ctx,
+            $bodyAst,
+            $onSuccess,
+            $onFailure,
+        );
+
+        return new Block([...$stmts, ...$inner->items]);
+    }
+
+    if (! patternHasView($term, $ctx)) {
+        return ioMatchedPattern($term, $value, $ctx, $bodyAst, $onSuccess, $onFailure);
+    }
+
+    [$shallow, $steps] = splitFrontier($term, $site, $ctx);
+    $armCtx = newArmCtx($ctx, $bodyAst);
+    $armCtx->externalFnNames = $ctx->externalFnNames;
+    $armCtx->functionArity = $ctx->functionArity;
+    bindPattern($shallow, $value, $armCtx);
+    $bindings = $armCtx->items;
+    $armCtx->items = [];
+    $rest = ioAttemptSteps($steps, 0, $armCtx, $bodyAst, $onSuccess, $onFailure);
+
+    $arms = [new MatchArm(
+        eraseNewtypesInPattern($shallow, $armCtx->newtypes),
+        new Block([...$bindings, ...$rest->items]),
+    )];
+    $failure = $onFailure();
+    if ($failure->items !== []) {
+        $arms[] = new MatchArm(new PatWild(), $failure);
+    }
+
+    return new Block([new IoMatch($value, $arms, false)]);
+}
+
+/**
+ * The one-level IO match for a pattern whose views have all been consumed.
+ *
+ * @param callable(LowerCtx, Pattern): array{0: list<Stmt>, 1: list<Guard>} $onSuccess
+ * @param callable(): Block $onFailure
+ */
+function ioMatchedPattern(
+    CheckedPattern $term,
+    Operand $value,
+    LowerCtx $ctx,
+    Ast\AstNode $bodyAst,
+    callable $onSuccess,
+    callable $onFailure,
+): Block {
+    $armCtx = newArmCtx($ctx, $bodyAst);
+    $armCtx->externalFnNames = $ctx->externalFnNames;
+    $armCtx->functionArity = $ctx->functionArity;
+    $pattern = lowerPatternTerm($term, $armCtx);
+    bindPattern($pattern, $value, $armCtx);
+    [$items, $guards] = $onSuccess($armCtx, $pattern);
+
+    $arms = [new MatchArm(eraseNewtypesInPattern($pattern, $armCtx->newtypes), new Block($items), $guards)];
+    $failure = $onFailure();
+    if ($failure->items !== []) {
+        $arms[] = new MatchArm(new PatWild(), $failure);
+    }
+
+    return new Block([new IoMatch($value, $arms, false)]);
+}
+
+/**
+ * Attempt the deferred views of one shallow IO match level, in order.
+ *
+ * @param list<array{placeholder: string, site: Ast\AstNode}> $steps
+ * @param callable(LowerCtx, Pattern): array{0: list<Stmt>, 1: list<Guard>} $onSuccess
+ * @param callable(): Block $onFailure
+ */
+function ioAttemptSteps(
+    array $steps,
+    int $index,
+    LowerCtx $ctx,
+    Ast\AstNode $bodyAst,
+    callable $onSuccess,
+    callable $onFailure,
+): Block {
+    $step = $steps[$index];
+    $value = $ctx->env[$step['placeholder']] ?? throw new \RuntimeException(
+        "the deferred view at line " . $step['site']->line . " has no bound value",
+    );
+
+    if (! isset($steps[$index + 1])) {
+        return ioPatternAttempt($step['site'], $value, $ctx, $bodyAst, $onSuccess, $onFailure);
+    }
+
+    $next = static function (LowerCtx $nextCtx, Pattern $pattern) use ($steps, $index, $bodyAst, $onSuccess, $onFailure): array {
+        $block = ioAttemptSteps($steps, $index + 1, $nextCtx, $bodyAst, $onSuccess, $onFailure);
+
+        return [$block->items, []];
+    };
+
+    return ioPatternAttempt($step['site'], $value, $ctx, $bodyAst, $next, $onFailure);
+}
+
+/**
  * One clause of a `case` whose patterns contain views, as a match chain.
  *
  * @param list<array{site: Ast\AstNode, body: Ast\AstNode, guard: ?Ast\AstNode}> $clauses
@@ -325,6 +483,19 @@ function splitFrontier(CheckedPattern $term, Ast\AstNode $site, LowerCtx $ctx): 
 
             return [new PatTuple($elements), $steps];
 
+        case PatternShape::StringCons:
+            if (! $site instanceof Ast\PatCons) {
+                throw new \RuntimeException("the string pattern term was published from `" . $site::class . "`");
+            }
+
+            return [
+                new PatStringCons(
+                    frontierChild(patternTermById($term->children[0], $ctx, $term), $site->head, $ctx, $steps),
+                    frontierChild(patternTermById($term->children[1], $ctx, $term), $site->tail, $ctx, $steps),
+                ),
+                $steps,
+            ];
+
         case PatternShape::Cons:
             if (! $site instanceof Ast\PatCons) {
                 throw new \RuntimeException("the list pattern term was published from `" . $site::class . "`");
@@ -371,6 +542,25 @@ function splitFrontier(CheckedPattern $term, Ast\AstNode $site, LowerCtx $ctx): 
             }
 
             return [new PatCon($ctx->constructorRenames[$name] ?? $name, $args), $steps];
+
+        case PatternShape::As:
+            if (! $site instanceof Ast\PatAs) {
+                throw new \RuntimeException("the as-pattern term was published from `" . $site::class . "`");
+            }
+            [$inner, $steps] = splitFrontier(
+                patternTermById($term->children[0], $ctx, $term),
+                $site->pattern,
+                $ctx,
+            );
+
+            return [
+                new PatAs(
+                    $term->name ?? throw new \RuntimeException("the as-pattern at {$term->origin} publishes no name"),
+                    $term->binder,
+                    $inner,
+                ),
+                $steps,
+            ];
 
         default:
             throw new \RuntimeException(

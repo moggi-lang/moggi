@@ -99,9 +99,32 @@ function caseExhaustivenessProven(TypeCheckState $state, Ast\CaseExpr $expr, Typ
     };
 }
 
+function dataDeclarationForScrutinee(TypeCheckState $state, string $dataName, Type $scrutineeType): ?array
+{
+    $scrutineeType = normalizeType($state, prune($state, $scrutineeType));
+    if ($scrutineeType instanceof TCon) {
+        $module = $scrutineeType->module ?? '';
+        if ($module !== '' && isset($state->moduleData[$module][$dataName])) {
+            return $state->moduleData[$module][$dataName];
+        }
+    }
+
+    if (isset($state->data[$dataName])) {
+        return $state->data[$dataName];
+    }
+
+    foreach ($state->moduleData as $types) {
+        if (isset($types[$dataName]) && \is_array($types[$dataName])) {
+            return $types[$dataName];
+        }
+    }
+
+    return null;
+}
+
 function dataCaseExhaustivenessProven(TypeCheckState $state, Ast\CaseExpr $expr, string $dataName, Type $scrutineeType): bool
 {
-    $data = $state->data[$dataName] ?? null;
+    $data = dataDeclarationForScrutinee($state, $dataName, $scrutineeType);
     if ($data === null) {
         return false;
     }
@@ -139,8 +162,9 @@ function intCaseCoverageMissing(Ast\CaseExpr $expr): array
 
     $literals = [];
     foreach ($expr->alts as $alt) {
-        if ($alt->pattern instanceof Ast\PatLit) {
-            $literals[] = $alt->pattern->value;
+        $pattern = patternUnderAs($alt->pattern);
+        if ($pattern instanceof Ast\PatLit) {
+            $literals[] = $pattern->value;
         }
     }
 
@@ -172,14 +196,9 @@ function checkCaseExhaustiveness(TypeCheckState $state, Ast\CaseExpr $expr, Type
     };
 }
 
-function isListScrutineeType(Type $type): bool
-{
-    return $type instanceof TCon && $type->name === 'List';
-}
-
 function checkDataCaseExhaustiveness(TypeCheckState $state, Ast\CaseExpr $expr, string $dataName, Type $scrutineeType): void
 {
-    $data = $state->data[$dataName] ?? null;
+    $data = dataDeclarationForScrutinee($state, $dataName, $scrutineeType);
     if ($data === null) {
         return;
     }
@@ -238,13 +257,12 @@ function caseExhaustivenessMode(TypeCheckState $state, Ast\CaseExpr $expr, Type 
     if ($dataName !== null) {
         return ['kind' => 'data', 'dataName' => $dataName];
     }
+    if (listCaseFromPatterns($expr)) {
+        return ['kind' => 'list'];
+    }
 
     if ($scrutineeType instanceof TInt || intCaseFromPatterns($expr)) {
         return ['kind' => 'int'];
-    }
-
-    if (isListScrutineeType($scrutineeType) && listCaseFromPatterns($expr)) {
-        return ['kind' => 'list'];
     }
 
     return ['kind' => 'none'];
@@ -265,7 +283,7 @@ function coveredDataConstructorsInCase(TypeCheckState $state, Ast\CaseExpr $expr
 function intCaseFromPatterns(Ast\CaseExpr $expr): bool
 {
     foreach ($expr->alts as $alt) {
-        if ($alt->pattern instanceof Ast\PatLit) {
+        if (patternUnderAs($alt->pattern) instanceof Ast\PatLit) {
             return true;
         }
     }
@@ -276,7 +294,8 @@ function intCaseFromPatterns(Ast\CaseExpr $expr): bool
 function listCaseFromPatterns(Ast\CaseExpr $expr): bool
 {
     foreach ($expr->alts as $alt) {
-        if ($alt->pattern instanceof Ast\PatNil || $alt->pattern instanceof Ast\PatCons) {
+        $pattern = patternUnderAs($alt->pattern);
+        if ($pattern instanceof Ast\PatNil || $pattern instanceof Ast\PatCons) {
             return true;
         }
     }
@@ -338,10 +357,13 @@ function typeFailExhaustive(
 
 function patternCoversEmptyList(Ast\AstNode $pattern): bool
 {
+    $pattern = patternUnderAs($pattern);
+
     return match ($pattern::class) {
         Ast\PatWild::class,
         Ast\PatVar::class,
         Ast\PatNil::class => true,
+        Ast\PatLit::class => $pattern->value === '',
         Ast\PatCons::class => false,
         default => patternCoversAll($pattern),
     };
@@ -349,6 +371,8 @@ function patternCoversEmptyList(Ast\AstNode $pattern): bool
 
 function patternCoversNonemptyList(Ast\AstNode $pattern): bool
 {
+    $pattern = patternUnderAs($pattern);
+
     return match ($pattern::class) {
         Ast\PatWild::class,
         Ast\PatVar::class,
@@ -418,20 +442,48 @@ function dataNameFromScrutinee(TypeCheckState $state, Type $scrutineeType): ?str
         return null;
     }
 
-    return isset($state->data[$scrutineeType->name]) ? $scrutineeType->name : null;
+    if (isset($state->data[$scrutineeType->name])) {
+        return $scrutineeType->name;
+    }
+
+    $module = $scrutineeType->module ?? '';
+    if ($module !== '' && isset($state->moduleData[$module][$scrutineeType->name])) {
+        return $scrutineeType->name;
+    }
+
+    foreach ($state->moduleData as $types) {
+        if (isset($types[$scrutineeType->name])) {
+            return $scrutineeType->name;
+        }
+    }
+
+    return null;
 }
 
 function dataNameFromCasePatterns(TypeCheckState $state, Ast\CaseExpr $expr): ?string
 {
     foreach ($expr->alts as $alt) {
-        if (! $alt->pattern instanceof Ast\PatCon && ! $alt->pattern instanceof Ast\PatRecord) {
+        $pattern = patternUnderAs($alt->pattern);
+        if (! $pattern instanceof Ast\PatCon && ! $pattern instanceof Ast\PatRecord) {
             continue;
         }
 
         foreach ($state->data as $name => $data) {
             foreach ($data['constructors'] as $ctor) {
-                if ($ctor['name'] === $alt->pattern->name) {
+                if ($ctor['name'] === $pattern->name) {
                     return $name;
+                }
+            }
+        }
+        foreach ($state->moduleData as $types) {
+            foreach ($types as $name => $data) {
+                if (! \is_array($data)) {
+                    continue;
+                }
+                foreach ($data['constructors'] ?? [] as $ctor) {
+                    if (($ctor['name'] ?? null) === $pattern->name) {
+                        return $name;
+                    }
                 }
             }
         }
@@ -440,8 +492,25 @@ function dataNameFromCasePatterns(TypeCheckState $state, Ast\CaseExpr $expr): ?s
     return null;
 }
 
+/**
+ * The pattern an as-pattern matches, with every `name@` binding peeled away.
+ *
+ * Coverage is the sub-pattern's: `xs@(x : _)` covers exactly what `(x : _)`
+ * covers, and the binding adds nothing to match.
+ */
+function patternUnderAs(Ast\AstNode $pattern): Ast\AstNode
+{
+    while ($pattern instanceof Ast\PatAs) {
+        $pattern = $pattern->pattern;
+    }
+
+    return $pattern;
+}
+
 function patternCoversAll(Ast\AstNode $pattern): bool
 {
+    $pattern = patternUnderAs($pattern);
+
     return $pattern instanceof Ast\PatWild
         || $pattern instanceof Ast\PatVar
         || $pattern instanceof Ast\PatView;
@@ -449,6 +518,8 @@ function patternCoversAll(Ast\AstNode $pattern): bool
 
 function coveredConstructors(TypeCheckState $state, Ast\AstNode $pattern): array
 {
+    $pattern = patternUnderAs($pattern);
+
     return match ($pattern::class) {
         Ast\PatCon::class,
         Ast\PatRecord::class => [canonicalConstructorName($state, $pattern->name)],

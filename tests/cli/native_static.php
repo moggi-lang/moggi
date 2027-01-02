@@ -180,28 +180,22 @@ $assert(
     'the refusal must name both flags: ' . $muslRefused['stderr'],
 );
 
-$runRefused = runCompiledProcess(
-    [PHP_BINARY, $root . '/moggi.php', 'run', $app, '--static'],
+// `run` builds a target of the package in the current directory; a source path
+// is refused with the two commands a file needs instead.
+$runPath = runCompiledProcess(
+    [PHP_BINARY, $root . '/moggi.php', 'run', $app],
     60,
     \getenv(),
     $root,
 );
-$assert(($runRefused['exitCode'] ?? 0) === 1, 'run --static without --native must be refused');
+$assert(($runPath['exitCode'] ?? 0) === 1, '`run` must refuse a source path');
 $assert(
-    \str_contains($runRefused['stderr'], '--static requires --native'),
-    'run refusal must name both flags: ' . $runRefused['stderr'],
+    \str_contains($runPath['stderr'], 'is a path, not a package target'),
+    'the path refusal must say what `run` takes: ' . $runPath['stderr'],
 );
-
-$runMuslRefused = runCompiledProcess(
-    [PHP_BINARY, $root . '/moggi.php', 'run', $app, '--musl'],
-    60,
-    \getenv(),
-    $root,
-);
-$assert(($runMuslRefused['exitCode'] ?? 0) === 1, 'run --musl without --native must be refused');
 $assert(
-    \str_contains($runMuslRefused['stderr'], '--musl requires --native'),
-    'run refusal must name both flags: ' . $runMuslRefused['stderr'],
+    \str_contains($runPath['stderr'], 'moggi compile'),
+    'the path refusal must name the two commands: ' . $runPath['stderr'],
 );
 
 $packageRefused = runCompiledProcess(

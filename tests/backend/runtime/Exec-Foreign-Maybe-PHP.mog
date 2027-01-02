@@ -1,0 +1,24 @@
+import Data.Maybe
+import Data.String
+import System.IO
+
+-- | A host object, so the @false@ the constructor answers is a union rather
+-- than a missing string: the same `IO (Maybe a)` conversion 'Exec-Foreign-IO'
+-- checks for `IO (Maybe String)`.
+foreign php type DateTime "DateTime"
+
+foreign php function makeDate
+  "DateTime::createFromFormat" :: String -> String -> IO (Maybe DateTime)
+
+foreign php function formatDate "DateTime.format" :: DateTime -> String -> String
+
+main :: IO ()
+main = do
+  bad <- makeDate "Y-m-d" "not-a-date"
+  putStrLn (case bad of
+    Nothing -> "bad-nothing"
+    Just _  -> "bad-just")
+  good <- makeDate "Y-m-d" "2026-09-21"
+  putStrLn (case good of
+    Nothing -> "good-nothing"
+    Just d  -> "good:" <> formatDate d "d/m/Y")

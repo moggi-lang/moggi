@@ -12,7 +12,6 @@ import Data.Either (Either(..))
 import Data.Maybe
 import Data.String
 import Moggi.Internal.Base
-import System.IO.Base (IO)
 
 foreign php type Greeter "Acme.Hello.Greeter"
 

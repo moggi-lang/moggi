@@ -97,7 +97,14 @@ function packageJvmOutput(string $outputRoot, array $options = []): void
                     . '#' . (int) ($frame['line'] ?? 0);
                 $text = (string) ($frame['text'] ?? '');
                 if ($text !== '') {
-                    $frameRows[] = ['key' => $key, 'text' => $text];
+                    $frameRows[] = [
+                        'key' => $key,
+                        'text' => $text,
+                        'symbol' => (string) ($frame['symbol'] ?? ''),
+                        'path' => (string) ($frame['path'] ?? ''),
+                        'line' => (int) ($frame['line'] ?? 0),
+                        'col' => (int) ($frame['col'] ?? 0),
+                    ];
                 }
             }
         }

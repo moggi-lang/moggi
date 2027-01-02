@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-ShowType-Literals.mog:8:1: type error: 3 "host" 'x'
+
+   8 | bad :: Reject 3 "host" 'x' -> Int
+     | ^^^

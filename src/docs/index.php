@@ -78,6 +78,41 @@ final class DocIndex
 }
 
 /**
+ * Resolve one module's checked program without retaining the whole closure.
+ *
+ * A prepared project that released its checked products (documentation uses
+ * this when the module cache is enabled) holds them only on disk. Loading one
+ * module at a time keeps a documentation pass below the memory needed by the
+ * full checked library, where a single large typed module can expand to
+ * hundreds of megabytes.
+ */
+function checkedProgramForIndexing(
+    string $moduleName,
+    array $checkedPrograms,
+    ?PreparedProject $prepared,
+    ?CompilationContext $context,
+): ?Ast\Program {
+    if (isset($checkedPrograms[$moduleName])) {
+        return $checkedPrograms[$moduleName];
+    }
+    if ($prepared === null) {
+        return null;
+    }
+    if (isset($prepared->checked[$moduleName])) {
+        return $prepared->checked[$moduleName];
+    }
+    if ($context === null || ! $prepared->has($moduleName)) {
+        return null;
+    }
+
+    try {
+        return $prepared->program($moduleName, $context);
+    } catch (\RuntimeException) {
+        return null;
+    }
+}
+
+/**
  * The index is the last reader of the programs it documents: each one is emptied
  * before this returns (see {@see releaseIndexedPrograms()}), so a caller renders
  * pages from the index and must not go back to `ParsedModule::$program`.
@@ -95,6 +130,8 @@ function buildIndex(
     $byModule = [];
     $all = [];
     $canonical = [];
+    $checkedModuleNames = [];
+    $exportSequences = [];
     $rootPrefix = ($sourceRoot !== null && $sourceRoot !== '')
         ? \rtrim(\str_replace('\\', '/', $sourceRoot), '/') . '/'
         : ($prepared?->rootPrefix ?? '');
@@ -105,7 +142,10 @@ function buildIndex(
         }
 
         $program = $parsed->program;
-        $checked = $checkedPrograms[$moduleName] ?? null;
+        $checked = checkedProgramForIndexing($moduleName, $checkedPrograms, $prepared, $context);
+        if ($checked !== null) {
+            $checkedModuleNames[$moduleName] = true;
+        }
         $exportFilter = docExportFilter($program);
         $unit = $prepared?->units[$moduleName] ?? null;
         $localFixity = $unit['localFixity'] ?? [];
@@ -357,12 +397,20 @@ function buildIndex(
             }
         }
 
+        $sequence = exportListSequence($moduleSource, $program->exports ?? []);
+        $exportSequences[$moduleName] = $sequence;
+        foreach (moduleNamedChunkEntities($moduleName, $moduleSource, $moduleSourcePath, $sequence) as $chunkEntity) {
+            $entities[] = $chunkEntity;
+        }
+
         if (isSyntheticCompilerModuleName($moduleName)) {
             foreach (entitiesFromSyntheticUnit($moduleName, syntheticLocalTypes($moduleName)) as $entity) {
                 $entities[] = $entity;
                 rememberCanonical($canonical, $entity);
             }
         }
+
+        unset($checked);
 
         $isSynthetic = isSyntheticCompilerModuleName($moduleName);
         $hasIndexedBody = \count($entities) > 1 || $program->fixityDocs !== [];
@@ -380,11 +428,12 @@ function buildIndex(
         $context ?? throw new \RuntimeException(
             'documenting a prepared project needs the CompilationContext it was prepared with',
         );
-        attachReexportAliases($canonical, $modules, $prepared, $checkedPrograms, $context);
+        attachReexportAliases($canonical, $modules, $prepared, $checkedModuleNames, $context);
         syncCanonicalIntoByModule($byModule, $all, $canonical);
-        addReexportModuleEntries($byModule, $canonical, $modules, $prepared, $all, $checkedPrograms, $context);
+        addReexportModuleEntries($byModule, $canonical, $modules, $prepared, $all, $checkedModuleNames, $context);
     }
 
+    orderModuleEntitiesByExportList($byModule, $modules, $exportSequences);
     \ksort($byModule);
 
     $search = searchEntitiesFromCanonical($canonical);
@@ -480,6 +529,492 @@ function relativeSourcePath(string $path, string $rootPrefix): ?string
     }
 
     return outputRelativePath($path, $rootPrefix);
+}
+
+/**
+ * Documentation chunks written with Haddock's named-chunk syntax.
+ *
+ * @param list<array{kind: string, name: string, section: ?string, line: int}> $sequence
+ * @return list<DocEntity>
+ */
+function moduleNamedChunkEntities(
+    string $module,
+    string $source,
+    ?string $sourcePath,
+    array $sequence,
+): array {
+    $sections = [];
+    foreach ($sequence as $entry) {
+        if ($entry['kind'] === 'chunk') {
+            $sections[$entry['name']] ??= $entry['section'];
+        }
+    }
+    if ($sections === []) {
+        return [];
+    }
+
+    $chunks = extractNamedChunks($source);
+    $entities = [];
+    foreach ($sections as $name => $section) {
+        $doc = $chunks[$name] ?? null;
+        if ($doc === null) {
+            continue;
+        }
+        $chunkName = '$' . $name;
+        $entities[] = new DocEntity(
+            $module,
+            $chunkName,
+            'chunk',
+            null,
+            $doc,
+            $section,
+            modulePageName($module) . '#' . anchorId($module, $chunkName),
+            [],
+            null,
+            null,
+            null,
+            $sourcePath,
+        );
+    }
+
+    return $entities;
+}
+
+function docScanSource(string $source): string
+{
+    return \str_replace(["\r\n", "\r"], "\n", $source);
+}
+
+/**
+ * Consume a nested block comment at `$start` (`{-`).
+ *
+ * @return array{end: int, content: string}
+ */
+function scanDocBlockComment(string $source, int $length, int $start, int &$line): array
+{
+    $depth = 1;
+    $i = $start + 2;
+    while ($i < $length && $depth > 0) {
+        $ch = $source[$i];
+        if ($ch === "\n") {
+            ++$line;
+            ++$i;
+        } elseif ($ch === '{' && $i + 1 < $length && $source[$i + 1] === '-') {
+            ++$depth;
+            $i += 2;
+        } elseif ($ch === '-' && $i + 1 < $length && $source[$i + 1] === '}') {
+            --$depth;
+            $i += 2;
+        } else {
+            ++$i;
+        }
+    }
+    $contentLength = $depth > 0 ? \max(0, $i - $start - 2) : \max(0, $i - $start - 4);
+
+    return ['end' => $i, 'content' => \substr($source, $start + 2, $contentLength)];
+}
+
+/**
+ * Skip a double-quoted string or a simple character literal at `$i`.
+ * A promoted constructor tick (`'Foo`) is not a character literal.
+ *
+ * @param-out int $i
+ * @param-out int $line
+ */
+function skipDocQuoted(string $source, int $length, int &$i, int &$line): bool
+{
+    $quote = $source[$i];
+    if ($quote === '"') {
+        ++$i;
+        while ($i < $length) {
+            $ch = $source[$i];
+            if ($ch === '\\') {
+                if ($i + 1 < $length && $source[$i + 1] === "\n") {
+                    ++$line;
+                }
+                $i += 2;
+
+                continue;
+            }
+            if ($ch === '"') {
+                ++$i;
+
+                return true;
+            }
+            if ($ch === "\n") {
+                ++$line;
+            }
+            ++$i;
+        }
+
+        return true;
+    }
+    if ($quote !== "'") {
+        return false;
+    }
+    if ($i + 3 < $length && $source[$i + 1] === '\\' && $source[$i + 3] === "'") {
+        $i += 4;
+
+        return true;
+    }
+    if ($i + 2 < $length && $source[$i + 2] === "'" && $source[$i + 1] !== "\n") {
+        $i += 3;
+
+        return true;
+    }
+
+    return false;
+}
+
+/** Replace block comments and quoted literals with spaces, keeping newlines and line comments. */
+function maskDocNonLineComments(string $source, int $start = 0): string
+{
+    $masked = $source;
+    $length = \strlen($source);
+    $i = \max(0, $start);
+    while ($i < $length) {
+        $ch = $source[$i];
+        if ($ch === '-' && $i + 1 < $length && $source[$i + 1] === '-') {
+            $newline = \strpos($source, "\n", $i);
+            if ($newline === false) {
+                break;
+            }
+            $i = $newline;
+
+            continue;
+        }
+        if ($ch === '{' && $i + 1 < $length && $source[$i + 1] === '-') {
+            $commentStart = $i;
+            $dummyLine = 0;
+            $comment = scanDocBlockComment($source, $length, $i, $dummyLine);
+            $i = $comment['end'];
+            for ($k = $commentStart; $k < $i; ++$k) {
+                if ($masked[$k] !== "\n") {
+                    $masked[$k] = ' ';
+                }
+            }
+
+            continue;
+        }
+        if ($ch === '"' || $ch === "'") {
+            $stringStart = $i;
+            $next = $i;
+            $dummyLine = 0;
+            if (skipDocQuoted($source, $length, $next, $dummyLine)) {
+                $i = $next;
+                for ($k = $stringStart; $k < $i; ++$k) {
+                    if ($masked[$k] !== "\n") {
+                        $masked[$k] = ' ';
+                    }
+                }
+
+                continue;
+            }
+        }
+        ++$i;
+    }
+
+    return $masked;
+}
+
+/**
+ * Locate the module header export list and body in normalized source.
+ *
+ * @return array{exportRange: ?array{0: int, 1: int}, bodyOffset: int}
+ */
+function moduleLayoutNormalized(string $source): array
+{
+    $length = \strlen($source);
+    $line = 1;
+    $index = 0;
+    $moduleSeen = false;
+    $depth = 0;
+    $startLine = null;
+    $endLine = null;
+    $bodyOffset = 0;
+
+    while ($index < $length) {
+        $ch = $source[$index];
+        if ($ch === "\n") {
+            ++$line;
+            ++$index;
+
+            continue;
+        }
+        if ($ch === '-' && $index + 1 < $length && $source[$index + 1] === '-') {
+            $newline = \strpos($source, "\n", $index);
+            if ($newline === false) {
+                break;
+            }
+            $index = $newline;
+
+            continue;
+        }
+        if ($ch === '{' && $index + 1 < $length && $source[$index + 1] === '-') {
+            $comment = scanDocBlockComment($source, $length, $index, $line);
+            $index = $comment['end'];
+
+            continue;
+        }
+        if ($ch === '"' || $ch === "'") {
+            $next = $index;
+            if (skipDocQuoted($source, $length, $next, $line)) {
+                $index = $next;
+
+                continue;
+            }
+        }
+        if (! $moduleSeen) {
+            if (\substr($source, $index, 6) === 'module'
+                && ($index === 0 || \preg_match('/[A-Za-z0-9_]/', $source[$index - 1]) !== 1)
+                && ($index + 6 >= $length || \preg_match('/[A-Za-z0-9_]/', $source[$index + 6]) !== 1)
+            ) {
+                $moduleSeen = true;
+                $index += 6;
+
+                continue;
+            }
+            ++$index;
+
+            continue;
+        }
+        if ($depth > 0) {
+            if ($ch === '(') {
+                ++$depth;
+            } elseif ($ch === ')') {
+                --$depth;
+                if ($depth === 0) {
+                    $endLine = $line;
+                }
+            }
+            ++$index;
+
+            continue;
+        }
+        if ($ch === '(') {
+            $depth = 1;
+            if ($startLine === null) {
+                $startLine = $line;
+            }
+            ++$index;
+
+            continue;
+        }
+        if (\substr($source, $index, 5) === 'where'
+            && ($index === 0 || \preg_match('/[A-Za-z0-9_]/', $source[$index - 1]) !== 1)
+            && ($index + 5 >= $length || \preg_match('/[A-Za-z0-9_]/', $source[$index + 5]) !== 1)
+        ) {
+            $bodyOffset = $index + 5;
+
+            break;
+        }
+        ++$index;
+    }
+
+    $range = $startLine !== null && $endLine !== null ? [$startLine, $endLine] : null;
+
+    return ['exportRange' => $range, 'bodyOffset' => $bodyOffset];
+}
+
+/** @return array<string, string> name => documentation text */
+function extractNamedChunks(string $source): array
+{
+    $source = docScanSource($source);
+    $layout = moduleLayoutNormalized($source);
+    $chunks = [];
+    $length = \strlen($source);
+    $i = 0;
+    $line = 1;
+    $atLineStart = true;
+
+    while ($i < $length) {
+        $ch = $source[$i];
+        if ($ch === "\n") {
+            ++$line;
+            ++$i;
+            $atLineStart = true;
+
+            continue;
+        }
+        if ($atLineStart) {
+            if ($ch === ' ' || $ch === "\t") {
+                ++$i;
+
+                continue;
+            }
+            $atLineStart = false;
+            if ($ch === '{' && $i + 1 < $length && $source[$i + 1] === '-') {
+                $comment = scanDocBlockComment($source, $length, $i, $line);
+                if (\preg_match('/^[ \t]*\$([A-Za-z0-9_]+)\b(.*)$/s', $comment['content'], $match) === 1) {
+                    $doc = \trim($match[2]);
+                    if ($doc !== '') {
+                        $chunks[$match[1]] = $doc;
+                    }
+                }
+                $i = $comment['end'];
+
+                continue;
+            }
+        }
+        if ($ch === '-' && $i + 1 < $length && $source[$i + 1] === '-') {
+            $newline = \strpos($source, "\n", $i);
+            if ($newline === false) {
+                break;
+            }
+            $i = $newline;
+
+            continue;
+        }
+        if ($ch === '{' && $i + 1 < $length && $source[$i + 1] === '-') {
+            $comment = scanDocBlockComment($source, $length, $i, $line);
+            $i = $comment['end'];
+
+            continue;
+        }
+        if ($ch === '"' || $ch === "'") {
+            $next = $i;
+            if (skipDocQuoted($source, $length, $next, $line)) {
+                $i = $next;
+
+                continue;
+            }
+        }
+        ++$i;
+    }
+
+    $body = \substr(maskDocNonLineComments($source, $layout['bodyOffset']), $layout['bodyOffset']);
+    $current = null;
+    $content = [];
+    $flush = static function () use (&$chunks, &$current, &$content): void {
+        if ($current !== null) {
+            $doc = \trim(\implode("\n", $content));
+            if ($doc !== '') {
+                $chunks[$current] = $doc;
+            }
+        }
+        $current = null;
+        $content = [];
+    };
+
+    foreach (\explode("\n", $body) as $lineText) {
+        if (\preg_match('/^[ \t]*--[ \t]*\$([A-Za-z0-9_]+)[ \t]*$/', $lineText, $match) === 1) {
+            $flush();
+            $current = $match[1];
+
+            continue;
+        }
+        if ($current !== null && \preg_match('/^[ \t]*--(?:[ \t](.*))?$/', \rtrim($lineText), $lineMatch) === 1) {
+            $content[] = $lineMatch[1] ?? '';
+
+            continue;
+        }
+        $flush();
+    }
+    $flush();
+
+    return $chunks;
+}
+
+/**
+ * Exported names and named chunk references in source order.
+ *
+ * The parsed export list gives the names, sections, and lines. Named chunk
+ * references are not tokens, so the export list text is scanned for them.
+ *
+ * @param list<array<string, mixed>> $exports
+ * @return list<array{kind: string, name: string, section: ?string, line: int}>
+ */
+function exportListSequence(string $source, array $exports = []): array
+{
+    $entries = [];
+    foreach ($exports as $export) {
+        if (($export['name'] ?? '') !== '') {
+            $entries[] = [
+                'kind' => 'name',
+                'name' => (string) $export['name'],
+                'section' => isset($export['section']) ? (string) $export['section'] : null,
+                'line' => (int) ($export['line'] ?? 0),
+            ];
+        }
+    }
+
+    $source = docScanSource($source);
+    $range = moduleLayoutNormalized($source)['exportRange'];
+    if ($range !== null) {
+        [$startLine, $endLine] = $range;
+        $lines = \explode("\n", maskDocNonLineComments($source, 0));
+        $section = null;
+        for ($line = $startLine; $line <= $endLine; ++$line) {
+            $trimmed = \trim($lines[$line - 1] ?? '');
+            if (\preg_match('/^--\s*\*+\s*(.*)$/', $trimmed, $sectionMatch) === 1) {
+                $section = \trim($sectionMatch[1]);
+            } elseif (\preg_match('/^--\s*\$([A-Za-z0-9_]+)/', $trimmed, $chunkMatch) === 1) {
+                $entries[] = [
+                    'kind' => 'chunk',
+                    'name' => $chunkMatch[1],
+                    'section' => $section,
+                    'line' => $line,
+                ];
+            }
+        }
+    }
+
+    \usort($entries, static fn (array $a, array $b): int => $a['line'] <=> $b['line']);
+
+    return $entries;
+}
+
+/**
+ * Put each module's entities in export-list order, as Haddock documents them.
+ *
+ * @param array<string, list<DocEntity>> $byModule
+ * @param array<string, ParsedModule> $modules
+ * @param array<string, list<array{kind: string, name: string, section: ?string, line: int}>> $sequences
+ */
+function orderModuleEntitiesByExportList(array &$byModule, array $modules, array $sequences = []): void
+{
+    foreach ($byModule as $moduleName => &$entities) {
+        $parsed = $modules[$moduleName] ?? null;
+        if ($parsed === null) {
+            continue;
+        }
+        $sequence = $sequences[$moduleName] ?? exportListSequence($parsed->source, $parsed->program->exports ?? []);
+        if ($sequence === []) {
+            continue;
+        }
+
+        $nameRanks = [];
+        $chunkRanks = [];
+        foreach ($sequence as $position => $entry) {
+            if ($entry['kind'] === 'chunk') {
+                $chunkRanks[$entry['name']] ??= $position;
+            } else {
+                $nameRanks[$entry['name']] ??= $position;
+            }
+        }
+
+        $ranked = [];
+        foreach ($entities as $index => $entity) {
+            if ($entity->kind === 'module' && $entity->name === $moduleName) {
+                $rank = -1;
+            } elseif ($entity->kind === 'module') {
+                $rank = $nameRanks[$entity->name] ?? (1000000 + $index);
+            } elseif ($entity->kind === 'chunk') {
+                $rank = $chunkRanks[\ltrim($entity->name, '$')] ?? (1000000 + $index);
+            } elseif ($entity->parentName !== null) {
+                $rank = $nameRanks[$entity->parentName] ?? $nameRanks[$entity->name] ?? (1000000 + $index);
+            } else {
+                $rank = $nameRanks[$entity->name] ?? (1000000 + $index);
+            }
+            $ranked[] = ['rank' => $rank, 'index' => $index, 'entity' => $entity];
+        }
+
+        \usort(
+            $ranked,
+            static fn (array $a, array $b): int => $a['rank'] <=> $b['rank'] ?: $a['index'] <=> $b['index'],
+        );
+        $entities = \array_map(static fn (array $row): DocEntity => $row['entity'], $ranked);
+    }
 }
 
 function declarationSourceLine(string $source, string $name, int $fallback = 0): int
@@ -755,15 +1290,14 @@ function addReexportModuleEntries(
                 continue;
             }
 
-            foreach (reexportEntityBundle($home, $moduleName, $byModule, exportSectionForName($unit['program'], $name)) as $entity) {
-                if (isset($existing[$entity->name]) && $entity->parentName === null) {
-                    continue;
-                }
-                $extra[] = $entity;
-                if ($entity->parentName === null) {
-                    $existing[$entity->name] = true;
-                }
-            }
+            appendReexportedEntity(
+                $home,
+                $moduleName,
+                $byModule,
+                exportSectionForName($unit['program'], $name),
+                $extra,
+                $existing,
+            );
         }
 
         foreach (['data', 'typeSynonyms'] as $bucket) {
@@ -781,15 +1315,14 @@ function addReexportModuleEntries(
                 if ($home === null) {
                     continue;
                 }
-                foreach (reexportEntityBundle($home, $moduleName, $byModule, exportSectionForName($unit['program'], $name)) as $entity) {
-                    if (isset($existing[$entity->name]) && $entity->parentName === null) {
-                        continue;
-                    }
-                    $extra[] = $entity;
-                    if ($entity->parentName === null) {
-                        $existing[$entity->name] = true;
-                    }
-                }
+                appendReexportedEntity(
+                    $home,
+                    $moduleName,
+                    $byModule,
+                    exportSectionForName($unit['program'], $name),
+                    $extra,
+                    $existing,
+                );
             }
         }
 
@@ -797,15 +1330,14 @@ function addReexportModuleEntries(
             if (isset($existing[$home->name])) {
                 continue;
             }
-            foreach (reexportEntityBundle($home, $moduleName, $byModule, null) as $entity) {
-                if (isset($existing[$entity->name]) && $entity->parentName === null) {
-                    continue;
-                }
-                $extra[] = $entity;
-                if ($entity->parentName === null) {
-                    $existing[$entity->name] = true;
-                }
-            }
+            appendReexportedEntity(
+                $home,
+                $moduleName,
+                $byModule,
+                exportSectionForName($unit['program'], $home->name),
+                $extra,
+                $existing,
+            );
         }
 
         if ($extra === []) {
@@ -1010,8 +1542,32 @@ function copyForReexport(DocEntity $entity, string $facadeModule, ?string $secti
         'module' => $facadeModule,
         'href' => entityHref($facadeModule, $entity->name, $entity->declKind, $entity->parentName),
         'section' => $section ?? $entity->section,
-        'aliases' => [],
+        'aliases' => \array_values(\array_diff($entity->aliases, [$facadeModule])),
     ]);
+}
+
+/**
+ * @param list<DocEntity> $extra
+ * @param array<string, bool> $existing
+ * @param array<string, list<DocEntity>> $byModule
+ */
+function appendReexportedEntity(
+    DocEntity $home,
+    string $facadeModule,
+    array $byModule,
+    ?string $section,
+    array &$extra,
+    array &$existing,
+): void {
+    foreach (reexportEntityBundle($home, $facadeModule, $byModule, $section) as $entity) {
+        if (isset($existing[$entity->name]) && $entity->parentName === null) {
+            continue;
+        }
+        $extra[] = $entity;
+        if ($entity->parentName === null) {
+            $existing[$entity->name] = true;
+        }
+    }
 }
 
 /**

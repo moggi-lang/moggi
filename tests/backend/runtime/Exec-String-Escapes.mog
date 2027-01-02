@@ -1,0 +1,11 @@
+import System.IO
+import Data.String qualified as Str
+
+-- A string literal's bytes must reach PHP unchanged. The emitter used JSON
+-- escapes, so `\ESC` became the six characters `\u001b`, and a `$` in a
+-- double-quoted PHP string would have been read as interpolation.
+main :: IO ()
+main = do
+  putStrLn (show (Str.length "\ESC[0m"))
+  putStrLn (show (Str.length "a\tb"))
+  putStrLn (show (Str.length "$HOME"))

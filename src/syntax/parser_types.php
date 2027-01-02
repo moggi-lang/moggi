@@ -19,6 +19,8 @@ final class Token
         public readonly int $line,
         public readonly int $col,
         public readonly ?int $endCol = null,
+        /** Marker for the `__section` token an operator section inserts. */
+        public readonly bool $syntheticSection = false,
     ) {
     }
 }
@@ -61,12 +63,35 @@ final class ParserState
         public ?int $caseAltCol = null,
         public ?int $stopApplyAtLine = null,
         /**
+         * Column of the `let`/`where` block being parsed, when one is open.
+         * A token that starts a line at or left of that column starts the next
+         * binding, so it may not be read as another argument of this one:
+         * `c = 1` followed by `(a, b) = …` is two bindings, not `1 (a, b)`.
+         */
+        public ?int $applyStopCol = null,
+        /**
          * Column of the first token of the top-level item being parsed (0 when
          * no item is open, e.g. header-only parses). Offside-continuation
          * keywords (`in`, `where`) may never be dedented to this column: doing
          * so ends the declaration instead of continuing it.
          */
         public int $declCol = 0,
+        /**
+         * Declarations the parser produced in addition to the one it returned.
+         * A signature that names several functions (`a, b :: T`) stands for one
+         * signature per name; the module loop drains this list before the item
+         * it got back, so the names keep the order they were written in.
+         *
+         * @var list<\Moggi\Syntax\Ast\AstNode>
+         */
+        public array $pendingDecls = [],
+        /**
+         * How many nested expression positions (lambda body, `if` branch, do
+         * statement, tuple or list element, record field…) enclose the parser.
+         * Only the declaration's own right-hand side may carry a `where`, so a
+         * non-zero depth stops a nested expression from swallowing the clause.
+         */
+        public int $exprDepth = 0,
     ) {
     }
 

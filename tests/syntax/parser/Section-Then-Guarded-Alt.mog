@@ -1,0 +1,29 @@
+module Parser.SectionThenGuardedAlt where
+
+-- The parser caches the bracket depth before each token. An operator section
+-- splices the missing operand into the token stream as `__section`, which moves
+-- every later token one place along, so the cache has to be dropped. While it
+-- was kept, every index after a section named the wrong token: here the `|` of
+-- the guarded alternative below was read as sitting inside `(buf == "x")`, and
+-- `startsCaseAlt` rejected it. The `|` was then reported as "expected
+-- expression, found '|'".
+--
+-- Two sections are enough to move the depth of the guard's parentheses onto
+-- the `|`. Nothing else in this file depends on the shape of the sections.
+
+classify :: Int -> String
+classify x | x > 0 = "pos"
+           | otherwise = "neg"
+
+bang = (<> "!")
+
+shout = ("" <>)
+
+readInput :: String -> String
+readInput buf =
+  case buf of
+    "q" -> "quit"
+    Nothing
+      | (buf == "x") -> "escape"
+      | otherwise -> "other"
+    _ -> "rest"

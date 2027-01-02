@@ -145,8 +145,15 @@ $patterns = [
     IR\PatChar::class => [new IR\PatChar(65), []],
     IR\PatNil::class => [new IR\PatNil(), []],
     IR\PatCons::class => [new IR\PatCons(new IR\PatVar('h'), new IR\PatVar('t')), ['h', 't']],
+    IR\PatStringNil::class => [new IR\PatStringNil(), []],
+    IR\PatStringCons::class => [
+        new IR\PatStringCons(new IR\PatVar('h'), new IR\PatVar('t')),
+        ['h', 't'],
+    ],
+    IR\PatAs::class => [new IR\PatAs('p', null, new IR\PatVar('q')), ['p', 'q']],
     IR\PatCon::class => [new IR\PatCon('C', [new IR\PatVar('x'), new IR\PatVar('y')]), ['x', 'y']],
     IR\PatTuple::class => [new IR\PatTuple([new IR\PatVar('a'), new IR\PatVar('b')]), ['a', 'b']],
+    IR\PatAs::class => [new IR\PatAs('p', 7, new IR\PatCons(new IR\PatVar('h'), new IR\PatVar('t'))), ['p', 'h', 't']],
 ];
 
 foreach ($patterns as $class => [$pattern, $names]) {

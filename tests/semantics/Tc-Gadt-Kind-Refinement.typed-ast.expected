@@ -1,0 +1,4 @@
+program
+  function heterogeneous :: Int :~~: Maybe -> Int
+    pat_wild _
+    integer 0

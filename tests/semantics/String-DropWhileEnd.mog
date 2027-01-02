@@ -1,0 +1,12 @@
+module Main
+
+import Data.String (dropWhileEnd)
+
+-- `Data.String.dropWhileEnd` drops a suffix of characters that match, which
+-- `Data.List.dropWhileEnd` cannot do because `String` is not a list.
+main :: IO ()
+main = do
+  putStrLn (dropWhileEnd (== ' ') "a  ")
+  putStrLn (dropWhileEnd (== 'x') "axbxx")
+  putStrLn (dropWhileEnd (== 'x') "xxx")
+  putStrLn (dropWhileEnd (== 'x') "abc")

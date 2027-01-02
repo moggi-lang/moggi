@@ -1,0 +1,9 @@
+-- `ShowType` of a type-level literal prints the literal: a `Nat` without
+-- quotes, a `Symbol` with them and a `Char` in character syntax, as in GHC.
+import Moggi.TypeLits
+
+type family Reject (n :: Nat) (s :: Symbol) (c :: Char) where
+  Reject n s c = TypeError ('ShowType n :<>: 'Text " " :<>: 'ShowType s :<>: 'Text " " :<>: 'ShowType c)
+
+bad :: Reject 3 "host" 'x' -> Int
+bad = id

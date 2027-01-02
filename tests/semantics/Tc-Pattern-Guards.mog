@@ -1,0 +1,24 @@
+-- A guard whose qualifier is `pat <- expr` binds the pattern's variables for
+-- the body and for the clauses after it, on function clauses, on case
+-- alternatives, in more than one qualifier, and in a where-bound helper.
+lookup' :: Int -> Maybe Int
+lookup' n = if n > 0 then Just n else Nothing
+
+clause :: Int -> Int
+clause x | Just y <- lookup' x = y
+         | otherwise = 0
+
+several :: Int -> Int
+several x | Just y <- lookup' x, y > 2 = y
+          | otherwise = -1
+
+alternative :: Maybe Int -> Int
+alternative m = case m of
+  Just x | Just y <- lookup' x -> y
+  _ -> 99
+
+helper :: Int -> Int
+helper n = go n
+  where
+    go x | Just y <- lookup' x = y * 10
+         | otherwise = 0

@@ -1,0 +1,18 @@
+module Main
+
+import System.IO
+import Data.Maybe (maybe)
+
+-- A guard's own call sits in the guard's preparation block. When the callee is a lambda that
+-- closes over a local of the enclosing `do` block, legalization must bind that capture there
+-- too, not only in an arm's body: the reference used to stay bare and the layout check refused
+-- the module after legalization (`λ336 is referenced bare` in `__w_runIn`).
+
+main :: IO ()
+main = do
+  n <- pure (5 :: Int)
+  let ok x = x == n
+  case Just n of
+    Just m | maybe False ok (Just m) -> putStrLn "guarded"
+    _ -> putStrLn "other"
+  putStrLn "done"

@@ -42,10 +42,16 @@ $assert(
     ! \in_array('secp256k1', $declared, true),
     'an extension installed apart is not built into the runtime: ' . \implode(', ', $declared),
 );
-$assert(
-    \in_array('secp256k1', distributionPackageRequirements()['crypto-secp256k1']['php.extensions'] ?? [], true),
-    'the package that needs it still declares it, so a compile keeps checking for it',
-);
+// `crypto-secp256k1` is not a bundled submodule, so a checkout need not carry
+// it; where it is present, its declaration has to stay so a compile keeps
+// refusing until the extension is installed.
+$packageRequirements = distributionPackageRequirements();
+if (isset($packageRequirements['crypto-secp256k1'])) {
+    $assert(
+        \in_array('secp256k1', $packageRequirements['crypto-secp256k1']['php.extensions'] ?? [], true),
+        'the package that needs it still declares it, so a compile keeps checking for it',
+    );
+}
 
 $config = loadRuntimeConfig();
 assertRuntimeExtensionsDeclared($config);

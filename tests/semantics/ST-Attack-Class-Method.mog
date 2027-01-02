@@ -1,0 +1,10 @@
+-- A class method is a signature too: with a thread-carrying argument it must
+-- not be able to promise a cell of the caller's thread that an instance makes
+-- with `runST`.
+module Bad.ST.ClassMethod
+
+import Control.Monad.ST
+import Data.STRef
+
+class Cellish a where
+  leak :: a -> Int -> STRef s Int

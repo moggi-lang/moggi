@@ -1,0 +1,7 @@
+module Provider (update, runWith) where
+
+update :: Int -> Int -> Int
+update a b = a + b
+
+runWith :: (Int -> Int) -> Int -> Int
+runWith f x = update (f x) 10

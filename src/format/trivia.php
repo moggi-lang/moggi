@@ -357,6 +357,10 @@ function treeSpans(string $source, array $tokens, array $lineStarts): array
         if ($kind === 'pragma' || $kind === 'doc_comment' || $kind === 'doc_trailing') {
             $lineEnd = \strpos($source, "\n", $start);
             $end = $lineEnd === false ? $length : $lineEnd;
+            for ($n = \substr_count($token->lexeme, "\n"); $n > 0; --$n) {
+                $next = $end >= $length ? false : \strpos($source, "\n", $end + 1);
+                $end = $next === false ? $length : $next;
+            }
         } else {
             $end = $start + \strlen($token->lexeme);
         }
@@ -415,7 +419,12 @@ function commentLines(array $comments, int $indent): array
     $pad = \str_repeat(' ', $indent);
     $lines = [];
     foreach ($comments as $comment) {
-        foreach (\explode("\n", $comment['text']) as $line) {
+        $dedent = \max(0, (int) ($comment['col'] ?? 1) - 1);
+        foreach (\explode("\n", $comment['text']) as $index => $line) {
+            if ($index > 0 && $dedent > 0 && \trim($line) !== '') {
+                $strip = \min($dedent, \strlen($line) - \strlen(\ltrim($line)));
+                $line = \substr($line, $strip);
+            }
             $lines[] = $pad . $line;
         }
     }

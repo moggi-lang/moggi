@@ -1,7 +1,7 @@
 program
   data Proxy (a :: k)
     constructor Proxy
-  function __ev_Typeable_Proxy_1_typeRepOf :: __Dict_Typeable t0 -> TypeRep Proxy t0
+  function __ev_Typeable_Proxy_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t0 -> TypeRep Proxy t0
     pat_var __ev_Typeable
     apply
       apply
@@ -32,7 +32,7 @@ program
     constructor_ref Proxy
   data Rep
     constructor Rep
-  function __ev_Typeable_Rep_typeRepOf :: TypeRep Rep
+  function __ev_Typeable_Rep__m_b0000ec1c8_typeRepOf :: TypeRep Rep
     apply
       apply
         apply
@@ -48,7 +48,7 @@ program
       qualified_ref MoggiTypeable.trLiftedRep
   data TypeRep (a :: k)
     constructor TypeRep :: Rep -> TypeRep a
-  function __ev_Typeable_TypeRep_1_typeRepOf :: __Dict_Typeable t14 -> TypeRep TypeRep t14
+  function __ev_Typeable_TypeRep_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t14 -> TypeRep TypeRep t14
     pat_var __ev_Typeable
     apply
       apply
@@ -75,7 +75,7 @@ program
         qualified_ref MoggiTypeable.trLiftedRep
   data SomeTypeRep
     constructor SomeTypeRep :: TypeRep a -> SomeTypeRep
-  function __ev_Typeable_SomeTypeRep_typeRepOf :: TypeRep SomeTypeRep
+  function __ev_Typeable_SomeTypeRep__m_b0000ec1c8_typeRepOf :: TypeRep SomeTypeRep
     apply
       apply
         apply
@@ -93,7 +93,7 @@ program
     constructor Pair2
       field  :: a
       field  :: b
-  function __ev_Typeable_h_3148895eb45cc933_typeRepOf :: __Dict_Typeable t27 -> __Dict_Typeable t28 -> TypeRep Pair2 t27 t28
+  function __ev_Typeable_h_3148895eb45cc933__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t27 -> __Dict_Typeable t28 -> TypeRep Pair2 t27 t28
     pat_var __ev_Typeable
     pat_var __ev_Typeable_1
     apply

@@ -39,7 +39,7 @@ function desugarClauseDispatch(array $clauses, array $slots): Ast\CaseExpr
         ? new Ast\Variable($slots[0])
         : new Ast\Tuple(\array_map(static fn (string $slot): Ast\Variable => new Ast\Variable($slot), $slots));
 
-    return new Ast\CaseExpr($scrutinee, $alts);
+    return desugarCasePatternGuards(new Ast\CaseExpr($scrutinee, $alts));
 }
 
 /**
@@ -199,6 +199,7 @@ function desugarLocalFunctionClauses(array $fn, array $context): Ast\AstNode
     $clauses = $fn['clauses'];
     if (\count($clauses) === 1) {
         $body = $clauses[0]['body'];
+        $body = desugarStandaloneGuards($body);
         if ($clauses[0]['params'] === []) {
             return $body;
         }

@@ -110,13 +110,16 @@ nested = Nested (Just (Just 1))
 A class parameter may be annotated the same way, `class Foo (t :: Type -> Type)
 where …`, when inference alone would not settle it. There are no annotations on
 type synonyms: `type Id (a :: Type) = a` is a parse error in this release, and a
-synonym's parameters take the kind its right-hand side implies.
+synonym's parameters take the kind its right-hand side forces. A parameter the
+right-hand side leaves open is `Type`, as it is in GHC without a kind signature.
 
 ## Which kinds exist
 
 `Type` is the kind of ordinary types, also exported by `Data.Kind`. Three others are built in:
 
-* `Nat` — type-level natural numbers, written as literals (`Port 80`).
+* `Nat` — type-level natural numbers, written as literals (`Port 80`), with
+  built-in `+`, `-`, `*` and `^`
+  ([DataKinds § Arithmetic on `Nat`](data-kinds.md#arithmetic-on-nat)).
 * `Symbol` — type-level strings, written as string literals (`Label "hello"`).
 * the kind of any `data` type whose constructors are promoted, such as `Color`
   above.

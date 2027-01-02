@@ -1,0 +1,10 @@
+-- A `where` written at the `do` block's own column closes the block and
+-- belongs to the case alternative whose body the block is.
+classify :: Maybe Int -> Int
+classify m = case m of
+  Just n -> case bigger n of
+    0 -> 0
+    _ -> 1
+    where
+      bigger n = if n > 0 then n else 0
+  Nothing -> -1

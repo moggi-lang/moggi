@@ -101,7 +101,9 @@ time with `TypeLoadException`.
 | `jvm` | `moggi build --backend jvm` → `app.jar` | `java -jar app.jar` | JDK 21+ and Maven |
 | `dotnet` | `moggi build --backend dotnet` → `app.dll` | `dotnet app.dll` | .NET 8 SDK |
 
-`moggi run <dir> --backend <B>` compiles and runs in one step while iterating.
+While iterating, `moggi compile <dir> -o app.phar --backend <B>` rewrites the
+artifact and `php app.phar` (`java -jar app.jar`, `dotnet app.dll`) starts it —
+the same two commands as any other build.
 
 ## Calling what you added
 

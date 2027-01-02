@@ -122,7 +122,7 @@ to `PATH`. Moggi never sets them.
 
 | Variable | Used for |
 |----------|----------|
-| `JAVA_HOME` | `bin/java` (`moggi run --backend jvm`) and `bin/native-image` (`--native`), preferred when set; `bin/javap` fallback for the REPL |
+| `JAVA_HOME` | `bin/java` (`moggi build --backend jvm`, `moggi run --backend jvm`) and `bin/native-image` (`--native`), preferred when set; `bin/javap` fallback for the REPL |
 | `GRAALVM_HOME`, `JDK_HOME` | `bin/javap` fallback for the REPL, after `JAVA_HOME` |
 | `DOTNET_ROOT` | `dotnet`, and `<DOTNET_ROOT>/packages` as a NuGet root |
 | `NUGET_PACKAGES` | NuGet package root |

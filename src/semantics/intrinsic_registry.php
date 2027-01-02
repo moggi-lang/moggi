@@ -64,7 +64,13 @@ function typeSchemes(): array
         'stringNe#' => scheme(new TArrow($str, new TArrow($str, $bool)), []),
         'stringCompare#' => scheme(new TArrow($str, new TArrow($str, $ordering)), []),
         'stringAppend#' => scheme(new TArrow($str, new TArrow($str, $str)), []),
+        'stringHead#' => scheme(new TArrow($str, $char), []),
+        'stringTail#' => scheme(new TArrow($str, $str), []),
         'stringCons#' => scheme(new TArrow($char, new TArrow($str, $str)), []),
+        'stringCursorEnd#' => scheme(new TArrow($str, $int), []),
+        'stringCursorChar#' => scheme(new TArrow($str, new TArrow($int, $char)), []),
+        'stringCursorNext#' => scheme(new TArrow($str, new TArrow($int, $int)), []),
+        'stringSliceCursor#' => scheme(new TArrow($str, new TArrow($int, new TArrow($int, $str))), []),
         'bytesEq#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),
         'bytesNe#' => scheme(new TArrow($bytes, new TArrow($bytes, $bool)), []),
         'bytesCompare#' => scheme(new TArrow($bytes, new TArrow($bytes, $ordering)), []),
@@ -266,7 +272,10 @@ function typeSchemes(): array
                 $str,
                 new TArrow(
                     $str,
-                    new TArrow($str, new TArrow($str, new TArrow($a, new TCon('SomeException', [])))),
+                    new TArrow(
+                        $str,
+                        new TArrow($str, new TArrow($a, new TArrow(new TCon('Bool', []), new TCon('SomeException', [])))),
+                    ),
                 ),
             ),
             ['a'],
@@ -277,9 +286,28 @@ function typeSchemes(): array
         ),
         'exceptionThrow#' => scheme(new TArrow(new TCon('SomeException', []), $a), ['a']),
         'typeableDict#' => scheme(new TArrow(new TCon('TypeRep', [$a]), new TCon('Typeable', [$a])), ['a']),
+        'knownNatDict#' => scheme(
+            new TArrow(new TCon('SNat', [new TVar('n')]), new TCon('KnownNat', [new TVar('n')])),
+            ['n'],
+        ),
+        'knownSymbolDict#' => scheme(
+            new TArrow(new TCon('SSymbol', [new TVar('s')]), new TCon('KnownSymbol', [new TVar('s')])),
+            ['s'],
+        ),
+        'knownCharDict#' => scheme(
+            new TArrow(new TCon('SChar', [new TVar('c')]), new TCon('KnownChar', [new TVar('c')])),
+            ['c'],
+        ),
+        'natSing#' => scheme(new TArrow($natural, new TCon('SNat', [new TVar('n')])), ['n']),
+        'symbolSing#' => scheme(new TArrow($str, new TCon('SSymbol', [new TVar('s')])), ['s']),
+        'charSing#' => scheme(new TArrow($char, new TCon('SChar', [new TVar('c')])), ['c']),
         'exceptionDisplay#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionShow#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
         'exceptionType#' => scheme(new TArrow(new TCon('SomeException', []), $str), []),
+        'exceptionBacktraceDesired#' => scheme(
+            new TArrow(new TCon('SomeException', []), new TCon('Bool', [])),
+            [],
+        ),
         'exceptionClearContext#' => scheme(
             new TArrow(new TCon('SomeException', []), new TCon('SomeException', [])),
             [],
@@ -293,6 +321,17 @@ function typeSchemes(): array
                 new TCon('ExceptionContext', []),
                 new TArrow($str, new TArrow(new TCon('SomeException', []), new TCon('SomeException', []))),
             ),
+            [],
+        ),
+        'exceptionAddContextText#' => scheme(
+            new TArrow(
+                $str,
+                new TArrow(new TCon('SomeException', []), new TCon('SomeException', [])),
+            ),
+            [],
+        ),
+        'exceptionContextDisplay#' => scheme(
+            new TArrow(new TCon('SomeException', []), $str),
             [],
         ),
         'exceptionThrowIo#' => scheme(
@@ -398,6 +437,24 @@ function typeSchemes(): array
             [],
         ),
         'yield#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmEnter#' => scheme(new TCon('IO', [$int]), []),
+        'stmLeave#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmLock#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'stmUnlock#' => scheme(new TCon('IO', [new TUnit()]), []),
+        'threadBind#' => scheme(
+            new TArrow(new TCon('MVar', [$a]), new TCon('IO', [new TUnit()])),
+            ['a'],
+        ),
+        'threadSignal#' => scheme(
+            new TArrow(
+                $int,
+                new TArrow(
+                    $a,
+                    new TCon('IO', [new TUnit()]),
+                ),
+            ),
+            ['a'],
+        ),
         'newMVar#' => scheme(
             new TArrow($a, new TCon('IO', [new TCon('MVar', [$a])])),
             ['a'],
@@ -715,6 +772,13 @@ function typeSchemes(): array
         ),
         'platformExecutablePath#' => scheme(new TCon('IO', [$str]), []),
         'platformStdin#' => scheme(new TCon('Handle', []), []),
+        'sameHandle#' => scheme(
+            new TArrow(
+                new TCon('Handle', []),
+                new TArrow(new TCon('Handle', []), new TCon('Bool', [])),
+            ),
+            [],
+        ),
     ];
 }
 
@@ -772,6 +836,12 @@ function ioPrimopRoles(): array
         'forkIO#' => 'io-action',
         'threadDelay#' => 'io-action',
         'yield#' => 'io-action',
+        'stmEnter#' => 'io-action',
+        'stmLeave#' => 'io-action',
+        'stmLock#' => 'io-action',
+        'stmUnlock#' => 'io-action',
+        'threadBind#' => 'io-action',
+        'threadSignal#' => 'io-action',
         'newMVar#' => 'io-action',
         'newEmptyMVar#' => 'io-action',
         'takeMVar#' => 'io-action',

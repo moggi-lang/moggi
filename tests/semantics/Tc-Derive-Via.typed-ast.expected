@@ -42,11 +42,11 @@ program
   function main :: String
     apply
       evidence_method Show.show evidence= nullary=0
-        instance Bool
+        instance Bool module=Text.Show
       apply
         apply
           evidence_method Eq.== evidence= nullary=0
-            instance MyInt
+            instance MyInt module=Main
           apply
             constructor_ref MyInt
             integer 42

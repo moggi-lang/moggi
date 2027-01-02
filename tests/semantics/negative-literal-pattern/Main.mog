@@ -1,0 +1,15 @@
+module Main where
+
+f :: Int -> Int
+f (-1) = 0
+f n = n
+
+g :: Int -> Int
+g x = case x of
+  (-2) -> 1
+  n -> n
+
+main :: IO ()
+main = do
+  putStrLn (show (f (-1)))
+  putStrLn (show (g (-2)))

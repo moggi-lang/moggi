@@ -1,0 +1,9 @@
+-- Integer literals may carry a radix prefix: `0x` hexadecimal, `0o` octal,
+-- `0b` binary. A lone `0` and a decimal fraction are unchanged.
+hex = 0x1F
+hexUpper = 0XFF
+oct = 0o17
+bin = 0b101
+big = 0x10FFFF
+zero = 0
+frac = 0.5

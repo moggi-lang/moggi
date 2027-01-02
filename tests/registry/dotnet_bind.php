@@ -281,8 +281,8 @@ main = do
   putStrLn greeterVersion
 MOG . "\n");
 
-$run = $moggi(['run', $work . '/Main.mog', '--backend', 'dotnet', '--lib', $gen, '--lib', $tree], 600);
-$assert(($run['exitCode'] ?? 1) === 0, 'run failed: ' . ($run['stderr'] ?? ''));
+$run = compileAndRun([PHP_BINARY, $root . '/moggi.php'], $work . '/Main.mog', ['--backend', 'dotnet', '--lib', $gen, '--lib', $tree], 600, $env, $root);
+$assert(($run['exitCode'] ?? 1) === 0, 'compile and run failed: ' . ($run['stderr'] ?? ''));
 $expected = "Hello, Moggi!\n\ngreeter(Ac)\n[hello]\n1.0.0\n";
 $assert(\str_ends_with((string) ($run['stdout'] ?? ''), $expected), 'run printed: ' . ($run['stdout'] ?? '') . "\nstderr: " . ($run['stderr'] ?? ''));
 

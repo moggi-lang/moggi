@@ -47,30 +47,33 @@
 .method public hidebysig static object '__w_main'() cil managed
 {
   .maxstack 64
-  .locals init (object V0, object V1, object V2, object V3)
+  .locals init (object V0, object V1, object V2, object V3, object V4)
   .line 10, 10 : 8, 8 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
-  .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
+  .line 10, 10 : 8, 8 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
   call object Moggi.Main::'newStream'()
-  call object Moggi.Main::'streamLength'(object)
   stloc.0
   .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
-  call object Moggi.Data.Int::'__ev_Show_Int'()
+  ldloc.0
+  call object Moggi.Main::'streamLength'(object)
   stloc.1
   .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
-  ldloc.1
+  call object Moggi.Data.Int::'__ev_Show_Int__m_1e45a00ca1'()
+  stloc.2
+  .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
+  ldloc.2
   ldstr "show"
   ldc.i4.1
   newarr object
   dup
   ldc.i4.0
-  ldloc.0
+  ldloc.1
   stelem.ref
   call object Moggi.Rt.RT::DictCall(object, string, object[])
-  stloc.2
-  .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
-  ldloc.2
-  call object Moggi.System.IO::'__w_putStrLn'(object)
   stloc.3
+  .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-ForeignType-DotNet.mog'
+  ldloc.3
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.s 4
   ldnull
   ret
   ldnull

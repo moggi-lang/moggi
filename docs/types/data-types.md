@@ -396,10 +396,6 @@ write.
 
 ## What is not available
 
-* **Type-level computation on indices.** A GADT index is a type, not a value:
-  there is no addition on `Nat`, no type family, so `Port (n + 1)` cannot be
-  written ([Data kinds](data-kinds.md)).
-
 * **As-patterns.** `x@(Just n)` is not supported; bind the whole value in the
   clause head and match again in the body, or use a `case` on the bound name.
 

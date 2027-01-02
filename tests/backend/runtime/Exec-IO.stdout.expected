@@ -5,31 +5,13 @@ d
 1
 2
 console-ok
-donefirst
-later
-y
-x
-alpha
-betaeof
-alpha
-beta
-eof
-only
-missing   does not exist
-directory inappropriate type
-file      opened
+doneonly
 stored
 ping
 ping
 tick
 tick
 zero
-direct-start
-direct
-direct
-opaque-start
-opaque
-opaque
 bound
 statement
 done

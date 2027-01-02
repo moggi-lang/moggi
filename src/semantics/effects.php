@@ -66,7 +66,7 @@ function checkAndNormalize(
         $backendId,
         $state,
     );
-    validateIo($typed, $source, $filename);
+    validateIo($typed, $source, $filename, $state?->typeSynonyms ?? []);
     validateSt($typed, $source, $filename);
 
     $final = analyze(normalize($typed));

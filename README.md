@@ -52,9 +52,9 @@ main = putStrLn "Hello, world!"
 ```
 
 ```bash
-./bin/moggi run hello.mog                    # compile and run it
-./bin/moggi run examples/factorial           # or run one of the shipped examples
-./bin/moggi repl                             # try expressions interactively
+./bin/moggi compile hello.mog && php hello.phar               # compile and run it
+./bin/moggi compile examples/factorial -o /tmp/f.phar && php /tmp/f.phar
+./bin/moggi repl                                              # try expressions interactively
 ```
 
 Build an artifact you can deploy on its own:

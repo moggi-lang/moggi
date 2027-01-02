@@ -2,7 +2,7 @@
 
 namespace Tc\List;
 
-const __MOGGI_MAP = [[45 => 2, 50 => 3, 55 => 4, 59 => 5, 60 => 5, 65 => 6, 69 => 7, 77 => 9, 82 => 10, 83 => 10, 88 => 11, 110 => 36, 144 => 17, 148 => 18, 152 => 19, 156 => 20, 160 => 21, 164 => 22, 165 => 22, 170 => 23, 174 => 24, 178 => 25, 182 => 26, 186 => 27, 190 => 28, 194 => 29, 195 => 29, 200 => 30, 212 => 33, 213 => 33, 218 => 34, 219 => 34, 224 => 35, 225 => 35, 234 => 26, 235 => 26, 243 => 27, 244 => 27, 252 => 27], ['Tc\\List\\literal' => 0, 'Tc\\List\\joined' => 1, 'Tc\\List\\listLength' => 2, 'Tc\\List\\listFoldl' => 3, 'Tc\\List\\len' => 4, 'Tc\\List\\total' => 5, 'Tc\\List\\doubled' => 6, 'Tc\\List\\leftFold' => 7, 'Tc\\List\\built' => 8, 'Tc\\List\\fromCons' => 9, 'Tc\\List\\same' => 10, 'Tc\\List\\builtLen' => 11, 'Tc\\List\\sumHead' => 12, 'Tc\\List\\sumList' => 13, 'Tc\\List\\headOrZero' => 14, 'Tc\\List\\pairSum' => 15, 'Tc\\List\\xs' => 16, 'Tc\\List\\taken' => 17, 'Tc\\List\\dropped' => 18, 'Tc\\List\\evens' => 19, 'Tc\\List\\triples' => 20, 'Tc\\List\\zipped' => 21, 'Tc\\List\\found' => 22, 'Tc\\List\\whileTaken' => 23, 'Tc\\List\\whileDropped' => 24, 'Tc\\List\\compDoubled' => 25, 'Tc\\List\\compEvens' => 26, 'Tc\\List\\pairs' => 27, 'Tc\\List\\emptyGuard' => 28, 'Tc\\List\\format' => 29, 'Tc\\List\\shown' => 30, 'Tc\\List\\__lambda_0' => 31, 'Tc\\List\\__lambda_1' => 32, 'Tc\\List\\__lambda_2' => 33, 'Tc\\List\\__lambda_3' => 34, 'Tc\\List\\__lambda_4' => 35], [], [], [[0, 0, 10, 11], [1, 0, 13, 10], [2, 0, 16, 17], [3, 0, 19, 20], [4, 0, 22, 7], [5, 0, 25, 9], [6, 0, 28, 11], [7, 0, 31, 12], [8, 0, 34, 9], [9, 0, 37, 12], [10, 0, 40, 8], [11, 0, 43, 12], [12, 0, 46, 14], [13, 0, 51, 14], [14, 0, 56, 17], [15, 0, 61, 14], [16, 0, 66, 6], [17, 0, 69, 9], [18, 0, 72, 11], [19, 0, 75, 9], [20, 0, 78, 11], [21, 0, 81, 10], [22, 0, 84, 9], [23, 0, 87, 14], [24, 0, 90, 16], [25, 0, 93, 15], [26, 0, 96, 13], [27, 0, 99, 9], [28, 0, 102, 14], [29, 0, 105, 13], [30, 0, 108, 9], [31, 0, 28, 28], [32, 0, 31, 33], [33, 0, 75, 23], [34, 0, 87, 31], [35, 0, 90, 33], [13, 0, 53, 15]], ['Tc.List.literal', 'Tc.List.joined', 'Tc.List.listLength', 'Tc.List.listFoldl', 'Tc.List.len', 'Tc.List.total', 'Tc.List.doubled', 'Tc.List.leftFold', 'Tc.List.built', 'Tc.List.fromCons', 'Tc.List.same', 'Tc.List.builtLen', 'Tc.List.sumHead', 'Tc.List.sumList', 'Tc.List.headOrZero', 'Tc.List.pairSum', 'Tc.List.xs', 'Tc.List.taken', 'Tc.List.dropped', 'Tc.List.evens', 'Tc.List.triples', 'Tc.List.zipped', 'Tc.List.found', 'Tc.List.whileTaken', 'Tc.List.whileDropped', 'Tc.List.compDoubled', 'Tc.List.compEvens', 'Tc.List.pairs', 'Tc.List.emptyGuard', 'Tc.List.format', 'Tc.List.shown', 'Tc.List.λ0', 'Tc.List.λ1', 'Tc.List.λ2', 'Tc.List.λ3', 'Tc.List.λ4'], ['tests/backend/codegen/Tc-List.mog']];
+const __MOGGI_MAP = [[45 => 2, 50 => 3, 55 => 4, 59 => 5, 60 => 5, 65 => 6, 69 => 7, 77 => 9, 82 => 10, 83 => 10, 88 => 11, 110 => 36, 144 => 17, 148 => 18, 152 => 19, 156 => 20, 160 => 17, 161 => 18, 162 => 21, 166 => 22, 167 => 22, 172 => 23, 176 => 24, 180 => 25, 184 => 26, 188 => 27, 192 => 28, 196 => 29, 197 => 29, 202 => 30, 214 => 33, 215 => 33, 220 => 34, 221 => 34, 226 => 35, 227 => 35, 236 => 26, 237 => 26, 245 => 27, 246 => 27, 254 => 27], ['Tc\\List\\literal' => 0, 'Tc\\List\\joined' => 1, 'Tc\\List\\listLength' => 2, 'Tc\\List\\listFoldl' => 3, 'Tc\\List\\len' => 4, 'Tc\\List\\total' => 5, 'Tc\\List\\doubled' => 6, 'Tc\\List\\leftFold' => 7, 'Tc\\List\\built' => 8, 'Tc\\List\\fromCons' => 9, 'Tc\\List\\same' => 10, 'Tc\\List\\builtLen' => 11, 'Tc\\List\\sumHead' => 12, 'Tc\\List\\sumList' => 13, 'Tc\\List\\headOrZero' => 14, 'Tc\\List\\pairSum' => 15, 'Tc\\List\\xs' => 16, 'Tc\\List\\taken' => 17, 'Tc\\List\\dropped' => 18, 'Tc\\List\\evens' => 19, 'Tc\\List\\triples' => 20, 'Tc\\List\\zipped' => 21, 'Tc\\List\\found' => 22, 'Tc\\List\\whileTaken' => 23, 'Tc\\List\\whileDropped' => 24, 'Tc\\List\\compDoubled' => 25, 'Tc\\List\\compEvens' => 26, 'Tc\\List\\pairs' => 27, 'Tc\\List\\emptyGuard' => 28, 'Tc\\List\\format' => 29, 'Tc\\List\\shown' => 30, 'Tc\\List\\__lambda_0' => 31, 'Tc\\List\\__lambda_1' => 32, 'Tc\\List\\__lambda_2' => 33, 'Tc\\List\\__lambda_3' => 34, 'Tc\\List\\__lambda_4' => 35], [], [], [[0, 0, 10, 11], [1, 0, 13, 10], [2, 0, 16, 17], [3, 0, 19, 20], [4, 0, 22, 7], [5, 0, 25, 9], [6, 0, 28, 11], [7, 0, 31, 12], [8, 0, 34, 9], [9, 0, 37, 12], [10, 0, 40, 8], [11, 0, 43, 12], [12, 0, 46, 14], [13, 0, 51, 14], [14, 0, 56, 17], [15, 0, 61, 14], [16, 0, 66, 6], [17, 0, 69, 9], [18, 0, 72, 11], [19, 0, 75, 9], [20, 0, 78, 11], [21, 0, 81, 10], [22, 0, 84, 9], [23, 0, 87, 14], [24, 0, 90, 16], [25, 0, 93, 15], [26, 0, 96, 13], [27, 0, 99, 9], [28, 0, 102, 14], [29, 0, 105, 13], [30, 0, 108, 9], [31, 0, 28, 28], [32, 0, 31, 33], [33, 0, 75, 23], [34, 0, 87, 31], [35, 0, 90, 33], [13, 0, 53, 15]], ['Tc.List.literal', 'Tc.List.joined', 'Tc.List.listLength', 'Tc.List.listFoldl', 'Tc.List.len', 'Tc.List.total', 'Tc.List.doubled', 'Tc.List.leftFold', 'Tc.List.built', 'Tc.List.fromCons', 'Tc.List.same', 'Tc.List.builtLen', 'Tc.List.sumHead', 'Tc.List.sumList', 'Tc.List.headOrZero', 'Tc.List.pairSum', 'Tc.List.xs', 'Tc.List.taken', 'Tc.List.dropped', 'Tc.List.evens', 'Tc.List.triples', 'Tc.List.zipped', 'Tc.List.found', 'Tc.List.whileTaken', 'Tc.List.whileDropped', 'Tc.List.compDoubled', 'Tc.List.compEvens', 'Tc.List.pairs', 'Tc.List.emptyGuard', 'Tc.List.format', 'Tc.List.shown', 'Tc.List.λ0', 'Tc.List.λ1', 'Tc.List.λ2', 'Tc.List.λ3', 'Tc.List.λ4'], ['tests/backend/codegen/Tc-List.mog']];
 
 require_once __DIR__ . '/../../../libraries/base/src/Data/Eq.php';
 require_once __DIR__ . '/../../../libraries/base/src/Data/Foldable.php';
@@ -11,11 +11,11 @@ require_once __DIR__ . '/../../../libraries/base/src/Data/Num.php';
 require_once __DIR__ . '/../../../libraries/base/src/Moggi/Internal/Base.php';
 require_once __DIR__ . '/../../../libraries/base/src/Text/Show.php';
 
-use function Data\Eq\__ev_Eq_Int;
+use function Data\Eq\__ev_Eq_Int__m_505d948dec;
 use function Data\Foldable\concatMap;
-use function Data\List\__ev_Eq_List_1;
-use function Data\List\__ev_Foldable_List;
-use function Data\List\__ev_Show_List_1;
+use function Data\List\__ev_Eq_List_1__m_99c1b9391b;
+use function Data\List\__ev_Foldable_List__m_99c1b9391b;
+use function Data\List\__ev_Show_List_1__m_99c1b9391b;
 use function Data\List\drop;
 use function Data\List\dropWhile;
 use function Data\List\filter;
@@ -24,8 +24,8 @@ use function Data\List\tail;
 use function Data\List\take;
 use function Data\List\takeWhile;
 use function Data\List\zip;
-use function Data\Num\__ev_Num_Int;
-use function Text\Show\__ev_Show_Bool;
+use function Data\Num\__ev_Num_Int__m_2b42372ca6;
+use function Text\Show\__ev_Show_Bool__m_885aafb575;
 
 function moggi_u64_add(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao + $bo; $c = ($lo >> 32) & 0xffffffff; $hi = ($ah + $bh + $c) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
 function moggi_u64_sub(int $a, int $b): int { $ao = $a & 0xffffffff; $ah = ($a >> 32) & 0xffffffff; $bo = $b & 0xffffffff; $bh = ($b >> 32) & 0xffffffff; $lo = $ao - $bo; $bw = $lo < 0 ? 1 : 0; $hi = ($ah - $bh - $bw) & 0xffffffff; return ($hi << 32) | ($lo & 0xffffffff); }
@@ -34,11 +34,11 @@ function moggi_i64_add(int $a, int $b): int { $r = $a + $b; return \is_int($r) ?
 function moggi_i64_mul(int $a, int $b): int { $r = $a * $b; return \is_int($r) ? $r : moggi_u64_mul($a, $b); }
 
 function literal() {
-    return [1, 2, 3];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function joined() {
-    return [1, 2, 3, 4, 5];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null)))));
 }
 
 function listLength($__ev_Foldable, $xs) {
@@ -52,84 +52,84 @@ function listFoldl($__ev_Foldable, $f, $z, $xs) {
 }
 
 function len() {
-    return listLength(__ev_Foldable_List(), joined());
+    return listLength(__ev_Foldable_List__m_99c1b9391b(), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function total() {
-    $__t4 = __ev_Foldable_List();
-    $__t3 = ($__t4["sum"])(__ev_Num_Int(), joined());
-    return $__t3;
+    $__t6 = __ev_Foldable_List__m_99c1b9391b();
+    $__t5 = ($__t6["sum"])(__ev_Num_Int__m_2b42372ca6(), \Moggi\listAppend(\Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))), \Moggi\listCons(4, \Moggi\listCons(5, null))));
+    return $__t5;
 }
 
 function doubled() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], joined());
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function leftFold() {
-    return listFoldl(__ev_Foldable_List(), fn($acc, $x) => (\is_int($__m64 = $acc + $x) ? $__m64 : moggi_u64_add($acc, $x)), 0, joined());
+    return listFoldl(__ev_Foldable_List__m_99c1b9391b(), fn($acc, $x) => (\is_int($__m64 = $acc + $x) ? $__m64 : moggi_u64_add($acc, $x)), 0, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function built() {
-    return [1, 2, 3];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null)));
 }
 
 function fromCons() {
-    $__t7 = tail(built());
-    return [1, ...$__t7];
+    $__t12 = \Data\List\tail(\Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
+    return \Moggi\listCons(1, $__t12);
 }
 
 function same() {
-    $__t9 = __ev_Eq_List_1(__ev_Eq_Int());
-    $__t8 = ($__t9["=="])(built(), [1, 2, 3]);
-    return $__t8;
+    $__t15 = __ev_Eq_List_1__m_99c1b9391b(__ev_Eq_Int__m_505d948dec());
+    $__t14 = ($__t15["=="])(\Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
+    return $__t14;
 }
 
 function builtLen() {
-    return listLength(__ev_Foldable_List(), built());
+    return listLength(__ev_Foldable_List__m_99c1b9391b(), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
 }
 
 function sumHead($xs) {
-    if ($xs !== []) {
+    if (!\Moggi\listIsNil($xs)) {
         $__scrut_0 = $xs;
-        $x = $__scrut_0[0];
-        return $xs[0];
+        $x = \Moggi\listHead($__scrut_0);
+        return \Moggi\listHead($xs);
     }
-    elseif ($xs === []) {
+    elseif (\Moggi\listIsNil($xs)) {
         return 0;
     }
 }
 
 function sumList($xs) {
-    if ($xs === []) {
+    if (\Moggi\listIsNil($xs)) {
         return 0;
     }
-    elseif ($xs !== []) {
+    elseif (!\Moggi\listIsNil($xs)) {
         $__scrut_1 = $xs;
-        $x = $__scrut_1[0];
-        $rest = \array_slice($__scrut_1, 1);
-        $__t13 = sumList(\array_slice($xs, 1));
-        return moggi_i64_add($xs[0], $__t13);
+        $x = \Moggi\listHead($__scrut_1);
+        $rest = \Moggi\listTail($__scrut_1);
+        $__t20 = sumList(\Moggi\listTail($xs));
+        return moggi_i64_add(\Moggi\listHead($xs), $__t20);
     }
 }
 
 function headOrZero($xs) {
-    if ($xs === []) {
+    if (\Moggi\listIsNil($xs)) {
         return 0;
     }
-    elseif ($xs !== []) {
+    elseif (!\Moggi\listIsNil($xs)) {
         $__scrut_2 = $xs;
-        $h = $__scrut_2[0];
-        return $xs[0];
+        $h = \Moggi\listHead($__scrut_2);
+        return \Moggi\listHead($xs);
     }
 }
 
 function pairSum($xs) {
-    if (($xs !== [] && (\array_slice($xs, 1) !== [] && \array_slice(\array_slice($xs, 1), 1) === []))) {
+    if ((!\Moggi\listIsNil($xs) && (!\Moggi\listIsNil(\Moggi\listTail($xs)) && \Moggi\listIsNil(\Moggi\listTail(\Moggi\listTail($xs)))))) {
         $__scrut_3 = $xs;
-        $a = $__scrut_3[0];
-        $__scrut_4 = \array_slice($__scrut_3, 1);
-        $b = $__scrut_4[0];
-        return moggi_i64_add($xs[0], \array_slice($xs, 1)[0]);
+        $a = \Moggi\listHead($__scrut_3);
+        $__scrut_4 = \Moggi\listTail($__scrut_3);
+        $b = \Moggi\listHead($__scrut_4);
+        return moggi_i64_add(\Moggi\listHead($xs), \Moggi\listHead(\Moggi\listTail($xs)));
     }
     else {
         return 0;
@@ -137,71 +137,73 @@ function pairSum($xs) {
 }
 
 function xs() {
-    return [1, 2, 3, 4, 5];
+    return \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null)))));
 }
 
 function taken() {
-    return take(3, xs());
+    return \Data\List\take(3, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function dropped() {
-    return drop(2, xs());
+    return \Data\List\drop(2, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function evens() {
-    return filter(fn($x) => __lambda_2($x), xs());
+    return \Data\List\filter(fn($x) => __lambda_2($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function triples() {
-    return replicate(3, 7);
+    return \Data\List\replicate(3, 7);
 }
 
 function zipped() {
-    return zip(taken(), dropped());
+    $__t36 = \Data\List\take(3, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
+    $__t38 = \Data\List\drop(2, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
+    return \Data\List\zip($__t36, $__t38);
 }
 
 function found() {
-    $__t24 = __ev_Foldable_List();
-    $__t23 = ($__t24["elem"])(__ev_Eq_Int(), 3, xs());
-    return $__t23;
+    $__t37 = __ev_Foldable_List__m_99c1b9391b();
+    $__t36 = ($__t37["elem"])(__ev_Eq_Int__m_505d948dec(), 3, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
+    return $__t36;
 }
 
 function whileTaken() {
-    return takeWhile(fn($x) => __lambda_3($x), xs());
+    return \Data\List\takeWhile(fn($x) => __lambda_3($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function whileDropped() {
-    return dropWhile(fn($x) => __lambda_4($x), xs());
+    return \Data\List\dropWhile(fn($x) => __lambda_4($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function compDoubled() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))], [1, 2, 3, 4]);
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, null)))));
 }
 
 function compEvens() {
-    return concatMap(__ev_Foldable_List(), fn($x) => __lambda_6($x), [1, 2, 3, 4, 5]);
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_6($x), \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))))));
 }
 
 function pairs() {
-    return concatMap(__ev_Foldable_List(), fn($x) => __lambda_7($x), [1, 2]);
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => __lambda_7($x), \Moggi\listCons(1, \Moggi\listCons(2, null)));
 }
 
 function emptyGuard() {
-    return concatMap(__ev_Foldable_List(), fn($x) => [], [1, 2, 3]);
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), fn($x) => null, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
 }
 
 function format($__ev_Show, $xs) {
-    $__t44 = __ev_Show_List_1($__ev_Show);
-    $__t43 = ($__t44["show"])($xs);
-    return $__t43;
+    $__t59 = __ev_Show_List_1__m_99c1b9391b($__ev_Show);
+    $__t58 = ($__t59["show"])($xs);
+    return $__t58;
 }
 
 function shown() {
-    return format(__ev_Show_Bool(), [true, false]);
+    return format(__ev_Show_Bool__m_885aafb575(), \Moggi\listCons(true, \Moggi\listCons(false, null)));
 }
 
 function __lambda_0($x) {
-    return [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))];
+    return \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null);
 }
 
 function __lambda_1($acc, $x) {
@@ -209,49 +211,49 @@ function __lambda_1($acc, $x) {
 }
 
 function __lambda_2($x) {
-    $__t19 = __ev_Foldable_List();
-    $__t18 = ($__t19["elem"])(__ev_Eq_Int(), $x, [2, 4]);
-    return $__t18;
+    $__t28 = __ev_Foldable_List__m_99c1b9391b();
+    $__t27 = ($__t28["elem"])(__ev_Eq_Int__m_505d948dec(), $x, \Moggi\listCons(2, \Moggi\listCons(4, null)));
+    return $__t27;
 }
 
 function __lambda_3($x) {
-    $__t26 = __ev_Foldable_List();
-    $__t25 = ($__t26["elem"])(__ev_Eq_Int(), $x, [1, 2, 3]);
-    return $__t25;
+    $__t39 = __ev_Foldable_List__m_99c1b9391b();
+    $__t38 = ($__t39["elem"])(__ev_Eq_Int__m_505d948dec(), $x, \Moggi\listCons(1, \Moggi\listCons(2, \Moggi\listCons(3, null))));
+    return $__t38;
 }
 
 function __lambda_4($x) {
-    $__t29 = __ev_Foldable_List();
-    $__t28 = ($__t29["elem"])(__ev_Eq_Int(), $x, [1, 2]);
-    return $__t28;
+    $__t43 = __ev_Foldable_List__m_99c1b9391b();
+    $__t42 = ($__t43["elem"])(__ev_Eq_Int__m_505d948dec(), $x, \Moggi\listCons(1, \Moggi\listCons(2, null)));
+    return $__t42;
 }
 
 function __lambda_5($x) {
-    return [(\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2))];
+    return \Moggi\listCons((\is_int($__m64 = $x * 2) ? $__m64 : moggi_u64_mul($x, 2)), null);
 }
 
 function __lambda_6($x) {
-    $__t33 = __ev_Foldable_List();
-    $__t32 = ($__t33["elem"])(__ev_Eq_Int(), $x, [3, 4, 5]);
-    return match ($__t32) {
-        true => [$x],
-        false => [],
+    $__t48 = __ev_Foldable_List__m_99c1b9391b();
+    $__t47 = ($__t48["elem"])(__ev_Eq_Int__m_505d948dec(), $x, \Moggi\listCons(3, \Moggi\listCons(4, \Moggi\listCons(5, null))));
+    return match ($__t47) {
+        true => \Moggi\listCons($x, null),
+        false => null,
     };
 }
 
 function __lambda_8($x, $y) {
-    $__t37 = __ev_Foldable_List();
-    $__t36 = ($__t37["elem"])(__ev_Eq_Int(), (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y)), [21, 22]);
-    return match ($__t36) {
-        true => [(\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y))],
-        false => [],
+    $__t52 = __ev_Foldable_List__m_99c1b9391b();
+    $__t51 = ($__t52["elem"])(__ev_Eq_Int__m_505d948dec(), (\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y)), \Moggi\listCons(21, \Moggi\listCons(22, null)));
+    return match ($__t51) {
+        true => \Moggi\listCons((\is_int($__m64 = $x + $y) ? $__m64 : moggi_u64_add($x, $y)), null),
+        false => null,
     };
 }
 
 function __lambda_7($x) {
-    return concatMap(__ev_Foldable_List(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], [10, 20]);
+    return \Data\Foldable\concatMap(__ev_Foldable_List__m_99c1b9391b(), ['__partial', 2, '\\Tc\\List\\__lambda_8', $x], \Moggi\listCons(10, \Moggi\listCons(20, null)));
 }
 
 function __lambda_9($x) {
-    return [];
+    return null;
 }

@@ -14,7 +14,9 @@ use function Moggi\Backend\DotNet\Il\ilString;
  * compiler records every sequence point's offset while emitting, and the
  * runtime resolves a reported offset to the nearest preceding sequence point.
  *
- * Rows are `"<type>#<method>#<offset>\n<frame text>"`. Encoding the offset as
+ * Rows have the shape `"<type>#<method>#<offset>\n<frame text>\x1f<call site>"`,
+ * where `<call site>` is either empty (a library frame, which `callStack#`
+ * omits) or a pre-rendered serialized call-stack line. Encoding the offset as
  * text keeps the whole table a single `string[]`, which is the cheapest thing
  * to build in hand-written IL; the lookup parses it on demand.
  */
@@ -37,9 +39,18 @@ function buildFrames(array $frames): string
             continue;
         }
         $key = $class . '#' . $method . '#' . (int) $frame['offset'];
-        if (! isset($rows[$key])) {
-            $rows[$key] = $key . "\n" . $text;
+        if (isset($rows[$key])) {
+            continue;
         }
+        $path = (string) ($frame['path'] ?? '');
+        $callSite = '';
+        if (\preg_match('#^libraries/[^/]+/(?:src|vendor)/#', \str_replace('\\', '/', $path)) !== 1) {
+            $symbol = (string) ($frame['symbol'] ?? '');
+            $line = (int) ($frame['line'] ?? 0);
+            $col = (int) ($frame['col'] ?? 0);
+            $callSite = "-\t-\t" . $symbol . "\t" . $path . "\t" . $line . "\t" . $col . "\n";
+        }
+        $rows[$key] = $key . "\n" . $text . "\x1f" . $callSite;
     }
     $entries = \array_values($rows);
     \sort($entries, SORT_STRING);
@@ -85,10 +96,10 @@ IL;
 {$initCalls}    ret
   }
 
-{$initMethods}  .method public hidebysig static string Lookup(string typeName, string methodName, int32 ilOffset) cil managed
+{$initMethods}  .method private hidebysig static string FindBestRow(string typeName, string methodName, int32 ilOffset) cil managed
   {
     .maxstack 8
-    .locals init (string prefix, string[] rows, int32 i, string row, int32 nlPos, int32 ilOff, string best, int32 bestOff)
+    .locals init (string prefix, string[] rows, int32 i, string row, int32 nlPos, int32 rowOff, string best, int32 bestOff)
 
     ldarg.0
     ldstr "#"
@@ -139,21 +150,17 @@ IL;
     sub
     callvirt instance string [System.Runtime]System.String::Substring(int32, int32)
     call int32 [System.Runtime]System.Int32::Parse(string)
-    stloc ilOff
+    stloc rowOff
 
-    ldloc ilOff
+    ldloc rowOff
     ldarg.2
     bgt Next
-    ldloc ilOff
+    ldloc rowOff
     ldloc bestOff
     ble Next
-    ldloc ilOff
+    ldloc rowOff
     stloc bestOff
     ldloc row
-    ldloc nlPos
-    ldc.i4.1
-    add
-    callvirt instance string [System.Runtime]System.String::Substring(int32)
     stloc best
 
     Next:
@@ -165,6 +172,95 @@ IL;
 
     Done:
     ldloc best
+    ret
+  }
+
+  .method public hidebysig static string Lookup(string typeName, string methodName, int32 ilOffset) cil managed
+  {
+    .maxstack 6
+    .locals init (string row, int32 nlPos, int32 sepPos)
+
+    ldarg.0
+    ldarg.1
+    ldarg.2
+    call string Moggi.Frames::FindBestRow(string, string, int32)
+    stloc row
+    ldloc row
+    brtrue HaveRow
+    ldnull
+    ret
+
+    HaveRow:
+    ldloc row
+    ldc.i4.s 10
+    callvirt instance int32 [System.Runtime]System.String::IndexOf(char)
+    stloc nlPos
+    ldloc row
+    ldc.i4.s 31
+    ldloc nlPos
+    ldc.i4.1
+    add
+    callvirt instance int32 [System.Runtime]System.String::IndexOf(char, int32)
+    stloc sepPos
+    ldloc row
+    ldloc nlPos
+    ldc.i4.1
+    add
+    ldloc sepPos
+    ldloc nlPos
+    sub
+    ldc.i4.1
+    sub
+    callvirt instance string [System.Runtime]System.String::Substring(int32, int32)
+    ret
+  }
+
+  .method public hidebysig static string LookupCallSite(string typeName, string methodName, int32 ilOffset) cil managed
+  {
+    .maxstack 6
+    .locals init (string row, int32 nlPos, int32 sepPos, string site)
+
+    ldarg.0
+    ldarg.1
+    ldarg.2
+    call string Moggi.Frames::FindBestRow(string, string, int32)
+    stloc row
+    ldloc row
+    brtrue HaveRow
+    ldnull
+    ret
+
+    HaveRow:
+    ldloc row
+    ldc.i4.s 10
+    callvirt instance int32 [System.Runtime]System.String::IndexOf(char)
+    stloc nlPos
+    ldloc row
+    ldc.i4.s 31
+    ldloc nlPos
+    ldc.i4.1
+    add
+    callvirt instance int32 [System.Runtime]System.String::IndexOf(char, int32)
+    stloc sepPos
+    ldloc sepPos
+    ldc.i4.m1
+    ble NoSite
+    ldloc row
+    ldloc sepPos
+    ldc.i4.1
+    add
+    callvirt instance string [System.Runtime]System.String::Substring(int32)
+    stloc site
+    ldloc site
+    callvirt instance int32 [System.Runtime]System.String::get_Length()
+    brtrue ReturnSite
+
+    NoSite:
+    ldnull
+    ret
+
+    ReturnSite:
+    ldloc site
     ret
   }
 }

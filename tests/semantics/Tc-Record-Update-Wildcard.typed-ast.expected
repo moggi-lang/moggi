@@ -1,0 +1,67 @@
+program
+  data Config
+    constructor Config
+      field configHost :: String
+      field configPort :: Int
+  function configHost :: Config -> String
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Config
+          pat_var __value
+          pat_wild _
+        variable __value
+  function configPort :: Config -> Int
+    pat_var __record
+    case
+      variable __record
+      alt
+        pat_con Config
+          pat_wild _
+          pat_var __value
+        variable __value
+  function typeRepOf :: TypeRep Config
+    apply
+      apply
+        apply
+          qualified_ref MoggiTypeable.mkTyConApp
+          apply
+            apply
+              apply
+                qualified_ref MoggiTypeable.mkTyCon
+                string "Main"
+              string "main"
+            string "Config"
+        list
+      qualified_ref MoggiTypeable.trLiftedRep
+  function withPort :: Int -> Config -> Config
+    pat_var p
+    pat_var c
+    where
+      record_update
+        receiver
+          variable c
+        configPort =
+          variable p
+        configHost =
+          variable configHost
+      binding
+        pat_var configHost
+        string "example.com"
+  function both :: Config -> Config
+    pat_var c
+    where
+      record_update
+        receiver
+          variable c
+        configHost =
+          variable configHost
+        configPort =
+          variable configPort
+      binding
+        pat_var configHost
+        string "example.net"
+      binding
+        pat_var configPort
+        integer 8080

@@ -70,8 +70,6 @@ function derivedRuntimeKey(string $runtime, string $target, array $config): stri
     $toolEntry = loadRuntimeLock()[$tool . '/' . $target] ?? [];
     $extensions = microExtensions($runtime, $config);
 
-    // The extension list names parallel, not the release spc resolves from
-    // Packagist: without the pin, the previous release keys the same runtime.
     $extensionVersions = \array_map('strval', (array) ($recipe['extensionVersions'] ?? []));
     \ksort($extensionVersions);
 
@@ -445,8 +443,6 @@ function craftFile(string $php, string $sapi, array $extensions): string
         '  - ' . $sapi,
     ];
     if (\in_array('parallel', \array_map('strtolower', $extensions), true)) {
-        // static-php-cli defaults to NTS; ext-parallel is ZTS-only and will not
-        // build or load in the default runtime.
         $lines[] = 'build-options:';
         $lines[] = '  enable-zts: true';
     }
@@ -584,7 +580,6 @@ function buildPhpFromSource(string $runtime, string $target, array $config, stri
     $prefix = $work . '/install';
     runOrFail([$tree . '/configure', '--prefix=' . $prefix, ...extensionBuildFlags($extensions, $config)], $tree);
     runOrFail([$make, '-j' . $jobs], $tree);
-    // PIE installs into the prefix, and it needs the installed php-config.
     runOrFail([$make, 'install'], $tree);
 
     if (\in_array('parallel', $extensions, true)) {
@@ -722,8 +717,6 @@ function installParallelExtension(string $prefix, string $runtimeDir): void
     $target = $windows
         ? ['--with-php-path=' . $php]
         : ['--with-php-config=' . $phpConfig];
-    // A PHAR runs under the build-script PHP, not the target runtime: the
-    // target is named explicitly above and does not need phar support itself.
     $command = \str_ends_with($pie, '.phar') ? [\PHP_BINARY, $pie] : [$pie];
     runOrFail([
         ...$command,

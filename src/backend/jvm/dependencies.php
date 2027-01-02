@@ -258,9 +258,16 @@ function mergeJarClassEntries(string $jarPath, array &$classes, array &$resource
             if ($name === '' || \str_ends_with($name, '/')) {
                 continue;
             }
-            if (! \str_ends_with($name, '.class')) {
+            if (\str_starts_with($name, 'META-INF/')) {
                 if (\str_starts_with($name, 'META-INF/services/')) {
                     mergeVendorServiceFile($resources, $name, (string) $zip->getFromIndex($i));
+                }
+
+                continue;
+            }
+            if (! \str_ends_with($name, '.class')) {
+                if (! isset($resources[$name])) {
+                    $resources[$name] = (string) $zip->getFromIndex($i);
                 }
 
                 continue;

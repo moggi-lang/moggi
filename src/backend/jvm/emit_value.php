@@ -32,6 +32,20 @@ function boxInt(EmitEnv $env): void
     $env->c->invokestatic($env->cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, 1);
 }
 
+/** Leave the tail of the String held in `$strLocal` on the stack. */
+function emitStringTail(EmitEnv $env, int $strLocal): void
+{
+    $class = $env->cp->class_('java/lang/String');
+    $env->c->aload($strLocal);
+    $env->c->checkcast($class);
+    $env->c->aload($strLocal);
+    $env->c->checkcast($class);
+    $env->c->iconst(0);
+    $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+    $env->c->invokestatic($env->cp->methodRef('java/lang/Character', 'charCount', '(I)I'), 1, true);
+    $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'substring', '(I)Ljava/lang/String;'), 1, true);
+}
+
 /** Sign-extend-truncate an i64 on the stack to the width named by an intN_* op. */
 function emitSignExtend(EmitEnv $env, int $bits): void
 {
@@ -171,6 +185,72 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             $env->c->getfield($env->cp->fieldRef('moggi/rt/MList', 'tail', 'Lmoggi/rt/MList;'));
 
             return true;
+        case 'stringHead#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $env->c->iconst(0);
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringTail#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            emitStringTail($env, $strSlot);
+
+            return true;
+        case 'stringCursorEnd#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'length', '()I'), 0, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringCursorChar#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringCursorNext#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            $env->c->aload($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->iconst(1);
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'offsetByCodePoints', '(II)I'), 2, true);
+            $env->c->i2l();
+            boxInt($env);
+
+            return true;
+        case 'stringSliceCursor#':
+            emitOperand($env, $args[0]);
+            $env->c->checkcast($env->cp->class_('java/lang/String'));
+            $strSlot = $env->freshLocal('java/lang/String');
+            $env->c->astore($strSlot);
+            $env->c->aload($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->c->l2i();
+            emitOperand($env, $args[2]);
+            unboxInt($env);
+            $env->c->l2i();
+            $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'substring', '(II)Ljava/lang/String;'), 2, true);
+
+            return true;
         case 'listAppend#':
             emitOperand($env, $args[0]);
             $env->c->checkcast($env->cp->class_('moggi/rt/MList'));
@@ -266,14 +346,28 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             );
 
             return true;
+        case 'natSing#':
+        case 'symbolSing#':
+        case 'charSing#':
+            emitOperand($env, $args[0]);
+
+            return true;
         case 'typeableDict#':
+        case 'knownNatDict#':
+        case 'knownSymbolDict#':
+        case 'knownCharDict#':
             $env->c->new_($env->cp->class_('moggi/rt/Dict'));
             $env->c->dup();
             $env->c->iconst(2);
             $env->c->anewarray($env->cp->class_('java/lang/Object'));
             $env->c->dup();
             $env->c->iconst(0);
-            $env->c->ldc($env->cp->string_('typeRepOf'));
+            $env->c->ldc($env->cp->string_(match ($op->name) {
+                'typeableDict#' => 'typeRepOf',
+                'knownNatDict#' => 'natSing',
+                'knownSymbolDict#' => 'symbolSing',
+                default => 'charSing',
+            }));
             $env->c->aastore();
             $env->c->dup();
             $env->c->iconst(1);

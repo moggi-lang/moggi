@@ -12,7 +12,7 @@ moggi — compile and run .mog source
 
 usage:
     moggi compile <input-dir|source.mog> [-o <artifact>] [--unpacked] [options]
-    moggi run <source.mog|input-dir> [options]
+    moggi run [<target>] [options] [-- <app args>]
     moggi repl [options]
     moggi install [<dir|<name>.moggi>] [--registry URL|DIR] [--frozen] [--dry-run]
     moggi add     <name|backend:coordinate> [--root DIR] [--version V] [--print] [--json]
@@ -48,8 +48,14 @@ commands:
                  the artifact is named after the entry source file
                  style). With --unpacked, -o names an output directory that
                  keeps the whole generated tree for inspection
-    run          compile then execute (php / jvm / dotnet, depending on
-                 --backend); the PHP backend skips packaging entirely
+    run          build and run a target of the package in the current
+                 directory, like `cabal run`: `cd libraries/bytestring && moggi
+                 run testsuite` builds [test-suite] out of `src` and `tests`
+                 and starts it. It takes a target name, not a source path.
+                 Compiling is `compile`, and starting what it wrote is the next
+                 step — `moggi compile src/Main.mog -o out --unpacked`, then
+                 `php out/main.php` (jvm: `java -jar out/moggi-app.jar`,
+                 dotnet: `dotnet out/moggi-app.dll`)
     repl         interactive REPL
     install      make the lock true: verify it against the catalog, then fetch,
                  verify and unpack every package it names
@@ -176,9 +182,10 @@ options:
     -h, --help      show this help
 
 examples:
-    moggi run examples/twice
-    moggi run examples/twice --backend php
-    moggi run examples/factorial -- --flag for-the-app
+    cd libraries/bytestring && moggi run testsuite   # a package's test-suite
+    moggi run                        # the package's only target
+    moggi run app -- --flag for-the-app
+    moggi run examples/twice --backend jvm         # one-step: compile + run
     moggi compile examples/twice                 # -> Main.phar
     moggi compile examples/twice --opt-ir        # optimized IR to stdout
     moggi compile examples/twice -o /tmp/twice.phar

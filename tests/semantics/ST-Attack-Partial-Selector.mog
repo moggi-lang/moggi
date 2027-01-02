@@ -1,0 +1,17 @@
+-- The selector is an ordinary function; applying it to a value from `runST`
+-- in a binding with no signature must not launder the cell either.
+module Bad.ST.PartialSelector
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+newBox :: Int -> ST s (Box s)
+newBox n = do
+  cell <- newSTRef n
+  pure (Box cell)
+
+grab = \b -> bCell b
+
+stolen = grab (runST (newBox 0))

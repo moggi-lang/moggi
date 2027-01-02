@@ -13,12 +13,21 @@ function patternBoundNames(Ast\AstNode $pattern): array
         Ast\PatChar::class,
         Ast\PatNil::class => [],
         Ast\PatVar::class => [$pattern->name => true],
+        Ast\PatAs::class => [$pattern->name => true] + patternBoundNames($pattern->pattern),
         Ast\PatCon::class => patternBoundNamesInList($pattern->args),
         Ast\PatRecord::class => patternBoundNamesInRecordFields($pattern->fields),
         Ast\PatTuple::class => patternBoundNamesInList($pattern->elements),
         Ast\PatCons::class => (static function () use ($pattern): array {
             $bound = patternBoundNames($pattern->head);
             foreach (patternBoundNames($pattern->tail) as $name => $_) {
+                $bound[$name] = true;
+            }
+
+            return $bound;
+        })(),
+        Ast\PatAs::class => (static function () use ($pattern): array {
+            $bound = [$pattern->name => true];
+            foreach (patternBoundNames($pattern->pattern) as $name => $_) {
                 $bound[$name] = true;
             }
 
@@ -48,6 +57,10 @@ function patternVariableNamesOrdered(Ast\AstNode $pattern): array
         Ast\PatChar::class,
         Ast\PatNil::class => [],
         Ast\PatVar::class => [$pattern->name],
+        Ast\PatAs::class => [
+            $pattern->name,
+            ...patternVariableNamesOrdered($pattern->pattern),
+        ],
         Ast\PatCon::class => patternVariableNamesOrderedInList($pattern->args),
         Ast\PatRecord::class => patternVariableNamesOrderedInRecordFields($pattern->fields),
         Ast\PatTuple::class => patternVariableNamesOrderedInList($pattern->elements),
@@ -55,6 +68,7 @@ function patternVariableNamesOrdered(Ast\AstNode $pattern): array
             ...patternVariableNamesOrdered($pattern->head),
             ...patternVariableNamesOrdered($pattern->tail),
         ],
+        Ast\PatAs::class => [$pattern->name, ...patternVariableNamesOrdered($pattern->pattern)],
         Ast\PatView::class => patternVariableNamesOrdered($pattern->pattern),
         default => throw new \RuntimeException('unsupported pattern in patternVariableNamesOrdered: ' . $pattern::class),
     };
@@ -115,6 +129,10 @@ function patternVariableBindersOrdered(Ast\AstNode $pattern): array
         Ast\PatChar::class,
         Ast\PatNil::class => [],
         Ast\PatVar::class => [[$pattern->name, $pattern]],
+        Ast\PatAs::class => [
+            [$pattern->name, $pattern],
+            ...patternVariableBindersOrdered($pattern->pattern),
+        ],
         Ast\PatCon::class => patternVariableBindersOrderedInList($pattern->args),
         Ast\PatRecord::class => patternVariableBindersOrderedInRecordFields($pattern->fields),
         Ast\PatTuple::class => patternVariableBindersOrderedInList($pattern->elements),
@@ -122,6 +140,7 @@ function patternVariableBindersOrdered(Ast\AstNode $pattern): array
             ...patternVariableBindersOrdered($pattern->head),
             ...patternVariableBindersOrdered($pattern->tail),
         ],
+        Ast\PatAs::class => [[$pattern->name, $pattern], ...patternVariableBindersOrdered($pattern->pattern)],
         Ast\PatView::class => patternVariableBindersOrdered($pattern->pattern),
         default => throw new \RuntimeException('unsupported pattern in patternVariableBindersOrdered: ' . $pattern::class),
     };

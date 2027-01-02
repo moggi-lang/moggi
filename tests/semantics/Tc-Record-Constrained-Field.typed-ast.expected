@@ -39,7 +39,7 @@ program
     record_con Big
       s =
         evidence_method Show.show evidence= nullary=0
-          instance Int
+          instance Int module=Data.Int
       n =
         integer 1
   function update :: Big -> Big
@@ -49,7 +49,7 @@ program
         variable b
       s =
         evidence_method Show.show evidence= nullary=0
-          instance Int
+          instance Int module=Data.Int
   function applied :: String
     apply
       field_access .s

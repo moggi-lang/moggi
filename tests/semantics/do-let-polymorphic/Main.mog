@@ -1,0 +1,14 @@
+module Main where
+
+-- A `let` inside `do` is a normal let declaration group: a local helper with
+-- a polymorphic signature can be used at different types in the same do.
+main :: IO ()
+main = do
+  let twice :: (a -> a) -> a -> a
+      twice f x = f (f x)
+  let pair :: (a, b) -> (a, b)
+      pair (x, y) = (x, y)
+  putStrLn (show (twice (\n -> n + 1) 40))
+  putStrLn (twice (\s -> s <> "!") "ab")
+  let (a, b) = pair (1, "x")
+  putStrLn (show a <> b)

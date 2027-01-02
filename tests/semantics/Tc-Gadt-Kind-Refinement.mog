@@ -1,0 +1,9 @@
+-- A written kind variable is instantiated per constructor, so `HRefl` may use
+-- one kind for both indices without making `(:~~:)` homogeneous: `k1` and `k2`
+-- stay distinct, and the two sides of `:~~:` may have different kinds.
+module Main where
+
+import Moggi.Internal.Type.Equality ((:~~:)(..))
+
+heterogeneous :: (Int :~~: Maybe) -> Int
+heterogeneous _ = 0

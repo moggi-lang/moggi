@@ -218,10 +218,6 @@ function runtimeIsPrepared(string $runtime, string $target, array $config): bool
         return false;
     }
 
-    // An upstream archive pins the binary but not what the distribution asks it
-    // to load: the extension list can change while the archive stays the same, so
-    // a marker written under another list means this directory is stale (php.ini
-    // included) and has to be prepared again.
     if ($runtime === 'php' && ($recorded['extensions'] ?? null) !== requiredPhpExtensions($config)) {
         return false;
     }
@@ -308,9 +304,6 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
 
     if ($built) {
         $reported = buildPhpFromSource($runtime, $target, $config, $fetched['archive'], $dir, $entry);
-    } elseif ((string) $entry['format'] === 'raw') {
-        installRawAsset($fetched['archive'], $dir, (string) $entry['binary']);
-        $reported = assertRuntimeVersion($runtime, runtimeVersionOutput($runtime, $dir, $target, $config), $config, $target);
     } else {
         if ((string) $entry['format'] === 'plain') {
             installPlainAsset($runtime, $fetched['archive'], $dir, $entry);
@@ -325,9 +318,6 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
     }
 
     if ($runtime === 'php') {
-        // The Windows PHP is an upstream archive, not a source build, so its
-        // parallel DLL is installed into the extracted runtime with PIE. On
-        // Unix the source build already did this against its prefix.
         if (! $built && \PHP_OS_FAMILY === 'Windows' && \in_array('parallel', distributionPhpExtensions(), true)) {
             installParallelExtension($dir, $dir);
         }
@@ -347,8 +337,6 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
         'reported' => $reported,
         'built' => $built,
         'binary' => $built ? 'bin/php' : (string) $entry['binary'],
-        // A `php` runtime is prepared *for* an extension list, so a marker made
-        // under another one is not this runtime: `runtimeIsPrepared` compares it.
         ...($runtime === 'php' ? ['extensions' => requiredPhpExtensions($config)] : []),
     ]);
 
@@ -358,10 +346,9 @@ function prepareRuntime(string $runtime, string $target, array $config, bool $fo
 /**
  * Make a tool that upstream ships as source runnable, with its dependencies.
  *
- * static-php-cli publishes no 3.0 release, only a rolling nightly, so the version
- * this distribution pins is a commit of its `v3` branch: the archive is the tree
- * as that commit had it, and `bin/spc` is a PHP script that needs its Composer
- * dependencies before it can run. They are installed from the tree's own
+ * The archive pinned from static-php-cli is a source tree, not a runnable
+ * binary: `bin/spc` is a PHP script that needs its Composer dependencies before
+ * it can run. They are installed from the tree's own
  * `composer.lock` with the Composer this distribution already pins, so every
  * package is the exact version and hash upstream committed — no `composer update`
  * ever runs here, and a changed lock in the archive changes the derived runtime
@@ -387,8 +374,8 @@ function prepareToolSource(string $runtime, string $dir, string $target, array $
 /**
  * How a prepared tool is launched: its binary, or the PHP that runs it.
  *
- * A downloaded `spc` is a self-contained executable; the `v3` source tree hands
- * out a PHP script instead, and the interpreter is this build's own PHP.
+ * A downloaded `spc` is a self-contained executable; the pinned source tree
+ * hands out a PHP script instead, and the interpreter is this build's own PHP.
  *
  * @param array<string, mixed> $entry
  * @return list<string>
@@ -400,22 +387,6 @@ function toolCommand(string $runtime, string $dir, array $entry, array $config):
     return ($config['runtimes'][$runtime]['fromSource'] ?? false) === true
         ? [\PHP_BINARY, $binary]
         : [$binary];
-}
-
-/**
- * Install an asset that *is* the runtime rather than an archive of it.
- *
- * static-php-cli's Windows `spc` is a bare `.exe`, so there is nothing to
- * extract and the downloaded file is the tool.
- */
-function installRawAsset(string $archive, string $dir, string $binary): void
-{
-    if (! \copy($archive, $dir . '/' . $binary)) {
-        throw new \RuntimeException("cannot install {$archive} as {$dir}/{$binary}");
-    }
-    if (\PHP_OS_FAMILY !== 'Windows') {
-        @\chmod($dir . '/' . $binary, 0755);
-    }
 }
 
 /** @param array<string, mixed> $fields */

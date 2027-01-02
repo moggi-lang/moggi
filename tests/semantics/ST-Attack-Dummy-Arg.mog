@@ -1,0 +1,16 @@
+-- A dummy argument that happens to mention the thread name says nothing about
+-- where the returned cell came from.
+module Bad.ST.DummyArg
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+newBox :: Int -> ST s (Box s)
+newBox n = do
+  cell <- newSTRef n
+  pure (Box cell)
+
+steal :: Box s -> Int -> STRef s Int
+steal _ n = bCell (runST (newBox n))

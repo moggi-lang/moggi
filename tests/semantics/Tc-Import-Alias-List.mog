@@ -1,0 +1,14 @@
+import Data.Either as Either (either)
+import Data.Maybe as Maybe (mapMaybe, isJust)
+
+-- An import alias may carry an import list: `import M as A (names)` keeps the
+-- names both unqualified and reachable as `A.name`.
+
+both :: Either Int Int -> Int
+both e = Either.either id id e
+
+justs :: [Maybe Int] -> [Int]
+justs = Maybe.mapMaybe id
+
+present :: Maybe Int -> Bool
+present = isJust

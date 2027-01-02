@@ -1,0 +1,9 @@
+-- A GADT parameter with no written kind is an inference variable, and its
+-- constructors refine it: `Refl :: a :~: a` makes both indices one kind, so
+-- `Int :~: Maybe` is ill-kinded (`Maybe` has kind `Type -> Type`).
+module Main where
+
+import Moggi.Internal.Type.Equality ((:~:)(..))
+
+separated :: (Int :~: Maybe) -> Int
+separated _ = 0

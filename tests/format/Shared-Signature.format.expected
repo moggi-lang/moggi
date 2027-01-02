@@ -1,0 +1,18 @@
+module Main where
+
+succeeded, failed, rejected :: Int
+succeeded = 1
+
+failed = 2
+
+rejected = 3
+
+class Pair a where
+  left, right :: a -> Int
+
+instance Pair Int where
+  left n = n
+  right n = n * 10
+
+main :: IO ()
+main = print (succeeded + failed + rejected + left 1 + right 1)

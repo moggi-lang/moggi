@@ -19,6 +19,7 @@ use Moggi\Syntax\Ast;
 use Moggi\Syntax\Parser\ParseError;
 
 use function Moggi\Backend\codegenWith;
+use function Moggi\Backend\Meta\constructorArityMap;
 use function Moggi\Backend\Jvm\Foreign\jvmInterfaceNamesFromPrograms;
 use function Moggi\IR\Callables\table;
 use function Moggi\IR\Dump\dump as dumpIr;
@@ -188,9 +189,17 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             }
         }
 
+        $typedProgram = $prepared->program($moduleName, $context);
+        $exportedValues = $unit['exports']['env'] ?? [];
+        foreach ($typedProgram->items as $item) {
+            if ($item instanceof Ast\FunctionDecl && isset($exportedValues[$item->name])) {
+                $item->export = true;
+            }
+        }
+
         $artifacts = pipelineRun(new PipelineRequest(
             filename: $unit['path'],
-            typedProgram: $prepared->program($moduleName, $context),
+            typedProgram: $typedProgram,
             optimize: $optimize,
             importContext: $prepared->importContexts[$moduleName],
             context: $context,
@@ -293,7 +302,10 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
     }
 
     if ($strip) {
-        $optByModule = treeShakeModules($optByModule)['modules'];
+        $optByModule = treeShakeModules(
+            $optByModule,
+            $context->purpose !== CompilePurpose::Executable,
+        )['modules'];
     }
 
     foreach ($optByModule as $moduleName => $optimizedIr) {
@@ -312,8 +324,15 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
         : [];
 
     $callableTables = [];
+    $programConstructorArity = [];
     foreach ($optByModule as $moduleName => $optimizedIr) {
         $callableTables[(string) $moduleName] = table($optimizedIr->functions, (string) $moduleName);
+        foreach (constructorArityMap($optimizedIr->data) as $name => $arity) {
+            $programConstructorArity[resolvedSymbol((string) $moduleName, $name)] = $arity;
+            if (! isset($programConstructorArity[$name])) {
+                $programConstructorArity[$name] = $arity;
+            }
+        }
     }
 
     $emitOutputs = [];
@@ -328,7 +347,6 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             ?? throw new \LogicException("module `{$moduleName}` has no artifact to write");
     }
 
-    /** @var array<string, array{unit: array<string, mixed>, outputRelative: string, plan: EmitPlan, ir: Module, irUsage: array{callees: array<string, true>, intrinsics: array<string, true>}}> $plans */
     $plans = [];
     $entryModule = null;
     $entryRelative = null;
@@ -428,6 +446,7 @@ function compilePreparedProjectImpl(PreparedProject $prepared, CompilationContex
             'irUsage' => $irUsage,
             'artifactModuleName' => $moduleName,
             'callableTables' => $callableTables,
+            'programConstructorArity' => $programConstructorArity,
             'foreignInterfaces' => $foreignInterfaces,
         ]);
 

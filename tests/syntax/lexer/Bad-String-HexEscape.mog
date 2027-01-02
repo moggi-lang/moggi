@@ -1,2 +1,2 @@
--- `\x` demands exactly two hex digits.
+-- `\x` demands at least one hex digit.
 s = "ok \xZZ bad"

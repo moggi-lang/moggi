@@ -255,7 +255,7 @@ function prepareInteractive(State $state, string $extra = '', bool $normalizeIo 
 
         break;
     }
-    $projectClasses = $sampleCtx->classes;
+    $projectClasses = $sampleCtx->projectClasses !== [] ? $sampleCtx->projectClasses : $sampleCtx->classes;
     $instanceWorld = InstanceWorld::forUnits($units);
 
     $outputRelative = moduleNameToPath($moduleName)
@@ -275,9 +275,10 @@ function prepareInteractive(State $state, string $extra = '', bool $normalizeIo 
         $context->backendId,
         $instanceWorld,
     )->withProjectScopes(
-        $projectClasses,
+        Modules\classScopeForModule($projectClasses, $units, $moduleName),
         [],
         $moduleName,
+        $projectClasses,
     );
 
     $interface = null;
@@ -853,8 +854,6 @@ function clearSession(State $state): void
     $state->loadedPaths = [];
     $state->loadedPrimary = null;
     $state->prepared = null;
-    $state->basePrepared = null;
-    $state->basePreparedFp = null;
     $state->typedInteractive = null;
     $state->lastFragment = null;
     $state->lastFragmentFocus = null;

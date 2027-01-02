@@ -1,0 +1,64 @@
+-- Regression fixture for the clause and pattern forms a Haskell port needs and
+-- that the parser used to reject:
+--
+--   * `name@pattern` as-patterns, over a constructor and over a record,
+--   * an operator method defined between constructor patterns,
+--   * a multi-clause operator defined with a backticked name in a `where`,
+--   * a qualified class name in an instance head,
+--   * and alternatives carrying `-- ^` documentation before the `|`.
+module Main where
+
+import Data.Eq qualified as E
+
+data Shape
+  = Circle Int    -- ^ radius
+  | Square Int    -- ^ side
+
+-- The docs above sit between an alternative and the `|` of the next one, which
+-- used to be taken for the `|` itself and ended the alternative list early.
+doubled :: Shape -> Int
+doubled s@(Circle r) = r + radiusOf s
+doubled (Square n) = n + n
+
+radiusOf :: Shape -> Int
+radiusOf (Circle r) = r
+radiusOf (Square _) = 0
+
+data Point = Point { px :: Int, py :: Int }
+
+-- An as-pattern over a record pattern: `p` is the whole point, `x` its field.
+label :: Point -> String
+label p@Point { px = x } = show (x + py p)
+
+class Join a where
+  merge :: a -> a -> a
+
+data Box = Box Int
+
+-- The operator is defined between the constructor patterns, as Haskell writes
+-- `Every p <> Every p' = …`.
+instance Join Box where
+  Box a `merge` Box b = Box (a + b)
+
+-- Several clauses of a backticked operator, in a `where` block.
+weave :: [Int] -> [Int] -> [Int]
+weave xs ys = xs `ilv` ys
+ where
+  []     `ilv` bs     = bs
+  as     `ilv` []     = as
+  (a:as) `ilv` (b:bs) = a : b : (as `ilv` bs)
+
+data Level = Level Int
+
+-- A qualified class name names the class in another module.
+instance E.Eq Level where
+  Level a == Level b = a == b
+
+main :: IO ()
+main = do
+  putStrLn (show (doubled (Circle 3)))
+  putStrLn (label (Point 7 8))
+  let Box total = Box 1 `merge` Box 2
+  putStrLn (show total)
+  putStrLn (show (weave [1, 2] [3, 4]))
+  if Level 1 == Level 1 then putStrLn "eq" else putStrLn "ne"

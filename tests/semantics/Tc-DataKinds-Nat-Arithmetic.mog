@@ -1,0 +1,76 @@
+-- Type-level arithmetic on `Nat` literals: `+`, `-`, `*`, `^`.
+--
+-- The names are declared as families with no equations: like `Compare`, the
+-- compiler answers for them itself once the name is declared. `-` saturates at
+-- zero, as GHC's does, and the fixities are Haskell's (`^` right-associative at
+-- 8, `*` at 7, `+` and `-` at 6), so a chain that mixes them groups the way it
+-- does there.
+
+type family (a :: Nat) + (b :: Nat) :: Nat
+type family (a :: Nat) - (b :: Nat) :: Nat
+type family (a :: Nat) * (b :: Nat) :: Nat
+type family (a :: Nat) ^ (b :: Nat) :: Nat
+
+data FixedBytes (n :: Nat) = FixedBytes
+
+one :: FixedBytes (8 - 7)
+one = FixedBytes
+
+sumLit :: FixedBytes (8 + 8)
+sumLit = FixedBytes
+
+-- A sum past 64 bits: the arithmetic is on the literal's digits, not on an int.
+sumBig :: FixedBytes (18446744073709551615 + 1)
+sumBig = FixedBytes
+
+-- GHC's `(-)` on `Nat` stops at zero rather than going negative.
+saturating :: FixedBytes (3 - 8)
+saturating = FixedBytes
+
+product :: FixedBytes (8 * 16)
+product = FixedBytes
+
+power :: FixedBytes (2 ^ 10)
+power = FixedBytes
+
+-- `*` binds tighter than `+`: this is 14, not 20.
+precedence :: FixedBytes (2 + 3 * 4)
+precedence = FixedBytes
+
+-- `^` groups to the right: this is 2 ^ 9, not (2 ^ 3) ^ 2.
+rightPower :: FixedBytes (2 ^ 3 ^ 2)
+rightPower = FixedBytes
+
+-- The reductions above are what make these uses well typed: the argument has a
+-- computed index and the parameter asks for a literal.
+sixteen :: FixedBytes 16 -> String
+sixteen _ = "sixteen"
+
+usesSum :: String
+usesSum = sixteen sumLit
+
+zero :: FixedBytes 0 -> String
+zero _ = "zero"
+
+usesSaturation :: String
+usesSaturation = zero saturating
+
+fourteen :: FixedBytes 14 -> String
+fourteen _ = "fourteen"
+
+usesPrecedence :: String
+usesPrecedence = fourteen precedence
+
+fiveTwelve :: FixedBytes 512 -> String
+fiveTwelve _ = "five hundred and twelve"
+
+usesRightPower :: String
+usesRightPower = fiveTwelve rightPower
+
+-- A family written over a variable is stuck, and a function polymorphic in the
+-- index still accepts every reduced application.
+sizeOf :: FixedBytes n -> String
+sizeOf FixedBytes = "any"
+
+usesPolymorphic :: String
+usesPolymorphic = sizeOf sumBig

@@ -1,0 +1,45 @@
+program
+  function report :: [Int] -> IO ()
+    pat_var xs
+    io_sequence
+      io_expr
+        io_action
+          apply
+            apply
+              apply
+                apply
+                  apply
+                    apply
+                      variable mapM_
+                      evidence_ref Foldable List module=Data.List
+                    evidence_ref Functor IO module=Data.Functor
+                  evidence_ref Applicative IO module=Control.Monad
+                evidence_ref Monad IO module=Control.Monad
+              lambda
+                pat_var lambdaCaseScrutinee
+                io_case
+                  variable lambdaCaseScrutinee
+                  alt
+                    pat_var __litpat3
+                    guards
+                      guarded
+                        guard
+                          intrinsic intEq#
+                            variable __litpat3
+                            integer 0
+                        io_action
+                          apply
+                            variable putStrLn
+                            string "zero"
+                  alt
+                    pat_wild _
+                    io_action
+                      apply
+                        variable putStrLn
+                        string "other"
+            variable xs
+      io_expr
+        io_action
+          apply
+            variable putStrLn
+            string "done"

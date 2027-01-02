@@ -1,0 +1,7 @@
+-- A class method's signature is checked with the class declaration, so a
+-- `TypeError` there is reported at the method. Its message still mentions the
+-- class parameter, which `ShowType` prints as the variable, as in GHC.
+import Moggi.TypeLits
+
+class D a where
+  m2 :: TypeError ('ShowType a) => a -> String

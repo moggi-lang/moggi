@@ -15,6 +15,7 @@ require_once __DIR__ . '/foreign_parse.php';
 require_once __DIR__ . '/parse_decl.php';
 require_once __DIR__ . '/parse_expr.php';
 require_once __DIR__ . '/desugar_binds.php';
+require_once __DIR__ . '/desugar_guards.php';
 
 /**
  * @param list<Token> $tokens
@@ -218,6 +219,10 @@ function parseOnce(
             throw lateImportError($state, $items);
         }
 
+        while (isAt($state, TokenKind::Pragma) && isSkippableDeclarationPragma(peek($state))) {
+            advance($state);
+        }
+
         skipDocSections($state);
         $leadingDoc = consumeLeadingDoc($state);
 
@@ -246,14 +251,40 @@ function parseOnce(
         }
 
         $state->declCol = peek($state)->col;
+        if (looksLikeSharedSignature($state)) {
+            $shared = parseSharedSignature($state);
+            $trailingDoc = consumeTrailingDoc($state);
+            attachDoc($shared[0], $leadingDoc, $trailingDoc);
+            foreach ($shared as $one) {
+                $items[] = $one;
+            }
+
+            continue;
+        }
+        if (looksLikePatternBinding($state)) {
+            $bound = parseTopLevelPatternBinding($state);
+            $trailingDoc = consumeTrailingDoc($state);
+            attachDoc($bound[0], $leadingDoc, $trailingDoc);
+            foreach ($bound as $one) {
+                $items[] = $one;
+            }
+
+            continue;
+        }
+
         $item = parseTopLevel($state);
         $trailingDoc = consumeTrailingDoc($state);
+        foreach ($state->pendingDecls as $pending) {
+            attachDoc($pending, $leadingDoc, $trailingDoc);
+            $items[] = $pending;
+        }
+        $state->pendingDecls = [];
         attachDoc($item, $leadingDoc, $trailingDoc);
         $items[] = $item;
     }
 
     $program = new Ast\Program(
-        mergeFunctionClauses($items, $source, $filename),
+        mergeFunctionClauses(pairSignaturesWithDefinitions($items), $source, $filename),
         $module,
         $imports,
         $exports,
@@ -384,17 +415,81 @@ function collectFixity(array $tokens, string $source = '', string $filename = ''
  * @param list<Ast\AstNode> $items
  * @return list<Ast\AstNode>
  */
+/**
+ * Put every signature-only declaration directly in front of its definition.
+ *
+ * {@see mergeFunctionClauses()} pairs a signature with the definition that
+ * follows it, so the two have to be neighbours. A signature that names several
+ * functions (`a, b :: T`) queues one signature-only item per name, and the
+ * names' definitions then sit behind each other's signatures. Moving each
+ * signature next to the first definition it types restores the adjacency the
+ * merge expects. A signature with no definition is left at the end.
+ *
+ * @param list<Ast\AstNode> $items
+ * @return list<Ast\AstNode>
+ */
+function pairSignaturesWithDefinitions(array $items): array
+{
+    $ordered = [];
+    $waiting = [];
+
+    foreach ($items as $item) {
+        if ($item instanceof Ast\FunctionDecl && $item->signatureOnly) {
+            $waiting[$item->name] = $item;
+
+            continue;
+        }
+
+        if ($item instanceof Ast\FunctionDecl && isset($waiting[$item->name])) {
+            $ordered[] = $waiting[$item->name];
+            unset($waiting[$item->name]);
+        }
+
+        $ordered[] = $item;
+    }
+
+    foreach ($waiting as $signature) {
+        $ordered[] = $signature;
+    }
+
+    return $ordered;
+}
+
 function mergeFunctionClauses(array $items, string $source = '', string $filename = ''): array
 {
     $merged = [];
-    /** @var ?array{name: string, type: ?Ast\AstNode, span: ?array{0: int, 1: int, 2: int}, clauses: list<array{params: array<int, Ast\AstNode>, body: Ast\AstNode}>} $pending */
     $pending = null;
     $context = ['source' => $source, 'filename' => $filename];
+    $sharedTypes = [];
+    $sharedOnly = [];
+    foreach ($items as $index => $item) {
+        if (! $item instanceof Ast\FunctionDecl
+            || ! $item->signatureOnly
+            || $item->sharedSignatureNames === null
+        ) {
+            continue;
+        }
+        foreach ($items as $otherIndex => $other) {
+            if ($otherIndex === $index || ! $other instanceof Ast\FunctionDecl || $other->signatureOnly) {
+                continue;
+            }
+            if ($other->name === $item->name) {
+                $sharedTypes[$item->name] = $item;
+                $sharedOnly[$index] = true;
 
-    foreach ($items as $item) {
+                break;
+            }
+        }
+    }
+
+    foreach ($items as $index => $item) {
+        if (isset($sharedOnly[$index])) {
+            continue;
+        }
+
         if (! ($item instanceof Ast\FunctionDecl)) {
             if ($pending !== null) {
-                $merged[] = finalizeFunctionDecl($pending, $context);
+                $merged[] = finalizeSharedSignature(finalizeFunctionDecl($pending, $context), $pending);
                 $pending = null;
             }
             $merged[] = $item;
@@ -413,6 +508,10 @@ function mergeFunctionClauses(array $items, string $source = '', string $filenam
             }
             $pending['declarationSpan'] ??= declarationSpan($item);
             $pending['infix'] = $pending['infix'] || $item->infixDefinition;
+            if ($pending['sharedSignatureNames'] === null && $item->sharedSignatureNames !== null) {
+                $pending['sharedSignatureNames'] = $item->sharedSignatureNames;
+                $pending['sharedSignaturePosition'] = $item->sharedSignaturePosition;
+            }
             if ($pending['type'] === null && $item->type !== null) {
                 $pending['type'] = $item->type;
             }
@@ -425,29 +524,63 @@ function mergeFunctionClauses(array $items, string $source = '', string $filenam
                     $pending['doc'] = mergeDoc($pending['doc'], $item->doc);
                 }
             }
+            if (($pending['sourcePatternBinding'] ?? null) === null && $item->sourcePatternBinding !== null) {
+                $pending['sourcePatternBinding'] = $item->sourcePatternBinding;
+            }
+            if ($item->patternBindingContinuation) {
+                $pending['patternBindingContinuation'] = true;
+            }
 
             continue;
         }
 
         if ($pending !== null) {
-            $merged[] = finalizeFunctionDecl($pending, $context);
+            $merged[] = finalizeSharedSignature(finalizeFunctionDecl($pending, $context), $pending);
         }
 
+        $seed = $sharedTypes[$item->name] ?? null;
         $pending = [
             'name' => $item->name,
-            'type' => $item->type,
-            'doc' => $item->doc,
+            'type' => $seed === null ? $item->type : $seed->type,
+            'doc' => $seed === null ? $item->doc : $seed->doc,
             'declarationSpan' => declarationSpan($item),
             'infix' => $item->infixDefinition,
+            'sharedSignatureNames' => $seed === null
+                ? $item->sharedSignatureNames
+                : $seed->sharedSignatureNames,
+            'sharedSignaturePosition' => $seed === null
+                ? $item->sharedSignaturePosition
+                : $seed->sharedSignaturePosition,
+            'sourcePatternBinding' => $item->sourcePatternBinding,
+            'patternBindingContinuation' => $item->patternBindingContinuation,
             'clauses' => [['params' => $item->params, 'body' => $item->body]],
         ];
     }
 
     if ($pending !== null) {
-        $merged[] = finalizeFunctionDecl($pending, $context);
+        $merged[] = finalizeSharedSignature(finalizeFunctionDecl($pending, $context), $pending);
     }
 
     return $merged;
+}
+
+/**
+ * Give a merged declaration the group of a signature that covered several names.
+ *
+ * `a, b :: τ` parses as one signature per name, and each of them merges with
+ * the binding of its own name. The group travels with the signature so that the
+ * declaration that ends up with it can print the comma form once.
+ *
+ * @param array{sharedSignatureNames?: ?list<string>, sharedSignaturePosition?: int} $fn
+ */
+function finalizeSharedSignature(Ast\FunctionDecl $decl, array $fn): Ast\FunctionDecl
+{
+    if (($fn['sharedSignatureNames'] ?? null) !== null) {
+        $decl->sharedSignatureNames = $fn['sharedSignatureNames'];
+        $decl->sharedSignaturePosition = $fn['sharedSignaturePosition'] ?? 0;
+    }
+
+    return $decl;
 }
 
 /**
@@ -468,20 +601,27 @@ function finalizeFunctionDecl(array $fn, array $context): Ast\FunctionDecl
             locateDeclaration($decl, $fn);
             $decl->doc = $fn['doc'] ?? null;
             $decl->infixDefinition = $fn['infix'] ?? false;
+            $decl->sourcePatternBinding = $fn['sourcePatternBinding'] ?? null;
+            $decl->patternBindingContinuation = $fn['patternBindingContinuation'] ?? false;
 
             return $decl;
         }
 
+        $body = desugarStandaloneGuards($body);
         $decl = new Ast\FunctionDecl($fn['name'], $fn['type'], $fn['clauses'][0]['params'], $body);
         locateDeclaration($decl, $fn);
         $decl->doc = $fn['doc'] ?? null;
         $decl->infixDefinition = $fn['infix'] ?? false;
+        $decl->sourcePatternBinding = $fn['sourcePatternBinding'] ?? null;
+        $decl->patternBindingContinuation = $fn['patternBindingContinuation'] ?? false;
 
         return $decl;
     }
 
     $decl = desugarMultiClauseFunction($fn, $context);
     $decl->doc = $fn['doc'] ?? null;
+    $decl->sourcePatternBinding = $fn['sourcePatternBinding'] ?? null;
+    $decl->patternBindingContinuation = $fn['patternBindingContinuation'] ?? false;
 
     return $decl;
 }

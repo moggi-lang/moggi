@@ -1,0 +1,12 @@
+-- A lambda parameter is one atomic pattern: `\Tick n -> …` takes the
+-- constructor pattern `Tick` and then `n`, as a clause with two parameters
+-- would, not a single applied pattern `Tick n`.
+module Main where
+
+data Msg = Tick | Tock
+
+step :: (Msg -> Int -> Int) -> Msg -> Int
+step f msg = f msg 5
+
+main :: IO ()
+main = print (step (\Tick n -> n * 2) Tick)

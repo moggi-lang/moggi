@@ -10,7 +10,7 @@ program
     pat_var xs
     apply
       evidence_method C.keep evidence= nullary=0
-        instance [a]
+        instance [a] module=Main
       variable xs
   function viaW :: __Dict_C t3 -> __Dict_W t3 -> [t3] -> [t3]
     pat_var __ev_C

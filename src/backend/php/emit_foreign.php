@@ -51,7 +51,7 @@ function emitForeignConst(IR\ForeignCall $foreign): string
     }
 
     if (($info['classPath'] ?? '') === 'PHP') {
-        $expr = (string) $info['hostMember'];
+        $expr = '\\' . (string) $info['hostMember'];
 
         return $foreign->handleBox ? emitHandleBox($expr) : $expr;
     }
@@ -92,9 +92,9 @@ function emitForeignIoWrap(string $call, ?string $destVar, string $pad, IR\IoWra
         return $pad . $assignPrefix . emitForeignValueBox($call, $foreign) . ";\n";
     }
 
-    if ($wrap === IR\IoWrap::MaybeString) {
+    if ($wrap === IR\IoWrap::Maybe) {
         if ($destVar === null) {
-            throw new \RuntimeException('foreign IO Maybe String call requires destination temp');
+            throw new \RuntimeException('foreign IO Maybe call requires destination temp');
         }
 
         $out = $pad . '$__moggiLine = ' . $call . ";\n";
@@ -151,16 +151,25 @@ function emitPhpValueBox(string $expr): string
 function emitForeignArgExprs(IR\ForeignCall $foreign, array $argExprs): array
 {
     $unbox = $foreign->handleUnboxArgs;
-    if ($unbox === []) {
+    $packLists = $foreign->packListArgs;
+
+    if ($unbox === [] && $packLists === []) {
         return $argExprs;
     }
 
     $unboxSet = \array_fill_keys($unbox, true);
     $processed = [];
+
     foreach ($argExprs as $i => $expr) {
         $processed[] = isset($unboxSet[$i])
             ? "(({$expr}[1] ?? null)[1] ?? null)"
             : $expr;
+    }
+
+    foreach ($packLists as $i) {
+        if (isset($processed[$i])) {
+            $processed[$i] = '\\Moggi\\listToArray(' . $processed[$i] . ')';
+        }
     }
 
     return $processed;

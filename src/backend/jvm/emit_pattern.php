@@ -16,6 +16,12 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pat, int $scrutLocal, string 
 
         return;
     }
+    if ($pat instanceof IR\PatAs) {
+        $env->locals[$pat->name] = $scrutLocal;
+        emitPatternTest($env, $pat->pattern, $scrutLocal, $failLabel);
+
+        return;
+    }
     if ($pat instanceof IR\PatNil) {
         $env->c->aload($scrutLocal);
         $env->c->ifnonnull($failLabel);
@@ -101,6 +107,37 @@ function emitPatternTest(EmitEnv $env, IR\Pattern $pat, int $scrutLocal, string 
                 emitPatternTest($env, $sub, $nested, $failLabel);
             }
         }
+
+        return;
+    }
+    if ($pat instanceof IR\PatStringNil) {
+        $env->c->aload($scrutLocal);
+        $env->c->checkcast($env->cp->class_('java/lang/String'));
+        $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'isEmpty', '()Z'), 0, true);
+        $env->c->ifeq($failLabel);
+
+        return;
+    }
+    if ($pat instanceof IR\PatStringCons) {
+        $env->c->aload($scrutLocal);
+        $env->c->checkcast($env->cp->class_('java/lang/String'));
+        $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'isEmpty', '()Z'), 0, true);
+        $env->c->ifne($failLabel);
+
+        $env->c->aload($scrutLocal);
+        $env->c->checkcast($env->cp->class_('java/lang/String'));
+        $env->c->iconst(0);
+        $env->c->invokevirtual($env->cp->methodRef('java/lang/String', 'codePointAt', '(I)I'), 1, true);
+        $env->c->i2l();
+        boxInt($env);
+        $headSlot = $env->freshLocal();
+        $env->c->astore($headSlot);
+        emitPatternTest($env, $pat->head, $headSlot, $failLabel);
+
+        emitStringTail($env, $scrutLocal);
+        $tailSlot = $env->freshLocal();
+        $env->c->astore($tailSlot);
+        emitPatternTest($env, $pat->tail, $tailSlot, $failLabel);
 
         return;
     }

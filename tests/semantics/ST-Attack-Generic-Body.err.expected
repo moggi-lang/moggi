@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Generic-Body.mog:10:1: type error: a pure result may carry an ST value only through a record selector of the data declaration that binds its thread
+
+  10 | sneak :: Box s -> STRef s Int
+     | ^^^^^

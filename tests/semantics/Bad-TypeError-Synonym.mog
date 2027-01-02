@@ -1,0 +1,8 @@
+-- A type synonym expands where it is written, so a synonym that stands for
+-- `TypeError` reports at the signature that uses it.
+import Moggi.TypeLits
+
+type Nope = TypeError ('Text "synonym refusal")
+
+bad :: Nope -> Int
+bad = id

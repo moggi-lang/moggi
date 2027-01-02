@@ -1,0 +1,8 @@
+module Main where
+
+import A (Pair((:+:)), pairLeft)
+
+main :: IO ()
+main = do
+  let p = 3 :+: 4
+  putStrLn (show (pairLeft p))

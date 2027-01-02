@@ -33,12 +33,12 @@ program
         apply
           apply
             variable describe
-            evidence_ref Show Int
+            evidence_ref Show Int module=Data.Int
           variable n
         apply
           apply
             variable describe
-            evidence_ref Show Bool
+            evidence_ref Show Bool module=Text.Show
           variable b
       binding
         pat_var describe

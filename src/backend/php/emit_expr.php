@@ -26,16 +26,28 @@ function emitOperand(EmitEnv $env, IR\Operand $operand): string
         IR\Temp::class => phpTemp($operand->id),
         IR\Unit::class => 'null',
         IR\FnRef::class => emitTopLevelFnValue($env, $operand->name, $env->functionArity[$operand->name] ?? 0),
-        IR\ListLit::class => '[' . \implode(', ', \array_map(
-            static fn (IR\Operand $element): string => emitOperand($env, $element),
-            $operand->elements,
-        )) . ']',
+        IR\ListLit::class => emitListLiteral($env, $operand->elements),
         IR\Partial::class => emitPartialValue($env, $operand->fn, $operand->arity, $operand->args),
         IR\Intrinsic::class => emitIntrinsic($env, $operand),
         IR\ForeignCall::class => emitForeign($env, $operand),
         IR\DictMethod::class => emitDictMethodOperand($operand, $env),
         default => throw new \RuntimeException('unsupported operand `' . $operand::class . '` in codegen'),
     };
+}
+
+/**
+ * A list literal as nested cons cells ending in `null`.
+ *
+ * @param list<IR\Operand> $elements
+ */
+function emitListLiteral(EmitEnv $env, array $elements): string
+{
+    $out = 'null';
+    for ($i = \count($elements) - 1; $i >= 0; --$i) {
+        $out = '\\Moggi\\listCons(' . emitOperand($env, $elements[$i]) . ', ' . $out . ')';
+    }
+
+    return $out;
 }
 
 /** An operand that is free to repeat: a temp, a local or a literal. */

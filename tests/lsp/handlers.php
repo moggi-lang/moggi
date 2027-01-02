@@ -206,7 +206,7 @@ $assert((int) $typedef['range']['start']['line'] === $find('data Color')['line']
 $p = $find('justValue = Just 42');
 $typedef = svcTypeDefinition($svc, $basicUri, ['line' => $p['line'], 'character' => $p['character'] + 1]);
 $assert($typedef !== null, 'typeDefinition resolves justValue');
-$assert(\str_ends_with((string) ($typedef['uri'] ?? ''), 'Maybe.mog'), 'justValue typedef lands in Maybe.mog');
+$assert(\str_ends_with((string) ($typedef['uri'] ?? ''), 'Moggi/Internal/Base.mog'), 'justValue typedef lands in Internal/Base.mog');
 
 $p = $find('fromJust justValue');
 $decl = svcDeclaration($svc, $basicUri, $p);

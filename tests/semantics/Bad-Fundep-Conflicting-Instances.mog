@@ -1,0 +1,14 @@
+-- Two instances that agree where a dependency reads but not where it decides.
+--
+-- `C Int String` and `C Int Bool` both answer `C Int b`, and `a -> b` says
+-- `Int` determines `b`, so the table would have two answers for one head. The
+-- second instance is refused where it is written.
+
+class C a b | a -> b where
+  f :: a -> b
+
+instance C Int String where
+  f _ = "x"
+
+instance C Int Bool where
+  f _ = True

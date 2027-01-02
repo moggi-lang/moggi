@@ -8,6 +8,7 @@ use Moggi\Semantics\TypeExpr\TArrow;
 use Moggi\Semantics\TypeExpr\TCon;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -33,13 +34,115 @@ require_once __DIR__ . '/type_core.php';
  *
  * @param array<string, Type> $headVars
  */
-function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $headVars): Type
+function instantiateContextArg(TypeCheckState $state, Ast\AstNode $arg, array $headVars, bool $allowUnknownContextTypes = true): Type
 {
+    if ($headVars !== []
+        && ($arg instanceof Ast\TypeVar || $arg instanceof Ast\TypeKindAnnot)
+        && isset($headVars[$arg->name])) {
+        return prune($state, $headVars[$arg->name]);
+    }
+
     if ($headVars !== []) {
         $arg = substituteInstanceTypeAst($arg, $headVars);
     }
 
-    return prune($state, astType($state, $arg));
+    return prune($state, $allowUnknownContextTypes
+        ? astTypeWithInstanceContextScope($state, $arg)
+        : astType($state, $arg));
+}
+
+/**
+ * Resolve an instance context type whose spelling may live in the instance's
+ * declaring module, not in the module using the instance.
+ *
+ * The project instance table is flat, so a context like the derived
+ * `Applicative (WriterT (Endo Config, [SpecTree a]) ...)` reaches a module that
+ * only sees the instance's head and never imported `Config` or `SpecTree`.
+ * Give each unknown constructor a temporary kind of the arity its syntax uses;
+ * the type is only compared structurally afterwards.
+ */
+function astTypeWithInstanceContextScope(TypeCheckState $state, Ast\TypeNode $arg): Type
+{
+    $arities = [];
+    contextTypeConArities($arg, $arities);
+    $injected = [];
+    $primitiveTypes = \Moggi\Semantics\IntrinsicRegistry\allPrimitiveTypeTable();
+    foreach ($arities as $name => $arity) {
+        $canonical = Kinds\canonicalTypeConName($name);
+        if (isset($state->kindEnv[$canonical])
+            || isset($state->kindEnv[$name])
+            || isset($state->data[$name])
+            || isset($state->typeSynonyms[$name])
+            || isset($state->supportTypes[$name])
+            || isset($state->declaredTypeNames[$name])
+            || isset($primitiveTypes[$name])
+        ) {
+            continue;
+        }
+        $injected[$name] = $canonical;
+        $kind = new Kinds\KType();
+        for ($i = 0; $i < $arity; ++$i) {
+            $kind = new Kinds\KArrow(Kinds\freshStateKindVar($state), $kind);
+        }
+        $state->kindEnv[$name] = $kind;
+        $state->kindEnv[$canonical] = $kind;
+    }
+
+    try {
+        return astType($state, $arg);
+    } finally {
+        foreach ($injected as $name => $canonical) {
+            unset($state->kindEnv[$name], $state->kindEnv[$canonical]);
+        }
+    }
+}
+
+/** @param array<string, int> $arities */
+function contextTypeConArities(Ast\AstNode $node, array &$arities): void
+{
+    if ($node instanceof Ast\TypeApp) {
+        $head = $node->con;
+        $applied = \count($node->args);
+        while ($head instanceof Ast\TypeApp) {
+            $applied += \count($head->args);
+            $head = $head->con;
+        }
+        if ($head instanceof Ast\TypeCon) {
+            $arities[$head->name] = \max($arities[$head->name] ?? 0, $applied);
+        }
+        contextTypeConArities($node->con, $arities);
+        foreach ($node->args as $sub) {
+            contextTypeConArities($sub, $arities);
+        }
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeCon) {
+        $arities[$node->name] = $arities[$node->name] ?? 0;
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeArrow) {
+        contextTypeConArities($node->from, $arities);
+        contextTypeConArities($node->to, $arities);
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeConstrained) {
+        foreach ($node->constraints as $constraint) {
+            contextTypeConArities($constraint, $arities);
+        }
+        contextTypeConArities($node->body, $arities);
+
+        return;
+    }
+
+    if ($node instanceof Ast\TypeForall) {
+        contextTypeConArities($node->body, $arities);
+    }
 }
 
 /**
@@ -74,6 +177,7 @@ function applyEvidenceMethodInfo(TypeCheckState $state, Ast\AstNode &$expr, arra
         methodValueArity($state, $methodType, $methodUserConstraints),
     );
     setPendingObligations($state, $method, pendingConstraintsOf($state, $expr));
+    $method->evidenceModule = $info['instanceModule'] ?? null;
     copyInferredType($method, $expr);
     $expr = $method;
 }
@@ -98,7 +202,7 @@ function methodValueArity(TypeCheckState $state, ?Type $methodType, array $userC
         && \str_starts_with($type->from->name, '__Dict_')) {
         $type = prune($state, $type->to);
     }
-    $arity = \count(expandConstraintsWithSuperclasses($state, $userConstraints));
+    $arity = \count(dictionaryConstraints(expandConstraintsWithSuperclasses($state, $userConstraints)));
     while (true) {
         $type = prune($state, $type);
         if (! ($type instanceof TArrow)) {
@@ -115,6 +219,12 @@ function methodValueArity(TypeCheckState $state, ?Type $methodType, array $userC
 function splitTypeAst(Ast\TypeNode $type): array
 {
     if ($type instanceof Ast\TypeConstrained) {
+        if ($type->body instanceof Ast\TypeConstrained) {
+            [$inner, $body] = splitTypeAst($type->body);
+
+            return [\array_merge($type->constraints, $inner), $body];
+        }
+
         return [$type->constraints, $type->body];
     }
 
@@ -132,6 +242,47 @@ function splitTypeAst(Ast\TypeNode $type): array
 }
 
 /**
+ * Whether a written constraint is `base`'s `TypeError <message>`.
+ *
+ * `TypeError` is a type family of kind `Constraint`, not a class: it has no
+ * dictionary and no instances, so a context cannot solve it the way it solves a
+ * class. An instance may still require it -- `instance TypeError msg => C T` --
+ * and that instance matches every head it would otherwise match; the message is
+ * reported when the instance is used, which is when GHC reports it too. A class
+ * the program declares under the same name keeps winning, as in GHC.
+ */
+function isTypeErrorMessageConstraint(TypeCheckState $state, Ast\TypeNode $constraint): bool
+{
+    return $constraint instanceof Ast\TypeApp
+        && $constraint->con instanceof Ast\TypeCon
+        && $constraint->con->name === 'TypeError'
+        && ! isset($state->classes['TypeError']);
+}
+
+/**
+ * Check one `TypeError` constraint's one argument: a message of kind
+ * `ErrorMessage`, returned as the constraint's argument.
+ */
+function assertTypeErrorMessageArgument(TypeCheckState $state, Ast\TypeApp $constraint, AstNode $at): Type
+{
+    if (\count($constraint->args) !== 1) {
+        throw typeFail($state, '`TypeError` takes exactly one error message', $at);
+    }
+
+    $message = prune($state, astType($state, $constraint->args[0]));
+    $expected = new Kinds\KCon('ErrorMessage');
+    if ($message instanceof TVar && ! isset($state->varKinds[$message->name])) {
+        $state->varKinds[$message->name] = $expected;
+
+        return $message;
+    }
+
+    Kinds\assertKind($state, $message, $expected, $state->varKinds, $constraint->args[0]);
+
+    return $message;
+}
+
+/**
  * @param list<Ast\TypeNode> $constraints
  * @return list<Ast\PendingConstraint>
  */
@@ -142,8 +293,14 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
         if ($constraint instanceof Ast\TypeForall) {
             $constraint = openQuantifiedConstraint($state, $constraint, $at);
         }
+        $expanded = expandConstraintSynonym($state, $constraint, $at);
+        if ($expanded !== null) {
+            $parsed = [...$parsed, ...parseConstraints($state, [$expanded], $at)];
 
-        if ($constraint instanceof Ast\TypeCon) {
+            continue;
+        }
+
+        if ($constraint instanceof Ast\TypeCon || $constraint instanceof Ast\TypeQualified) {
             $className = $constraint->name;
             $classInfo = $state->classes[$className]
                 ?? throw typeFail($state, "unknown class `{$className}` in constraint", $at);
@@ -159,7 +316,10 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
             continue;
         }
 
-        if (! $constraint instanceof Ast\TypeApp || ! $constraint->con instanceof Ast\TypeCon) {
+        if (! $constraint instanceof Ast\TypeApp
+            || (! $constraint->con instanceof Ast\TypeCon
+                && ! $constraint->con instanceof Ast\TypeQualified)
+        ) {
             throw typeFail($state, 'constraint must be a class application', $at);
         }
 
@@ -169,6 +329,15 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
             assertEqualityConstraintHolds($state, $constraint, $at);
 
             continue;
+        }
+        if (isTypeErrorMessageConstraint($state, $constraint)) {
+            $message = assertTypeErrorMessageArgument($state, $constraint, $at ?? $constraint);
+
+            throw typeFail(
+                $state,
+                renderTypeErrorMessage($message) ?? typeToString($message),
+                $constraint,
+            );
         }
 
         $className = $constraint->con->name;
@@ -189,7 +358,10 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
         $savedVarKinds = [];
         foreach ($classInfo['params'] as $j => $param) {
             $savedVarKinds[$param['name']] = $state->varKinds[$param['name']] ?? null;
-            $state->varKinds[$param['name']] = Kinds\classParamKind($state, $param, $at);
+            $state->varKinds[$param['name']] = Kinds\instantiateKindVars(
+                $state,
+                Kinds\classParamKind($state, $param, $at),
+            );
         }
 
         $args = [];
@@ -216,6 +388,58 @@ function parseConstraints(TypeCheckState $state, array $constraints, ?AstNode $a
     }
 
     return $parsed;
+}
+
+/**
+ * The constraint a written constraint synonym stands for, or nothing when the
+ * constraint is not one.
+ *
+ * Substituting into the stored syntax (rather than elaborating the synonym to a
+ * type first) is what lets the right-hand side be an equality: `~` has no type
+ * constructor meaning, so it is read by {@see parseConstraints} itself.
+ */
+function expandConstraintSynonym(
+    TypeCheckState $state,
+    Ast\TypeNode $constraint,
+    ?AstNode $at = null,
+): ?Ast\TypeNode {
+    $name = null;
+    $args = [];
+    if ($constraint instanceof Ast\TypeCon) {
+        $name = $constraint->name;
+    } elseif ($constraint instanceof Ast\TypeApp && $constraint->con instanceof Ast\TypeCon) {
+        $name = $constraint->con->name;
+        $args = $constraint->args;
+    }
+
+    if ($name === null || isset($state->classes[$name])) {
+        return null;
+    }
+
+    $synonym = $state->typeSynonyms[$name] ?? null;
+    if ($synonym === null
+        || ! ($synonym['constraint'] ?? false)
+        || isset($synonym['family'])
+    ) {
+        return null;
+    }
+
+    $params = $synonym['params'];
+    if (\count($args) !== \count($params)) {
+        throw typeFail(
+            $state,
+            "constraint synonym `{$name}` takes " . \count($params)
+                . ' argument(s), but is written with ' . \count($args),
+            $at ?? $constraint,
+        );
+    }
+
+    $mapping = [];
+    foreach ($params as $i => $param) {
+        $mapping[$param] = $args[$i];
+    }
+
+    return substituteTypeAstParams($synonym['rhs'], $mapping);
 }
 
 /**
@@ -247,9 +471,8 @@ function assertEqualityConstraintHolds(
     if (\count($constraint->args) !== 2) {
         throw typeFail($state, 'an equality constraint compares exactly two types', $at ?? $constraint);
     }
-
-    $left = prune($state, instantiateContextArg($state, $constraint->args[0], $headVars));
-    $right = prune($state, instantiateContextArg($state, $constraint->args[1], $headVars));
+    $left = normalizeType($state, instantiateContextArg($state, $constraint->args[0], $headVars));
+    $right = normalizeType($state, instantiateContextArg($state, $constraint->args[1], $headVars));
 
     if ($left instanceof TVar && $right instanceof TVar && $left->name !== $right->name) {
         recordEqualityGiven($state, $left->name, $right->name);
@@ -765,7 +988,10 @@ function applyConstraintVarKinds(TypeCheckState $state, array $constraints): voi
                 continue;
             }
 
-            $state->varKinds[$arg->name] = Kinds\classParamKind($state, $param);
+            $state->varKinds[$arg->name] = Kinds\instantiateKindVars(
+                $state,
+                Kinds\classParamKind($state, $param),
+            );
         }
     }
 }
@@ -800,6 +1026,9 @@ function buildConstraintEnv(TypeCheckState $state, array $constraints): array
         }
 
         foreach ($classInfo['methods'] as $methodName => $methodInfo) {
+            if (isset($state->localDeclNames[$methodName])) {
+                continue;
+            }
             $mappedType = prune($state, substituteClassMethod(
                 $state,
                 $methodInfo['type'],
@@ -877,11 +1106,15 @@ function resolveConstraintEvidence(TypeCheckState $state, array $constraints, ?A
  */
 function evidenceRefFor(TypeCheckState $state, string $className, Type $instanceHead, ?AstNode $at = null): Ast\AstNode
 {
-    return new Ast\EvidenceRef(
+    $module = null;
+    $ref = new Ast\EvidenceRef(
         $className,
-        findProjectInstanceHeadAst($state, $className, $instanceHead),
+        findProjectInstanceHeadAst($state, $className, $instanceHead, $module),
         resolveProjectInstanceContextEvidence($state, $className, $instanceHead, $at),
     );
+    $ref->evidenceModule = $module;
+
+    return $ref;
 }
 
 /**
@@ -1113,6 +1346,10 @@ function typesMatchForAmbient(TypeCheckState $state, Type $left, Type $right): b
         return $left->value === $right->value;
     }
 
+    if ($left instanceof TCharLit && $right instanceof TCharLit) {
+        return $left->value === $right->value;
+    }
+
     if ($left instanceof TNatLit && $right instanceof TNatLit) {
         return $left->digits === $right->digits;
     }
@@ -1192,6 +1429,7 @@ function verifyMethodClassObligation(TypeCheckState $state, Ast\EvidenceMethod $
     if ($evidence instanceof Ast\EvidenceRef) {
         $node->evidence = '';
         $node->evidenceInstance = $evidence->head;
+        $node->evidenceModule = $evidence->evidenceModule;
         $node->contextEvidence = $evidence->context;
         $node->classObligation = null;
     }
@@ -1454,9 +1692,12 @@ function prependEvidenceToCall(TypeCheckState $state, Ast\AstNode $expr, array $
         || $expr instanceof Ast\QualifiedRef
         || $expr instanceof Ast\ConstructorRef
     ) {
+        $shadowedByLocal = ($expr instanceof Ast\Variable || $expr instanceof Ast\OperatorRef)
+            && isset($state->localDeclNames[$expr->name]);
         foreach ($evidence as $ev) {
             if (
-                $ev instanceof Ast\EvidenceRef
+                ! $shadowedByLocal
+                && $ev instanceof Ast\EvidenceRef
                 && isClassMethodName($state, $ev->class, $expr->name)
             ) {
                 $methodExpr = $expr;
@@ -1466,6 +1707,7 @@ function prependEvidenceToCall(TypeCheckState $state, Ast\AstNode $expr, array $
                     'evidence' => '',
                     'implicit' => true,
                     'instanceHeadAst' => $ev->head,
+                    'instanceModule' => $ev->evidenceModule,
                     'contextEvidence' => $ev->context,
                 ]);
 
@@ -1481,7 +1723,8 @@ function prependEvidenceToCall(TypeCheckState $state, Ast\AstNode $expr, array $
             }
 
             if (
-                $ev instanceof Ast\Variable
+                ! $shadowedByLocal
+                && $ev instanceof Ast\Variable
                 && ($className = classNameForAmbientEvidence($state, $ev->name)) !== null
                 && isClassMethodName($state, $className, $expr->name)
             ) {
@@ -1627,8 +1870,23 @@ function resolveProjectInstanceContextEvidence(
         return [];
     }
 
-    /** @var array<string, Type> $headVars */
     $headVars = $match['mapping']['__headVars'] ?? [];
+    $allowUnknownContextTypes = ($match['instance']['viaDeriving'] ?? false) !== true;
+    foreach ($match['instance']['constraints'] ?? [] as $constraintAst) {
+        if (! isTypeErrorMessageConstraint($state, $constraintAst)) {
+            continue;
+        }
+
+        $rendered = \count($constraintAst->args) === 1
+            ? renderTypeErrorMessage(instantiateContextArg($state, $constraintAst->args[0], $headVars, $allowUnknownContextTypes))
+            : null;
+        throw typeFail(
+            $state,
+            $rendered ?? 'the instance\'s `TypeError` message is not a concrete message',
+            $at,
+        );
+    }
+
     $raw = [];
     foreach ($match['instance']['constraints'] ?? [] as $constraintAst) {
         if (! $constraintAst instanceof Ast\TypeApp || ! $constraintAst->con instanceof Ast\TypeCon) {
@@ -1638,7 +1896,7 @@ function resolveProjectInstanceContextEvidence(
         $ctxClass = $constraintAst->con->name;
         $args = [];
         foreach ($constraintAst->args as $arg) {
-            $args[] = instantiateContextArg($state, $arg, $headVars);
+            $args[] = instantiateContextArg($state, $arg, $headVars, $allowUnknownContextTypes);
         }
         $raw[] = [
             'constraint' => new Ast\PendingConstraint($ctxClass, $args, ''),
@@ -1674,11 +1932,14 @@ function resolveProjectInstanceContextEvidence(
                 return [];
             }
 
-            $exprs[] = new Ast\EvidenceRef(
+            $module = null;
+            $ref = new Ast\EvidenceRef(
                 $constraint->class,
-                findProjectInstanceHeadAst($state, $constraint->class, $ctxHead),
+                findProjectInstanceHeadAst($state, $constraint->class, $ctxHead, $module),
                 resolveProjectInstanceContextEvidence($state, $constraint->class, $ctxHead, $at),
             );
+            $ref->evidenceModule = $module;
+            $exprs[] = $ref;
         }
     }
 
@@ -1796,7 +2057,164 @@ function setPendingObligations(
         return;
     }
 
+    improveConstraintsByFundeps($state, $constraints);
+
     $state->obligations[$node] = [$constraints, $dicts];
+}
+
+/**
+ * Improve the constraints a body has recorded so far.
+ *
+ * A constraint is improved at the types it has when it is recorded, and a stack
+ * layer is often unified later (`runWriter count` fixes `m` only when `runWriter`
+ * takes it), so elaboration improves them again once the types are known.
+ */
+function improvePendingObligations(TypeCheckState $state): void
+{
+    $obligations = $state->obligations;
+    $obligations->rewind();
+    while ($obligations->valid()) {
+        improveConstraintsByFundeps($state, $obligations->getInfo()[0] ?? []);
+        $obligations->next();
+    }
+}
+
+/**
+ * What a use's functional dependencies determine: `class MonadReader r m | m -> r`
+ * says a constraint's `m` fixes its `r`, so a wanted `MonadReader r (ReaderT Int m)`
+ * names `r = Int` even though the expression never mentions it.
+ *
+ * @param list<Ast\PendingConstraint> $constraints
+ */
+function improveConstraintsByFundeps(TypeCheckState $state, array $constraints): void
+{
+    foreach ($constraints as $constraint) {
+        improveConstraintFromInstances($state, $constraint);
+    }
+}
+
+/**
+ * Unify the positions `$wanted`'s class determines with what its instance says
+ * they are, following the instance's own context so a layer underneath -- the
+ * `WriterT` under a `StateT`, the `RWST` under an `IdentityT` -- is named too.
+ */
+function improveConstraintFromInstances(
+    TypeCheckState $state,
+    Ast\PendingConstraint $wanted,
+    int $depth = 0,
+): void {
+    $fundeps = $state->classes[$wanted->class]['fundeps'] ?? [];
+    if ($fundeps === [] || $depth > 8) {
+        return;
+    }
+
+    $args = [];
+    foreach ($wanted->args as $arg) {
+        $args[] = prune($state, $arg);
+    }
+    $usable = [];
+    foreach ($fundeps as $fundep) {
+        $known = true;
+        foreach ($fundep['from'] as $i) {
+            $arg = $args[$i] ?? null;
+            $known = $known && $arg instanceof Type && ! $arg instanceof TVar && ! $arg instanceof TVarApp;
+        }
+        if ($known) {
+            $usable[] = $fundep;
+        }
+    }
+    if ($usable === []) {
+        return;
+    }
+    $candidates = [];
+    foreach ($state->projectInstancesByClass[$wanted->class] ?? [] as $instance) {
+        $instanceHead = $instance['instanceHead'] ?? null;
+        if (! $instanceHead instanceof Ast\TypeNode) {
+            continue;
+        }
+
+        $instanceArgs = $instanceHead instanceof Ast\TypeApp ? $instanceHead->args : [$instanceHead];
+        if (\count($instanceArgs) !== \count($args)) {
+            continue;
+        }
+
+        $bindings = [];
+        $applies = true;
+        foreach ($args as $i => $arg) {
+            if ($arg instanceof TVar || $arg instanceof TVarApp) {
+                continue;
+            }
+            $matched = matchInstanceHeadVars($state, $instanceArgs[$i], $arg);
+            if ($matched === null) {
+                $applies = false;
+                break;
+            }
+            $bindings = [...$bindings, ...$matched];
+        }
+        if ($applies) {
+            $candidates[] = [$instance, $bindings];
+        }
+    }
+    if (\count($candidates) !== 1) {
+        return;
+    }
+
+    [$instance, $bindings] = $candidates[0];
+    $instanceHead = $instance['instanceHead'];
+    $instanceArgs = $instanceHead instanceof Ast\TypeApp ? $instanceHead->args : [$instanceHead];
+    $saved = $state->subst;
+    try {
+        bindFundepPositions($state, $usable, $args, $instanceArgs, $bindings);
+    } catch (TypeError) {
+        return;
+    } finally {
+        $state->subst = $saved;
+    }
+
+    bindFundepPositions($state, $usable, $args, $instanceArgs, $bindings);
+
+    foreach ($instance['constraints'] ?? [] as $context) {
+        if (! $context instanceof Ast\TypeApp || ! $context->con instanceof Ast\TypeCon) {
+            continue;
+        }
+
+        $contextArgs = [];
+        foreach ($context->args as $contextArg) {
+            $contextArgs[] = instantiateContextArg($state, $contextArg, $bindings);
+        }
+
+        improveConstraintFromInstances(
+            $state,
+            new Ast\PendingConstraint($context->con->name, $contextArgs, ''),
+            $depth + 1,
+        );
+    }
+}
+
+/**
+ * Unify the positions the usable dependencies decide with the instance's.
+ *
+ * @param list<array{from: list<int>, to: list<int>}> $usable
+ * @param list<Type> $args
+ * @param list<Ast\TypeNode> $instanceArgs
+ * @param array<string, Type> $bindings
+ */
+function bindFundepPositions(
+    TypeCheckState $state,
+    array $usable,
+    array $args,
+    array $instanceArgs,
+    array $bindings,
+): void {
+    foreach ($usable as $fundep) {
+        foreach ($fundep['to'] as $i) {
+            unify(
+                $state,
+                $args[$i],
+                instantiateContextArg($state, $instanceArgs[$i], $bindings),
+            );
+        }
+    }
 }
 
 /** @return list<Ast\PendingConstraint> */
@@ -1829,6 +2247,8 @@ function pendingConstraintsFromExpr(TypeCheckState $state, Ast\AstNode $expr): a
 function pendingConstraintsAndDicts(TypeCheckState $state, Ast\AstNode $expr): array
 {
     if ($state->obligations->offsetExists($expr)) {
+        improvePendingObligations($state);
+
         return [$state->obligations[$expr][0], $state->obligations[$expr][1]];
     }
 

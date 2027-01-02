@@ -1,0 +1,25 @@
+module Main
+
+-- Haskell allows an action of type `IO (IO ())`, a `let`-bound action and a
+-- pure binding whose value is never run. Moggi must too.
+
+import System.IO
+
+outer :: IO (IO ())
+outer = pure (putStrLn "inner")
+
+ignored :: Int -> Int
+ignored n = let action = putStrLn "not run" in n
+
+useNested :: IO ()
+useNested = do
+  let a = pure (putStrLn "let-bound")
+  b <- a
+  b
+
+main :: IO ()
+main = do
+  inner <- outer
+  inner
+  useNested
+  putStrLn (show (ignored 3))

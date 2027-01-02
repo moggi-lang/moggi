@@ -954,6 +954,9 @@ function deriveGenericMetadataInstances(
             $out[] = deriveConstructorInstance($ctor, $ref);
         }
         foreach ($ctor->fields as $field) {
+            if ($field->name === '') {
+                continue;
+            }
             $selKey = $field->name;
             if (isset($seenSels[$selKey])) {
                 continue;

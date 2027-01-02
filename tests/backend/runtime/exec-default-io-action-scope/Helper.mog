@@ -1,0 +1,6 @@
+module Helper (greet) where
+
+import System.IO (putStrLn)
+
+greet :: String -> IO ()
+greet label = putStrLn ("helper:" <> label)

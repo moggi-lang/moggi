@@ -18,6 +18,8 @@ final class ImportContext
         public readonly array $classes = [],
         public readonly array $classScopes = [],
         public readonly ?string $currentModule = null,
+        /** @var array<string, array<string, mixed>> full project class table, keyed by declaring module */
+        public readonly array $projectClasses = [],
     ) {
     }
 
@@ -31,6 +33,7 @@ final class ImportContext
             classScopes: $this->classScopes,
             instanceWorld: $this->instanceWorld,
             currentModule: $this->currentModule,
+            projectClasses: $this->projectClasses,
         );
     }
 
@@ -47,6 +50,7 @@ final class ImportContext
         array $classes,
         array $classScopes,
         string $currentModule,
+        array $projectClasses = [],
     ): self {
         return new self(
             interface: $this->interface,
@@ -55,6 +59,7 @@ final class ImportContext
             classes: $classes,
             classScopes: $classScopes,
             currentModule: $currentModule,
+            projectClasses: $projectClasses,
         );
     }
 
@@ -67,7 +72,7 @@ final class ImportContext
      * @param array<string, array<string, mixed>> $classes
      * @param array<string, array<string, mixed>> $classScopes
      */
-    public function withClassScopes(array $classes, array $classScopes): self
+    public function withClassScopes(array $classes, array $classScopes, array $projectClasses = []): self
     {
         return new self(
             interface: $this->interface,
@@ -76,6 +81,7 @@ final class ImportContext
             classScopes: $classScopes,
             instanceWorld: $this->instanceWorld,
             currentModule: $this->currentModule,
+            projectClasses: $projectClasses !== [] ? $projectClasses : $this->projectClasses,
         );
     }
 }

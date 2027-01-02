@@ -279,6 +279,10 @@ function bindGadtContextFields(
         }
 
         $name = $constraint->evidence;
+        $suffix = 1;
+        while ($state->resolveBinder($name) !== null) {
+            $name = $constraint->evidence . '_' . $suffix++;
+        }
         $binder = new Ast\PatVar($name, $pattern->line, $pattern->col, $pattern->endCol);
         $binder->binderId = ++$state->nextBinderId;
         $state->registerBinder($name, $binder->binderId);

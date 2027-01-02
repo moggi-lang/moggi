@@ -1,0 +1,54 @@
+program
+  function classify :: Maybe Int -> Int
+    pat_var m
+    case
+      variable m
+      alt
+        pat_con Just
+          pat_var n
+        where
+          case
+            apply
+              apply
+                apply
+                  apply
+                    variable bigger
+                    evidence_ref Eq Int module=Data.Eq
+                  evidence_ref Ord Int module=Data.Ord
+                evidence_ref Num Int module=Data.Num
+              variable n
+            alt
+              pat_lit 0
+              integer 0
+            alt
+              pat_wild _
+              integer 1
+          binding
+            pat_var bigger
+            lambda
+              pat_var __ev_dict0
+              pat_var __ev_dict1
+              pat_var __ev_dict2
+              lambda
+                pat_var n
+                case
+                  apply
+                    apply
+                      evidence_method Ord.> evidence=__ev_dict1 nullary=0
+                      variable n
+                    apply
+                      evidence_method Num.fromInteger evidence=__ev_dict2 nullary=0
+                      intrinsic intToInteger#
+                        integer 0
+                  alt
+                    pat_con True
+                    variable n
+                  alt
+                    pat_con False
+                    apply
+                      evidence_method Num.fromInteger evidence=__ev_dict2 nullary=0
+                      intrinsic intToInteger#
+                        integer 0
+      alt
+        pat_con Nothing
+        integer -1

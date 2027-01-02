@@ -271,6 +271,7 @@ function typeNodeFreeVars(Ast\TypeNode $type): array
         Ast\TypeCon::class,
         Ast\TypePromoted::class,
         Ast\TypeStringLit::class,
+        Ast\TypeCharLit::class,
         Ast\TypeNatLit::class,
         Ast\TypeUnit::class => [],
         Ast\TypeArrow::class => [...typeNodeFreeVars($type->from), ...typeNodeFreeVars($type->to)],

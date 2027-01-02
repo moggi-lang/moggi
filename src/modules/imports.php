@@ -3,6 +3,7 @@
 namespace Moggi\Modules;
 
 use Moggi\IR;
+use Moggi\Semantics\Kinds\Kind;
 use Moggi\Semantics\TypeExpr\Scheme;
 use Moggi\Semantics\Types\TypeCheckState;
 use Moggi\Semantics\Types\TypeError;
@@ -11,10 +12,12 @@ use Moggi\Syntax\Ast;
 
 use function Moggi\Backend\backendById;
 use function Moggi\Backend\Php\Naming\basePhpFunctionName;
+use function Moggi\Backend\Php\Naming\phpSafeNamespaceAliases;
 use function Moggi\Errors\appendDidYouMean;
 use function Moggi\Semantics\Exhaustiveness\trueBindingOrigins;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
 use function Moggi\Semantics\Kinds\dataKind;
+use function Moggi\Semantics\Kinds\kindFromDataInfo;
 use function Moggi\Semantics\Kinds\registerTypeKind;
 use function Moggi\Semantics\Types\evidenceFunctionName;
 use function Moggi\Semantics\Types\isCoercionClass;
@@ -71,7 +74,7 @@ function moduleEvidenceMeta(
         if (! $item instanceof Ast\InstanceDecl) {
             continue;
         }
-        $name = evidenceFunctionName($item->class, $item->head);
+        $name = evidenceFunctionName($item->class, $item->head, $moduleName);
         if (! isset($origins[$name])) {
             $origins[$name] = [
                 'namespace' => $namespace,
@@ -201,7 +204,7 @@ function unitEvidenceArities(
 
     $parsed = unitEvidenceMeta($unit, $moduleName, $namespace, $cacheKey)['arity'];
     if ($classes !== []) {
-        $parsed = withExpandedInstanceArities($unit, $parsed, $classes, $cacheKey);
+        $parsed = withExpandedInstanceArities($unit, $parsed, $classes, $cacheKey, $moduleName);
     }
 
     return $checked + $parsed;
@@ -228,8 +231,13 @@ function unitEvidenceArities(
  * @param string $memoKey stable identity of the unit's parsed tree, or '' to skip the memo
  * @return array<string, int>
  */
-function withExpandedInstanceArities(array $unit, array $arity, array $classes, string $memoKey = ''): array
-{
+function withExpandedInstanceArities(
+    array $unit,
+    array $arity,
+    array $classes,
+    string $memoKey = '',
+    string $module = '',
+): array {
     static $memo = [];
 
     $key = $memoKey === '' ? '' : $memoKey . "\0" . classesFingerprint($classes);
@@ -248,7 +256,7 @@ function withExpandedInstanceArities(array $unit, array $arity, array $classes, 
             continue;
         }
 
-        $expanded[evidenceFunctionName($item->class, $item->head)] = parsedInstanceEvidenceArity($item, $classes);
+        $expanded[evidenceFunctionName($item->class, $item->head, $module)] = parsedInstanceEvidenceArity($item, $classes);
     }
 
     if ($key !== '') {
@@ -391,6 +399,10 @@ function parsedTypeKey(Ast\TypeNode $type, array $vars = []): string
 
     if ($type instanceof Ast\TypeStringLit) {
         return 's:' . $type->value;
+    }
+
+    if ($type instanceof Ast\TypeCharLit) {
+        return 'ch:' . $type->value;
     }
 
     if ($type instanceof Ast\TypeNatLit) {
@@ -1093,13 +1105,11 @@ function buildImportContext(
     InstanceWorld $instanceWorld,
 ): ImportContext {
     $classes = classSuperclassTable($units);
-    /** @var \WeakMap<InstanceWorld, array<string, array<string, ImportSymbol>>> $shared */
     static $shared = null;
     $shared ??= new \WeakMap();
     $memo = $shared[$instanceWorld] ?? [];
     $planPhpImports = $backendId === 'php';
     $outputExtension = backendById($backendId)->extension();
-    /** @var array<string, ImportSymbol> $symbols the one table: every fact about every imported spelling */
     $symbols = [];
     $qualifiedModules = [];
     $moduleAsNames = [];
@@ -1107,7 +1117,10 @@ function buildImportContext(
     $namespaceModules = [];
     $implicitNames = [];
     $qualifiedData = [];
+    $hiddenData = [];
+    $supportData = [];
     $qualifiedTypeSynonyms = [];
+    $importedKinds = [];
 
     foreach ($imports as $import) {
         $importLine = $import->line;
@@ -1193,6 +1206,9 @@ function buildImportContext(
         }
 
         foreach ($selected['data'] as $name => $info) {
+            if (($info['hidden'] ?? false) === true) {
+                continue;
+            }
             if ((! isset($info['declaringModule']) || $info['declaringModule'] === '')
                 && isset($info['result'])
                 && \is_object($info['result'])
@@ -1203,8 +1219,41 @@ function buildImportContext(
             $qualifiedData[$localPrefix][$name] = $info;
         }
 
+        foreach ($selected['hiddenData'] ?? [] as $name => $info) {
+            if ((! isset($info['declaringModule']) || $info['declaringModule'] === '')
+                && isset($info['result'])
+                && \is_object($info['result'])
+                && isset($info['result']->module)
+            ) {
+                $info['declaringModule'] = $info['result']->module;
+            }
+            $hiddenData[$name] = $info;
+        }
+
+        foreach ($selected['data'] as $name => $info) {
+            if (($info['hidden'] ?? false) === true) {
+                $supportData[$name] ??= $info;
+            }
+            collectImportedSupportData($info, $units, $supportData);
+        }
+        foreach ($selected['hiddenData'] ?? [] as $name => $info) {
+            collectImportedSupportData($info, $units, $supportData);
+        }
+
         foreach ($selected['typeSynonyms'] as $name => $type) {
             $qualifiedTypeSynonyms[$localPrefix][$name] = $type;
+        }
+        foreach ($exports['data'] ?? [] as $name => $info) {
+            if (\is_array($info)) {
+                $importedKinds[$name] ??= kindFromDataInfo($info);
+            }
+        }
+
+        foreach ($exports['typeSynonyms'] ?? [] as $name => $info) {
+            $kind = $info['kind'] ?? null;
+            if ($kind instanceof Kind) {
+                $importedKinds[$name] ??= $kind;
+            }
         }
 
         foreach ($selected['patternSynonyms'] ?? [] as $name => $definition) {
@@ -1346,13 +1395,27 @@ function buildImportContext(
                 $symbols[$local] = ($symbols[$local] ?? new ImportSymbol())->withConstructorName($canonical);
             }
         }
-
         foreach ($selected['typeSynonyms'] as $name => $type) {
-            $symbols[$name] = ($symbols[$name] ?? new ImportSymbol())->withTypeSynonym($type);
+            $existing = $symbols[$name] ?? null;
+            if ($import->qualifiedOnly && $existing !== null
+                && ($existing->typeSynonym !== null || $existing->data !== null)
+            ) {
+                continue;
+            }
+            $symbols[$name] = ($existing ?? new ImportSymbol())->withTypeSynonym($type);
         }
 
         foreach ($selected['data'] as $name => $info) {
-            $symbols[$name] = ($symbols[$name] ?? new ImportSymbol())->withData($info);
+            if (($info['hidden'] ?? false) === true) {
+                continue;
+            }
+            $existing = $symbols[$name] ?? null;
+            if ($import->qualifiedOnly && $existing !== null
+                && ($existing->data !== null || $existing->typeSynonym !== null)
+            ) {
+                continue;
+            }
+            $symbols[$name] = ($existing ?? new ImportSymbol())->withData($info);
         }
 
         if ($planPhpImports && ($import->kind === 'glob' || $import->kind === 'named')) {
@@ -1369,9 +1432,13 @@ function buildImportContext(
             }
         }
 
-        if ($planPhpImports && $import->kind === 'qualifiedAs' && $import->asName !== null) {
+        if ($planPhpImports && $import->asName !== null) {
             $moduleAsNames[$namespace] = $import->asName;
         }
+    }
+
+    if ($planPhpImports) {
+        $moduleAsNames = phpSafeNamespaceAliases($moduleAsNames);
     }
 
     foreach ($units as $unitName => $unit) {
@@ -1418,6 +1485,9 @@ function buildImportContext(
             trueBindings: moduleTrueBindingOriginsAll($units),
             qualifiedData: $qualifiedData,
             qualifiedTypeSynonyms: $qualifiedTypeSynonyms,
+            importedKinds: $importedKinds,
+            hiddenData: $hiddenData,
+            supportData: $supportData,
         ),
         plan: EmitPlan::forTarget(
             $backendId,
@@ -1434,6 +1504,102 @@ function buildImportContext(
  * under, which is everything that decides what an imported spelling means. The target module and the
  * exports it reads are the other half, and are the key the export product is memoised under.
  */
+/**
+ * Collect private data declarations that an exported data type's hidden
+ * representation mentions, so the importing module can resolve derived
+ * instance contexts that name those types.
+ *
+ * @param array<string, mixed> $info
+ * @param array<string, array<string, mixed>> $units
+ * @param array<string, array<string, mixed>> $supportData
+ * @param array<string, true> $seen
+ */
+function collectImportedSupportData(
+    array $info,
+    array $units,
+    array &$supportData,
+    array $seen = [],
+): void {
+    $names = [];
+    foreach ($info['constructors'] ?? [] as $ctor) {
+        foreach ($ctor['fieldTypes'] ?? [] as $fieldType) {
+            if (! $fieldType instanceof \Moggi\Semantics\TypeExpr\Type) {
+                continue;
+            }
+            $stack = [$fieldType];
+            while ($stack !== []) {
+                $current = \array_pop($stack);
+                if ($current instanceof \Moggi\Semantics\TypeExpr\TCon) {
+                    $names[$current->name] = true;
+                }
+                foreach (\Moggi\Semantics\Types\typeChildren($current) as $child) {
+                    $stack[] = $child;
+                }
+            }
+        }
+    }
+
+    foreach (\array_keys($names) as $hiddenName) {
+        if (isset($seen[$hiddenName]) || isset($supportData[$hiddenName])) {
+            continue;
+        }
+        $seen[$hiddenName] = true;
+
+        $hiddenInfo = null;
+        $hiddenDeclaring = null;
+        $owner = $info['declaringModule'] ?? null;
+        if (\is_string($owner) && $owner !== '') {
+            $candidate = $units[$owner]['localTypes']['data'][$hiddenName] ?? null;
+            if (\is_array($candidate)) {
+                $hiddenInfo = $candidate;
+                $hiddenDeclaring = $owner;
+            }
+        }
+        if (! \is_array($hiddenInfo)) {
+            foreach ($units as $unitName => $candidateUnit) {
+                $candidate = $candidateUnit['localTypes']['data'][$hiddenName] ?? null;
+                if (\is_array($candidate)) {
+                    $hiddenInfo = $candidate;
+                    $hiddenDeclaring = \is_string($candidate['declaringModule'] ?? null)
+                        && $candidate['declaringModule'] !== ''
+                        ? $candidate['declaringModule']
+                        : (($candidate['result'] ?? null)?->module ?? $unitName);
+
+                    break;
+                }
+            }
+        }
+        if (! \is_array($hiddenInfo)) {
+            continue;
+        }
+        $actualDeclaring = null;
+        foreach ($units as $unitName => $candidateUnit) {
+            $candidateProgram = $candidateUnit['program'] ?? null;
+            if (! $candidateProgram instanceof Ast\Program) {
+                continue;
+            }
+            foreach ($candidateProgram->items as $candidateItem) {
+                if ($candidateItem instanceof Ast\DataDecl && $candidateItem->name === $hiddenName) {
+                    $actualDeclaring = $unitName;
+
+                    break 2;
+                }
+            }
+        }
+        if ($actualDeclaring !== null) {
+            $hiddenDeclaring = $actualDeclaring;
+        }
+        if (! \is_string($hiddenInfo['declaringModule'] ?? null) || $hiddenInfo['declaringModule'] === '') {
+            $hiddenInfo['declaringModule'] = $hiddenDeclaring;
+        } elseif ($actualDeclaring !== null) {
+            $hiddenInfo['declaringModule'] = $actualDeclaring;
+        }
+        $hiddenInfo['hidden'] = true;
+        $supportData[$hiddenName] = $hiddenInfo;
+        collectImportedSupportData($hiddenInfo, $units, $supportData, $seen);
+    }
+}
+
 function importSpecKey(Ast\ImportDecl $import, string $localPrefix): string
 {
     return \implode("\0", [

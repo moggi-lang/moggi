@@ -1,0 +1,23 @@
+module
+  function bindPath()
+      ret "\/tmp\/moggi-tc-io-whole-bind.txt"
+  function letPath()
+      ret "\/tmp\/moggi-tc-io-whole-let.txt"
+  function main()
+      t13 = io_assign_action
+          t12 = call __w_main()
+        result t12
+      ret t13
+  function __w_main()
+      t0 = call System.IO::__w_putStrLn("bind")
+      t2 = call System.IO::__w_writeFile("\/tmp\/moggi-tc-io-whole-bind.txt", "bind-linear")
+      t3 = call System.IO::__w_readFile("\/tmp\/moggi-tc-io-whole-bind.txt")
+      t5 = call System.IO::__w_putStrLn(t3)
+      t6 = call System.IO::__w_putStrLn("let")
+      t9 = io_assign_action
+          t8 = call letPath()
+          t7 = call System.IO::__w_readFile(t8)
+        result t7
+      t10 = io_run t9
+      t11 = call System.IO::__w_putStrLn(t10)
+      ret ()

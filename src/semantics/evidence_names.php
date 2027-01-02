@@ -7,9 +7,24 @@ use Moggi\Syntax\Ast;
 
 use function Moggi\Syntax\isSafeName;
 
-function evidenceFunctionName(string $className, Ast\TypeNode $head): string
+function evidenceFunctionName(string $className, Ast\TypeNode $head, string $module = ''): string
 {
-    return '__ev_' . evidenceNamePart($className) . '_' . evidenceHeadSuffix($head);
+    $name = '__ev_' . evidenceNamePart($className) . '_' . evidenceHeadSuffix($head);
+
+    return $module === '' ? $name : $name . '__m_' . evidenceModuleSuffix($module);
+}
+
+/**
+ * Name part for the module an instance is declared in.
+ *
+ * A head spells only the names the instance writes, so two modules declaring
+ * their own `WriterT` produce one spelling for two different instances. The
+ * module is what tells them apart, and it is hashed because a module name holds
+ * dots no target identifier can carry.
+ */
+function evidenceModuleSuffix(string $module): string
+{
+    return \substr(\hash('xxh3', $module), 0, 10);
 }
 
 /**
@@ -110,9 +125,14 @@ function isSimpleEvidenceHead(Ast\TypeNode $head): bool
 }
 
 /** IR name for an instance method so multiple instances in one module do not collide. */
-function instanceMethodIrName(string $className, Ast\TypeNode $head, string $methodName): string
+function instanceMethodIrName(
+    string $className,
+    Ast\TypeNode $head,
+    string $methodName,
+    string $module = '',
+): string
 {
-    return evidenceFunctionName($className, $head) . '_' . instanceMethodIrSuffix($methodName);
+    return evidenceFunctionName($className, $head, $module) . '_' . instanceMethodIrSuffix($methodName);
 }
 
 /**
@@ -168,6 +188,10 @@ function canonicalTypeKey(Ast\TypeNode $type): string
                 'tag' => 'type_string_lit',
                 'value' => $node->value,
             ],
+            Ast\TypeCharLit::class => [
+                'tag' => 'type_char_lit',
+                'value' => $node->value,
+            ],
             Ast\TypeNatLit::class => [
                 'tag' => 'type_nat_lit',
                 'digits' => $node->negative ? '-' . $node->digits : $node->digits,
@@ -213,6 +237,10 @@ function typeAstToArray(Ast\TypeNode $type): array
             'tag' => 'type_string_lit',
             'value' => $type->value,
         ],
+        Ast\TypeCharLit::class => [
+            'tag' => 'type_char_lit',
+            'value' => $type->value,
+        ],
         Ast\TypeNatLit::class => [
             'tag' => 'type_nat_lit',
             'digits' => $type->negative ? '-' . $type->digits : $type->digits,
@@ -240,10 +268,10 @@ function surfaceTypeTag(Ast\TypeNode $type): string
 }
 
 /** @return IR\FnRef */
-function evidenceRefOperand(string $className, Ast\TypeNode $head): IR\FnRef
+function evidenceRefOperand(string $className, Ast\TypeNode $head, string $module = ''): IR\FnRef
 {
     return new IR\FnRef(
-        evidenceFunctionName($className, $head),
+        evidenceFunctionName($className, $head, $module),
         $className,
         typeAstToArray($head),
     );

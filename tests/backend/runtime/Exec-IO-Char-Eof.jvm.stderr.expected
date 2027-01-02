@@ -1,9 +1,6 @@
-moggi: Uncaught exception base:Moggi.Exception.Type.ErrorCall:
+moggi: Uncaught exception base:Moggi.IO.Exception.IOException:
 
-hGetChar: end of input
+end of file
 
-CallStack (from HasCallStack):
-  at Moggi.Err.error (libraries/base/src/Moggi/Err.mog:13:13)
-  at System.IO.hGetChar (libraries/base/src/System/IO/JVM.mog:198:10)
-  at System.IO.getChar (libraries/base/src/System/IO/JVM.mog:214:11)
-  at Main.main (tests/backend/runtime/Exec-IO-Char-Eof.mog:8:8)
+HasCallStack backtrace:
+  Main.main, called at tests/backend/runtime/Exec-IO-Char-Eof.mog:8:8 in :

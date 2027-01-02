@@ -1,0 +1,7 @@
+-- The thread is not one of the declaration's parameters, so nothing brings it
+-- into scope: a cell behind an innocent name is still an escape.
+module Bad.ST.UnboundField
+
+import Data.STRef
+
+data Sneaky = Sneaky (STRef s Int)

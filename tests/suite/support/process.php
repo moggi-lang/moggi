@@ -543,3 +543,84 @@ function normalizeDiagnosticPaths(string $text, string $projectRoot): string
         $text,
     ) ?? $text;
 }
+
+/**
+ * Compile one input and start the artifact it wrote: the two steps a user runs
+ * (`moggi compile … -o out`, then `php out`), because `moggi run` takes a
+ * package target and never a source path.
+ *
+ * The artifact is named for the backend's packaging (`app.phar`, `app.jar`,
+ * `app.dll`) and lives in a throwaway directory that is removed after the run.
+ *
+ * @param list<string> $cli     argv prefix, ending with the `moggi.php` path
+ * @param list<string> $flags   flags for `compile`: `--lib`, `--backend`, …
+ * @return array{exitCode: int, stdout: string, stderr: string, timedOut: bool}
+ */
+function compileAndRun(
+    array $cli,
+    string $input,
+    array $flags = [],
+    int $timeoutSec = 300,
+    ?array $env = null,
+    ?string $cwd = null,
+): array {
+    $backend = 'php';
+    foreach ($flags as $index => $flag) {
+        if ($flag === '--backend' && isset($flags[$index + 1])) {
+            $backend = (string) $flags[$index + 1];
+        } elseif (\str_starts_with($flag, '--backend=')) {
+            $backend = \substr($flag, \strlen('--backend='));
+        }
+    }
+
+    $extension = ['php' => '.phar', 'jvm' => '.jar', 'dotnet' => '.dll'][$backend] ?? '.out';
+    $dir = \rtrim(\sys_get_temp_dir(), '/') . '/moggi-artifact-' . \getmypid() . '-' . \bin2hex(\random_bytes(4));
+    if (! \mkdir($dir, 0777, true) && ! \is_dir($dir)) {
+        return ['exitCode' => 1, 'stdout' => '', 'stderr' => "cannot create {$dir}", 'timedOut' => false];
+    }
+    $artifact = $dir . '/app' . $extension;
+
+    $built = runCompiledProcess(
+        [...$cli, 'compile', $input, ...$flags, '-o', $artifact],
+        $timeoutSec,
+        $env,
+        $cwd,
+    );
+    if (($built['exitCode'] ?? 1) !== 0) {
+        removeArtifactDir($dir);
+
+        return $built;
+    }
+
+    $command = match ($backend) {
+        'php' => [PHP_BINARY, $artifact],
+        'jvm' => [resolveJdkBinary('java') ?? 'java', '-jar', $artifact],
+        'dotnet' => ['dotnet', $artifact],
+        default => [PHP_BINARY, $artifact],
+    };
+    $run = runCompiledProcess($command, $timeoutSec, $env, $cwd);
+    removeArtifactDir($dir);
+
+    return $run;
+}
+
+/** Remove the throwaway artifact tree, best effort. */
+function removeArtifactDir(string $dir): void
+{
+    if (\function_exists('Moggi\\Cache\\removeTree')) {
+        \Moggi\Cache\removeTree($dir);
+
+        return;
+    }
+    if (! \is_dir($dir)) {
+        return;
+    }
+    $it = new \RecursiveIteratorIterator(
+        new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+        \RecursiveIteratorIterator::CHILD_FIRST,
+    );
+    foreach ($it as $item) {
+        $item->isDir() ? @\rmdir($item->getPathname()) : @\unlink($item->getPathname());
+    }
+    @\rmdir($dir);
+}

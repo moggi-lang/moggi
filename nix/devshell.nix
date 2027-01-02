@@ -19,24 +19,38 @@ let
     composer = "2.10.1";
     maven = "3.9.12";
   };
+  # The checkout is found by walking up to the directory holding moggi.php, not
+  # by `git rev-parse --show-toplevel`: a library under `libraries/` is its own
+  # git checkout (a vendored repository), so git would answer with the library
+  # directory and the wrapper would look for a moggi.php that is not there. The
+  # walk also covers running from any subdirectory of the checkout, which the
+  # package-target form of `moggi run` depends on (`cd libraries/bytestring`).
   moggiRootScript = ''
-    git -C "''${PWD}" rev-parse --show-toplevel 2>/dev/null || pwd
+    dir="''${PWD}"
+    while [ "$dir" != "/" ] && [ ! -f "$dir/moggi.php" ]; do
+      dir="$(dirname "$dir")"
+    done
+    if [ -f "$dir/moggi.php" ]; then
+      printf '%s' "$dir"
+    else
+      git -C "''${PWD}" rev-parse --show-toplevel 2>/dev/null || pwd
+    fi
   '';
   # The compiler shells out to PHP; the concurrency runtime needs a ZTS build
   # with ext-parallel, which is exactly what `parallel` requires.
   phpBase = pkgs.php86.override { ztsSupport = true; };
   # nixpkgs' ext-parallel is 1.2.15, released before PHP 8.6 changed the closure
   # and packed-array layouts: copying a closure into a thread segfaults there, so
-  # every MVar program and `Exec-Concurrent*` dies. These are the fixes 1.2.16
-  # ships, taken from the commit they landed on rather than waiting for nixpkgs.
+  # every MVar program and `Exec-Concurrent*` dies. 1.2.16 carries the fixes, so
+  # pin that release until nixpkgs catches up.
   parallel = phpBase.buildPecl {
     pname = "parallel";
-    version = "1.2.15-unstable-2026-11-20";
+    version = "1.2.16";
     src = pkgs.fetchFromGitHub {
       owner = "krakjoe";
       repo = "parallel";
-      rev = "956f51d526d7681455b579103a631d12723eb72c";
-      hash = "sha256-sCSPs6FlzF0PzQ4IRIE2DRc7+/fjU7bViGYLe+/+2MI=";
+      rev = "v1.2.16";
+      hash = "sha256-Dw8rmca0D4jwYAi4Rc3g4qB4stZd3cZFskLvxk29kn4=";
     };
   };
   php = phpBase.withExtensions ({ enabled, ... }: enabled ++ [ parallel ]);

@@ -18,6 +18,7 @@ use Moggi\Semantics\TypeExpr\TWord16;
 use Moggi\Semantics\TypeExpr\TWord32;
 use Moggi\Semantics\TypeExpr\TWord64;
 use Moggi\Semantics\TypeExpr\TWord8;
+use Moggi\Semantics\TypeExpr\TVar;
 use Moggi\Semantics\TypeExpr\Type;
 use Moggi\Syntax\Ast;
 use function Moggi\Patterns\Walk\patternDuplicateBinder;
@@ -106,6 +107,7 @@ function overloadedLiteralPatternNode(TypeCheckState $state, Ast\AstNode $patter
         }
 
         $binder = new Ast\PatVar('__litpat', $pattern->line, $pattern->col, $pattern->endCol);
+        $binder->patternType = $pattern->patternType;
         $binder->binderId = ++$state->nextBinderId;
         $name = '__litpat' . $binder->binderId;
         $binder->name = $name;
@@ -154,6 +156,12 @@ function overloadedLiteralPatternNode(TypeCheckState $state, Ast\AstNode $patter
         foreach ($pattern->fields as $field) {
             $field->pattern = overloadedLiteralPatternNode($state, $field->pattern, $tests, $env);
         }
+
+        return $pattern;
+    }
+
+    if ($pattern instanceof Ast\PatAs) {
+        $pattern->pattern = overloadedLiteralPatternNode($state, $pattern->pattern, $tests, $env);
 
         return $pattern;
     }
@@ -274,6 +282,15 @@ function declarePatternBinders(TypeCheckState $state, Ast\AstNode $pattern, arra
                 $walk($pattern->head);
                 $walk($pattern->tail);
             })(),
+            Ast\PatAs::class => (static function () use ($pattern, $state, &$env, &$declared, $walk): void {
+                $pattern->binderId ??= ++$state->nextBinderId;
+                $state->registerBinder($pattern->name, $pattern->binderId);
+                $entry = scheme(freshType($state), []);
+                $entry->binderId = $pattern->binderId;
+                $env[binderKey($pattern->binderId)] = $entry;
+                $declared[$pattern->name] = $pattern->binderId;
+                $walk($pattern->pattern);
+            })(),
             Ast\PatView::class => (static function () use ($pattern, $walk): void {
                 $walk($pattern->pattern);
             })(),
@@ -287,6 +304,12 @@ function declarePatternBinders(TypeCheckState $state, Ast\AstNode $pattern, arra
 
 function bindPattern(TypeCheckState $state, Ast\AstNode $pattern, Type $expected, array $env, bool $generalize = false, array $constraints = []): array
 {
+    if ($pattern->patternType !== null) {
+        $annotated = astType($state, $pattern->patternType);
+        unify($state, $expected, $annotated, $pattern);
+        $expected = prune($state, $annotated);
+    }
+
     return match ($pattern::class) {
         Ast\PatWild::class => [$expected, $env],
         Ast\PatVar::class => (static function () use ($state, $pattern, $expected, $env, $generalize, $constraints): array {
@@ -318,11 +341,33 @@ function bindPattern(TypeCheckState $state, Ast\AstNode $pattern, Type $expected
         Ast\PatCon::class => bindConPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         Ast\PatRecord::class => bindRecordPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         Ast\PatTuple::class => bindTuplePattern($state, $pattern, $expected, $env, $generalize, $constraints),
-        Ast\PatNil::class => bindNilPattern($state, $expected, $env),
+        Ast\PatNil::class => bindNilPattern($state, $expected, $env, $pattern),
         Ast\PatCons::class => bindConsPattern($state, $pattern, $expected, $env, $generalize, $constraints),
+        Ast\PatAs::class => bindAsPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         Ast\PatView::class => bindViewPattern($state, $pattern, $expected, $env, $generalize, $constraints),
         default => throw typeFail($state, 'unsupported pattern ' . $pattern::class),
     };
+}
+
+/**
+ * Bind an as-pattern: the name takes the whole value the sub-pattern matches.
+ *
+ * The name is bound at the type the sub-pattern is matched against, so
+ * `c@(x : xs)` has `c :: [a]` and both bindings carry one type; the
+ * sub-pattern then binds its own names exactly as it would alone.
+ */
+function bindAsPattern(TypeCheckState $state, Ast\PatAs $pattern, Type $expected, array $env, bool $generalize, array $constraints): array
+{
+    $pattern->binderId ??= ++$state->nextBinderId;
+    $state->registerBinder($pattern->name, $pattern->binderId);
+    [$type, $env] = bindVar($state, $pattern->binderId, $pattern->name, $expected, $env, $generalize, $constraints);
+    if (isset($env[binderKey($pattern->binderId)])) {
+        $env[binderKey($pattern->binderId)]->binderId = $pattern->binderId;
+    }
+    $pattern->inferredInternalType = prune($state, $type);
+    $pattern->inferredType = internalTypeToAst(prune($state, $type), $state->subst);
+
+    return bindPattern($state, $pattern->pattern, $expected, $env, $generalize, $constraints);
 }
 
 /**
@@ -340,7 +385,6 @@ function bindViewPattern(TypeCheckState $state, Ast\PatView $pattern, Type $expe
     $viewType = inferExpr($state, $pattern->expression, $env);
     $result = freshType($state);
     unify($state, $viewType, new \Moggi\Semantics\TypeExpr\TArrow($expected, $result), $pattern->expression);
-
     return bindPattern($state, $pattern->pattern, $result, $env, $generalize, $constraints);
 }
 
@@ -360,6 +404,9 @@ function bindVar(TypeCheckState $state, int $binder, string $name, Type $type, a
     if ($generalize) {
         $type = prune($state, $type);
         $constraints = refreshConstraintArgs($state, $constraints);
+        $candidateBound = schemeBoundVars($type, $env, $constraints);
+        defaultDeferredPatternsForNames($state, $candidateBound);
+        $type = prune($state, $type);
         $env[binderKey($binder)] = scheme($type, schemeBoundVars($type, $env, $constraints), $constraints);
     } else {
         $env[binderKey($binder)] = scheme(prune($state, $type), []);
@@ -381,6 +428,9 @@ function generalizePatternBindings(TypeCheckState $state, Ast\AstNode $pattern, 
         $schemeEnv = $monomorphicEnv;
         unset($schemeEnv[binderKey($binder)]);
         $refreshedConstraints = refreshConstraintArgs($state, $constraints);
+        defaultDeferredPatternsForNames($state, schemeBoundVars($type, $schemeEnv, $refreshedConstraints));
+        $type = prune($state, $type);
+        $schemeEnv = pruneEnvSchemes($state, $schemeEnv);
         $newScheme = scheme($type, schemeBoundVars($type, $schemeEnv, $refreshedConstraints), $refreshedConstraints);
         $newScheme->binderId = $monomorphicEnv[binderKey($binder)]->binderId
             ?? $env[binderKey($binder)]->binderId
@@ -394,14 +444,15 @@ function generalizePatternBindings(TypeCheckState $state, Ast\AstNode $pattern, 
 function pruneEnvSchemes(TypeCheckState $state, array $env): array
 {
     foreach ($env as $name => $entry) {
-        $type = prune($state, $entry->type);
-        $constraints = refreshConstraintArgs($state, $entry->constraints);
+        $bound = \array_fill_keys($entry->bound, true);
+        $type = prune($state, $entry->type, $bound);
+        $constraints = refreshConstraintArgs($state, $entry->constraints, $bound);
 
         $env[$name] = $entry->withPruned(
             $type,
             $constraints,
             schemeFreeTypeVars($type, $entry->bound, $constraints),
-            refreshConstraintArgs($state, $entry->dicts),
+            refreshConstraintArgs($state, $entry->dicts, $bound),
         );
     }
 
@@ -483,6 +534,7 @@ function bindConPattern(TypeCheckState $state, Ast\PatCon $pattern, Type $expect
             $generalize,
             $constraints,
             $meta,
+            $qualifiedScheme,
         );
     }
 
@@ -527,6 +579,7 @@ function bindConPattern(TypeCheckState $state, Ast\PatCon $pattern, Type $expect
  * @param list<Ast\AstNode> $subpatterns the pattern's own sub-patterns, in field order
  * @param array<string, Scheme> $env
  * @param array<string, mixed> $meta
+ * @param ?Scheme $qualifiedScheme the scheme reached through the module prefix, when the pattern was qualified
  * @return array{0: Type, 1: array<string, Scheme>}
  */
 function bindGadtConPattern(
@@ -538,8 +591,11 @@ function bindGadtConPattern(
     bool $generalize,
     array $constraints,
     array $meta,
+    ?Scheme $qualifiedScheme = null,
 ): array {
-    $ctorScheme = $state->env[$pattern->name] ?? throw typeFail($state, "unknown constructor {$pattern->name}", $pattern);
+    $ctorScheme = $qualifiedScheme
+        ?? $state->env[$pattern->name]
+        ?? throw typeFail($state, "unknown constructor {$pattern->name}", $pattern);
     $instantiated = instantiateGadtConstructor($state, $ctorScheme, $meta['existentials'] ?? []);
     $ctorType = $instantiated['type'];
 
@@ -598,11 +654,151 @@ function bindGadtConPattern(
  * @return array{0: Type, 1: array<string, Scheme>}
  */
 
-function bindNilPattern(TypeCheckState $state, Type $expected, array $env): array
+function flexiblePatternScrutinee(TypeCheckState $state, Type $type): ?TVar
 {
+    $type = prune($state, $type);
+    if (! $type instanceof TVar) {
+        return null;
+    }
+
+    if (isset($state->rigidVars[$type->name])
+        || \str_contains($type->name, '$sk')
+        || isset($state->gadtEqualities[$type->name])) {
+        return null;
+    }
+
+    return $type;
+}
+
+function bindNilPattern(TypeCheckState $state, Type $expected, array $env, ?Ast\PatNil $pattern = null): array
+{
+    $pruned = prune($state, $expected);
+    if ($pruned instanceof TStr) {
+        if ($pattern !== null) {
+            $pattern->onString = true;
+        }
+
+        return [$expected, $env];
+    }
+
+    $variable = flexiblePatternScrutinee($state, $pruned);
+    if ($variable !== null) {
+        if ($pattern !== null) {
+            $state->deferredPatterns[$variable->name][] = ['node' => $pattern, 'kind' => 'nil'];
+        }
+
+        return [$expected, $env];
+    }
+
     unify($state, $expected, new TCon('List', [freshType($state)]));
 
     return [$expected, $env];
+}
+
+/**
+ * Settle the deferred `[]`/`(c : cs)` pattern choices on a variable once its
+ * type is known: a `String` makes the heads `Char` and the tails `String`; a
+ * list makes every tail a list of the head's element type. A variable still
+ * bound to another variable moves its obligations across.
+ */
+function resolveDeferredPatternsForVar(TypeCheckState $state, string $name): void
+{
+    if (! isset($state->deferredPatterns[$name])) {
+        return;
+    }
+
+    $entries = $state->deferredPatterns[$name];
+    unset($state->deferredPatterns[$name]);
+    $resolved = prune($state, new TVar($name));
+
+    if ($resolved instanceof TVar) {
+        if ($resolved->name !== $name) {
+            foreach ($entries as $entry) {
+                $state->deferredPatterns[$resolved->name][] = $entry;
+            }
+        } else {
+            $state->deferredPatterns[$name] = $entries;
+        }
+
+        return;
+    }
+
+    if ($resolved instanceof TStr) {
+        foreach ($entries as $entry) {
+            $entry['node']->onString = true;
+            if ($entry['kind'] === 'cons') {
+                unify($state, $entry['headType'], new TChar(), $entry['node']);
+                unify($state, $entry['tailType'], new TStr(), $entry['node']);
+            }
+        }
+
+        return;
+    }
+
+    if ($resolved instanceof TCon && $resolved->name === 'List' && \count($resolved->args) === 1) {
+        $element = $resolved->args[0];
+        foreach ($entries as $entry) {
+            $entry['node']->onString = false;
+            if ($entry['kind'] === 'cons') {
+                unify($state, $entry['headType'], $element, $entry['node']);
+                unify($state, $entry['tailType'], new TCon('List', [$element]), $entry['node']);
+            }
+        }
+
+        return;
+    }
+    $element = freshType($state);
+    unify($state, $resolved, new TCon('List', [$element]), $entries[0]['node']);
+}
+
+/**
+ * Default the deferred patterns of the named variables to lists. Called when
+ * the variables are about to be generalised, where no later use can choose a
+ * `String` for them.
+ *
+ * @param list<string> $names
+ */
+function defaultDeferredPatternsForNames(TypeCheckState $state, array $names): void
+{
+    foreach ($names as $name) {
+        if (! isset($state->deferredPatterns[$name])) {
+            continue;
+        }
+
+        $variable = prune($state, new TVar($name));
+        if (! $variable instanceof TVar) {
+            resolveDeferredPatternsForVar($state, $name);
+            continue;
+        }
+
+        $element = freshType($state);
+        unify($state, $variable, new TCon('List', [$element]));
+        if (isset($state->deferredPatterns[$name])) {
+            resolveDeferredPatternsForVar($state, $name);
+        }
+    }
+}
+
+/**
+ * Default deferred pattern variables that occur in a declaration's type when
+ * the declaration is finished.
+ *
+ * @param list<Ast\PendingConstraint> $constraints
+ * @param list<string> $skip variables that stay skolems
+ */
+function defaultDeferredPatternsForType(TypeCheckState $state, Type $type, array $constraints = [], array $skip = []): void
+{
+    $vars = typeVars($type);
+    foreach ($constraints as $constraint) {
+        foreach ($constraint->args as $arg) {
+            $vars += typeVars($arg);
+        }
+    }
+    foreach ($skip as $name) {
+        unset($vars[$name]);
+    }
+
+    defaultDeferredPatternsForNames($state, \array_keys($vars));
 }
 
 /**
@@ -612,6 +808,40 @@ function bindNilPattern(TypeCheckState $state, Type $expected, array $env): arra
 
 function bindConsPattern(TypeCheckState $state, Ast\PatCons $pattern, Type $expected, array $env, bool $generalize, array $constraints = []): array
 {
+    $pruned = prune($state, $expected);
+    if ($pruned instanceof TStr) {
+        $pattern->onString = true;
+        [$_, $env] = bindPattern($state, $pattern->head, new TChar(), $env, generalize: false, constraints: $constraints);
+        [$_, $env] = bindPattern($state, $pattern->tail, new TStr(), $env, generalize: false, constraints: $constraints);
+
+        if ($generalize) {
+            $env = generalizePatternBindings($state, $pattern, $env, $constraints);
+        }
+
+        return [$expected, $env];
+    }
+
+    $variable = flexiblePatternScrutinee($state, $pruned);
+    if ($variable !== null) {
+        $headType = freshType($state);
+        $tailType = freshType($state);
+        $pattern->onString = false;
+        $state->deferredPatterns[$variable->name][] = [
+            'node' => $pattern,
+            'kind' => 'cons',
+            'headType' => $headType,
+            'tailType' => $tailType,
+        ];
+        [$_, $env] = bindPattern($state, $pattern->head, $headType, $env, generalize: false, constraints: $constraints);
+        [$_, $env] = bindPattern($state, $pattern->tail, $tailType, $env, generalize: false, constraints: $constraints);
+
+        if ($generalize) {
+            $env = generalizePatternBindings($state, $pattern, $env, $constraints);
+        }
+
+        return [$expected, $env];
+    }
+
     $elemType = freshType($state);
     unify($state, $expected, new TCon('List', [$elemType]));
     [$_, $env] = bindPattern($state, $pattern->head, $elemType, $env, generalize: false, constraints: $constraints);
@@ -678,6 +908,7 @@ function bindRecordPattern(TypeCheckState $state, Ast\PatRecord $pattern, Type $
             $generalize,
             $constraints,
             $meta,
+            $qualifiedScheme,
         );
     }
 
@@ -712,6 +943,26 @@ function bindRecordPattern(TypeCheckState $state, Ast\PatRecord $pattern, Type $
  */
 function recordPatternFields(TypeCheckState $state, Ast\PatRecord $pattern, array $meta): array
 {
+    if ($pattern->wildcard) {
+        $pattern->wildcard = false;
+        $written = [];
+        foreach ($pattern->fields as $field) {
+            $written[$field->name] = true;
+        }
+        foreach ($meta['fields'] as $fieldName) {
+            if (\str_starts_with($fieldName, '$') || isset($written[$fieldName])) {
+                continue;
+            }
+            $pattern->fields[] = new Ast\PatField(
+                $fieldName,
+                new Ast\PatVar($fieldName, $pattern->line, $pattern->col, $pattern->endCol),
+                $pattern->line,
+                $pattern->col,
+                $pattern->endCol,
+            );
+        }
+    }
+
     $byName = [];
     foreach ($pattern->fields as $field) {
         if (isset($byName[$field->name])) {

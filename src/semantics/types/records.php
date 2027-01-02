@@ -137,7 +137,7 @@ function recordFieldSelectorDecls(TypeCheckState $state, Ast\DataDecl $decl, arr
         $body = new Ast\CaseExpr(new Ast\Variable('__record'), $alts);
         $body->exhaustiveCheck = $info['total'];
 
-        $decls[] = new Ast\FunctionDecl(
+        $selector = new Ast\FunctionDecl(
             $fieldName,
             null,
             [new Ast\PatVar('__record')],
@@ -146,6 +146,8 @@ function recordFieldSelectorDecls(TypeCheckState $state, Ast\DataDecl $decl, arr
             col: $decl->col ?? 0,
             endCol: $decl->endCol ?? 0,
         );
+        $selector->generatedSelector = true;
+        $decls[] = $selector;
     }
 
     return $decls;
@@ -184,7 +186,14 @@ function allFieldNames(TypeCheckState $state): array
 function fieldCandidates(TypeCheckState $state, string $fieldName): array
 {
     $candidates = [];
+    $here = $state->currentModule ?? $state->module ?? null;
     foreach ($state->data as $dataName => $data) {
+        $declaring = $data['declaringModule'] ?? null;
+        $imported = ($data['imported'] ?? false) === true
+            || (\is_string($declaring) && $declaring !== '' && $here !== null && $declaring !== $here);
+        if ($imported && ! isset($data['fieldSelectors'][$fieldName])) {
+            continue;
+        }
         foreach ($data['constructors'] as $ctor) {
             foreach ($ctor['fields'] as $index => $name) {
                 if ($name === $fieldName) {
@@ -203,12 +212,32 @@ function fieldCandidates(TypeCheckState $state, string $fieldName): array
 
 function lookupConstructorMeta(TypeCheckState $state, string $ctorName): ?array
 {
+    $importedMatch = null;
     foreach ($state->data as $dataName => $data) {
         if (! isset($data['constructors'][$ctorName])) {
             continue;
         }
 
-        return ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        $match = ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        if (empty($data['imported'])) {
+            return $match;
+        }
+
+        $importedMatch ??= $match;
+    }
+
+    if ($importedMatch !== null) {
+        return $importedMatch;
+    }
+
+    foreach ($state->moduleData as $types) {
+        foreach ($types as $dataName => $data) {
+            if (! \is_array($data) || ! isset($data['constructors'][$ctorName])) {
+                continue;
+            }
+
+            return ['dataName' => $dataName, ...$data['constructors'][$ctorName]];
+        }
     }
 
     return null;
@@ -270,6 +299,26 @@ function instantiateFieldTypeForObject(TypeCheckState $state, Type $objectType, 
 
 function recordValueFields(TypeCheckState $state, Ast\RecordCon $expr, array $meta): array
 {
+    if ($expr->wildcard) {
+        $expr->wildcard = false;
+        $written = [];
+        foreach ($expr->fields as $field) {
+            $written[$field->name] = true;
+        }
+        foreach ($meta['fields'] as $fieldName) {
+            if (\str_starts_with($fieldName, '$') || isset($written[$fieldName])) {
+                continue;
+            }
+            $expr->fields[] = new Ast\RecordField(
+                $fieldName,
+                new Ast\Variable($fieldName, $expr->line, $expr->col, $expr->endCol),
+                $expr->line,
+                $expr->col,
+                $expr->endCol,
+            );
+        }
+    }
+
     $byName = [];
     foreach ($expr->fields as $field) {
         if (isset($byName[$field->name])) {

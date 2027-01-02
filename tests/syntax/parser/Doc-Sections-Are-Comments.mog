@@ -1,0 +1,65 @@
+module Parser.Doc.SectionsAreComments
+  ( beforeLetIn
+  , -- * a section of the export list
+    beforeClosingParen
+  ) where
+
+-- A `-- *` line heads a section of an export list. Anywhere else it is an
+-- ordinary comment and must not reach the grammar, which used to report
+-- `... found export section heading` (and `expected expression, found end of
+-- file`, which pointed at the end of the file rather than at the comment).
+
+beforeLetIn :: Int
+beforeLetIn =
+  let
+    local = 4
+    -- * not a section
+  in local
+
+beforeClosingParen :: Int
+beforeClosingParen =
+  ( 1
+    -- * not a section
+  )
+
+beforeTupleEnd :: (Int, Int)
+beforeTupleEnd =
+  ( 1
+  , 2
+    -- * not a section
+  )
+
+beforeThenElse :: Int -> Int
+beforeThenElse n =
+  if n > 0
+    -- * not a section
+    then 1
+    else
+      -- * not a section
+      0
+
+insideType :: Int
+  -- * not a section
+  -> Int
+insideType x = x
+
+data Constructors
+  = First
+  -- * not a section
+  | Second
+
+afterWhereTail :: Int
+afterWhereTail = helper
+  where
+    helper = 5
+    -- * not a section: the last line of the where block
+
+class SectionTail a where
+  sectionMethod :: a -> Int
+  -- * not a section: the last line of the class body
+
+instance SectionTail Int where
+  sectionMethod x = x
+  -- * not a section: the last line of the instance body
+
+-- * not a section: the last line of the module

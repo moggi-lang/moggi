@@ -87,6 +87,39 @@ function cacheBaseDir(): string
     return ($cwd === false ? '.' : $cwd) . '/.moggi';
 }
 
+/**
+ * Point a command run from inside a package at the workspace's cache.
+ *
+ * `cacheBaseDir()` defaults to `./.moggi`, which inside a vendored library is
+ * that library's own git checkout — `libraries/bytestring` would carry an
+ * untracked build cache after one `moggi run testsuite`. A workspace keeps its
+ * packages under a directory holding `moggi.php`, so the cache belongs at that
+ * root, where the ignored `.moggi/` already is. An explicitly set
+ * `MOGGI_CACHE_DIR` always wins, and a package compiled by an installed
+ * compiler (no `moggi.php` above it) keeps the project-local default.
+ */
+function adoptWorkspaceCacheDir(): void
+{
+    $explicit = \getenv('MOGGI_CACHE_DIR');
+    if ($explicit !== false && $explicit !== '') {
+        return;
+    }
+
+    $dir = \getcwd();
+    while ($dir !== false && $dir !== '' && $dir !== '/') {
+        if (\is_file($dir . '/moggi.php')) {
+            \putenv('MOGGI_CACHE_DIR=' . $dir . '/.moggi');
+
+            return;
+        }
+        $parent = \dirname($dir);
+        if ($parent === $dir) {
+            return;
+        }
+        $dir = $parent;
+    }
+}
+
 /** Hash of the compiler's own sources: changing the compiler drops all cache. */
 function compilerFingerprint(): string
 {
@@ -490,19 +523,22 @@ function modulePut(string $relPath, string $kind, string $key, mixed $payload, s
     ]);
     $path = modulePath($relPath, $kind, $key, $target);
     atomicWrite($path, $raw);
-    pruneModuleEntries(\dirname($path));
+    pruneModuleEntries(\dirname($path), $path);
 }
 
 /**
  * Drop all but the newest {@see MODULE_ENTRIES_KEPT} entries of one product path.
  *
- * Pruning is ordered by mtime, newest first, and the entry just written is the
- * newest, so a write never removes itself. Files another process currently holds
- * open are left alone where the platform refuses the unlink (Windows): the entry
- * survives until a later prune, which is the safe direction — a prune that runs
- * short costs disk, not a product.
+ * The entry just written is kept whatever its mtime says: file times are whole
+ * seconds, so a build that writes more entries of one product path than are kept
+ * gives several of them the same stamp, and a tie ordered by name can pick the
+ * one writer's own product — a program released to the disk and pruned out from
+ * under the same compilation. Files another process currently holds open are
+ * left alone where the platform refuses the unlink (Windows): the entry survives
+ * until a later prune, which is the safe direction — a prune that runs short
+ * costs disk, not a product.
  */
-function pruneModuleEntries(string $dir): void
+function pruneModuleEntries(string $dir, ?string $keep = null): void
 {
     $entries = @\scandir($dir);
     if ($entries === false || \count($entries) <= MODULE_ENTRIES_KEPT) {
@@ -516,7 +552,11 @@ function pruneModuleEntries(string $dir): void
         }
         $path = $dir . '/' . $entry;
         $mtime = @\filemtime($path);
-        $files[] = ['path' => $path, 'mtime' => $mtime === false ? 0 : $mtime];
+        $files[] = [
+            'path' => $path,
+            'mtime' => $mtime === false ? 0 : $mtime,
+            'keep' => $keep !== null && $path === $keep,
+        ];
     }
 
     if (\count($files) <= MODULE_ENTRIES_KEPT) {
@@ -525,7 +565,8 @@ function pruneModuleEntries(string $dir): void
 
     \usort(
         $files,
-        static fn (array $a, array $b): int => [$b['mtime'], $b['path']] <=> [$a['mtime'], $a['path']],
+        static fn (array $a, array $b): int => [$b['keep'], $b['mtime'], $b['path']]
+            <=> [$a['keep'], $a['mtime'], $a['path']],
     );
     foreach (\array_slice($files, MODULE_ENTRIES_KEPT) as $stale) {
         @\unlink($stale['path']);
@@ -621,16 +662,19 @@ function removeTree(string $dir): int
     }
 
     $count = 0;
-    $it = new \RecursiveIteratorIterator(
-        new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
-        \RecursiveIteratorIterator::CHILD_FIRST,
-    );
-    foreach ($it as $item) {
-        if ($item->isDir()) {
-            @\rmdir($item->getPathname());
-        } elseif (@\unlink($item->getPathname())) {
-            ++$count;
+    try {
+        $it = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($it as $item) {
+            if ($item->isDir()) {
+                @\rmdir($item->getPathname());
+            } elseif (@\unlink($item->getPathname())) {
+                ++$count;
+            }
         }
+    } catch (\UnexpectedValueException) {
     }
     @\rmdir($dir);
 

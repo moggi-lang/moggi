@@ -1,0 +1,11 @@
+module Main
+
+import Data.String (intercalate)
+
+-- `Data.String.intercalate` joins strings with a separator. `String` is not a
+-- list in Moggi, so the list version does not apply to it.
+main :: IO ()
+main = do
+  putStrLn (intercalate ", " ["a", "b", "c"])
+  putStrLn (intercalate "-" ["only"])
+  putStrLn (intercalate "-" [])

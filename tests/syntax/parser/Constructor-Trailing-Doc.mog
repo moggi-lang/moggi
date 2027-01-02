@@ -1,0 +1,8 @@
+module Parser.Constructor.Trailing.Doc
+
+-- | A border style with documentation on its constructors.
+data Border
+  = BorderNormal
+  | BorderCustom String String String  -- ^ corner, horizontal, vertical
+  | BorderNone
+  deriving (Show, Eq)

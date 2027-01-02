@@ -1,0 +1,4 @@
+tests/semantics/Bad-IO-PureApply.mog:8:11: type error: could not unify `String` with `IO String`
+
+   8 |   let n = length (readFile "f.txt")
+     |           ^^^^^^^^^^^^^^^^^^^^^^

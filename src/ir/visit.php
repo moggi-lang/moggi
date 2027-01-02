@@ -132,6 +132,7 @@ function mapOperandChildren(IR\Operand $operand, callable $mapChild): IR\Operand
                 $operand->handleUnboxArgs,
                 $operand->nativeSig,
                 $operand->packTrailingArg,
+                $operand->packListArgs,
             );
         })(),
         IR\ConstInt::class, IR\ConstStr::class, IR\ConstChar::class, IR\ConstDouble::class,
@@ -337,9 +338,12 @@ function moduleUsesMoggiRuntime(IR\Module $module): bool
         'exceptionDisplay#' => true,
         'exceptionShow#' => true,
         'exceptionType#' => true,
+        'exceptionBacktraceDesired#' => true,
         'exceptionClearContext#' => true,
         'exceptionContext#' => true,
         'exceptionAddContext#' => true,
+        'exceptionAddContextText#' => true,
+        'exceptionContextDisplay#' => true,
     ];
     $visitOperand = static function (IR\Operand $operand) use ($noteForeignPath, $runtimeIntrinsics, &$found): void {
         if ($operand instanceof IR\ForeignCall) {
@@ -422,7 +426,7 @@ function collectLambdaRefsInBlock(IR\Block $block, callable $isLambda): array
     $refs = [];
     walkBlock(
         $block,
-        static function (IR\Stmt $stmt) use (&$refs): void {
+        static function (IR\Stmt $stmt): void {
         },
         static function (IR\Operand $op) use (&$refs, $isLambda): void {
             if ($op instanceof IR\FnRef && $isLambda($op->name)) {
@@ -445,6 +449,9 @@ function irPatternBoundNames(IR\Pattern $pattern): array
     if ($pattern instanceof IR\PatVar) {
         return [$pattern->name];
     }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...irPatternBoundNames($pattern->pattern)];
+    }
     if ($pattern instanceof IR\PatCon) {
         $names = [];
         foreach ($pattern->args as $arg) {
@@ -465,13 +472,17 @@ function irPatternBoundNames(IR\Pattern $pattern): array
 
         return $names;
     }
-    if ($pattern instanceof IR\PatCons) {
+    if ($pattern instanceof IR\PatCons || $pattern instanceof IR\PatStringCons) {
         return [...irPatternBoundNames($pattern->head), ...irPatternBoundNames($pattern->tail)];
+    }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...irPatternBoundNames($pattern->pattern)];
     }
     if ($pattern instanceof IR\PatWild
         || $pattern instanceof IR\PatLit
         || $pattern instanceof IR\PatChar
-        || $pattern instanceof IR\PatNil) {
+        || $pattern instanceof IR\PatNil
+        || $pattern instanceof IR\PatStringNil) {
         return [];
     }
 
@@ -561,6 +572,11 @@ function freeLocalsInItems(array $items, array $bound, array &$free): void
         if ($item instanceof IR\LetStmt) {
             freeLocalsInOperand($item->value, $bound, $free);
             $bound[$item->name] = true;
+
+            continue;
+        }
+        if ($item instanceof IR\IoAssignAction) {
+            freeLocalsInItems([...$item->body->items, new IR\Ret($item->result)], $bound, $free);
 
             continue;
         }

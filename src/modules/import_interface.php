@@ -297,6 +297,24 @@ final class ImportInterface
         public readonly array $qualifiedData = [],
         /** @var array<string, array<string, array<string, mixed>>> type synonyms by import prefix */
         public readonly array $qualifiedTypeSynonyms = [],
+        /**
+         * Kinds of every type the imported modules declare, selected by the import
+         * list or not: an imported scheme is typed with constructors the list omits
+         * (`runState` mentions `StateT`), and an instance head is placed by arity.
+         *
+         * @var array<string, \Moggi\Semantics\Kinds\Kind>
+         */
+        public readonly array $importedKinds = [],
+        /**
+         * Declarations whose type name an import hides while leaving a
+         * constructor or field selector visible. They are not types in scope,
+         * but lowering and emission still need their layout.
+         *
+         * @var array<string, array<string, mixed>>
+         */
+        public readonly array $hiddenData = [],
+        /** @var array<string, array<string, mixed>> hidden data declarations needed to resolve exported data representations and instance contexts */
+        public readonly array $supportData = [],
     ) {
     }
 
@@ -502,6 +520,18 @@ final class ImportInterface
         return $env;
     }
 
+    /** @return array<string, \Moggi\Semantics\Kinds\Kind> */
+    public function importedKinds(): array
+    {
+        return $this->importedKinds;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function supportData(): array
+    {
+        return $this->supportData;
+    }
+
     /** @return array<string, array<string, mixed>> */
     public function data(): array
     {
@@ -513,6 +543,32 @@ final class ImportInterface
         }
 
         return $data;
+    }
+
+    /**
+     * Every visible data declaration plus the hidden declarations whose
+     * constructors or fields are still imported, for layout consumers only.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function dataLayout(): array
+    {
+        $layout = $this->data();
+        foreach ([$this->hiddenData, $this->supportData] as $extra) {
+            foreach ($extra as $name => $info) {
+                $key = $name;
+                if (isset($layout[$key])) {
+                    if ($layout[$key] === $info) {
+                        continue;
+                    }
+                    $key = $name . '#hidden';
+                    $info['name'] = $name;
+                }
+                $layout[$key] = $info;
+            }
+        }
+
+        return $layout;
     }
 
     /** @return array<string, array<string, array<string, mixed>>> data declarations by prefix */
@@ -738,33 +794,28 @@ final class ImportInterface
     }
 
     /**
-     * Add the facade's own types to the interface. A facade publishes the types
-     * of the module it stands for, and its importers must see them.
+     * Add data declarations reached through class-scope references to the
+     * hidden support table. They are not visible imports, but layout consumers
+     * still need their declarations.
      *
-     * @param array<string, array<string, array<string, mixed>>> $extra keyed by fact (`data`, `typeSynonyms`)
+     * @param array<string, array<string, mixed>> $types data name => declaration
      */
-    public function withExtraTypes(array $extra): self
+    public function withSupportTypes(array $types): self
     {
-        $symbols = $this->symbols;
-        foreach ($extra['data'] ?? [] as $name => $info) {
-            $existing = $symbols[$name] ?? null;
-            if ($existing?->data === null) {
-                $symbols[$name] = ($existing ?? new ImportSymbol())->withData($info);
+        $supportData = $this->supportData;
+        foreach ($types as $name => $info) {
+            if (isset($supportData[$name]) || ! \is_array($info)) {
+                continue;
             }
+            $info['hidden'] = true;
+            $supportData[$name] = $info;
         }
 
-        foreach ($extra['typeSynonyms'] ?? [] as $name => $type) {
-            $existing = $symbols[$name] ?? null;
-            if ($existing?->typeSynonym === null) {
-                $symbols[$name] = ($existing ?? new ImportSymbol())->withTypeSynonym($type);
-            }
-        }
-
-        return $this->withSymbols($symbols);
+        return $this->withSymbols($this->symbols, null, $supportData);
     }
 
     /** Copy with the one table replaced; every other region is carried unchanged. */
-    private function withSymbols(array $symbols, ?array $classScopeArity = null): self
+    private function withSymbols(array $symbols, ?array $classScopeArity = null, ?array $supportData = null): self
     {
         return new self(
             module: $this->module,
@@ -775,6 +826,9 @@ final class ImportInterface
             classScopeArity: $classScopeArity ?? $this->classScopeArity,
             qualifiedData: $this->qualifiedData,
             qualifiedTypeSynonyms: $this->qualifiedTypeSynonyms,
+            importedKinds: $this->importedKinds,
+            hiddenData: $this->hiddenData,
+            supportData: $supportData ?? $this->supportData,
         );
     }
 }

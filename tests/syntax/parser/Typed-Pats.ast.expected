@@ -1,0 +1,22 @@
+program
+  function f
+    pat_var x
+      pat_type Int
+    variable x
+  function g
+    case
+      variable y
+      alt
+        pat_lit 0
+          pat_type Int
+        integer 1
+      alt
+        pat_con Just
+          pat_var z
+            pat_type Int
+        variable z
+  function h
+    lambda
+      pat_var n
+        pat_type Int
+      variable n

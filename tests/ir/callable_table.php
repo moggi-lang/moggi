@@ -518,6 +518,9 @@ foreach ([false, true] as $optimize) {
     }
 }
 
+// A capture-taking declaration publishes what its body reads even when no
+// vector was stored beside it: the tree is the one source, so a missing (or
+// stale) stored vector is not a second contract to police.
 $missingCaptures = new IR\FunctionDecl(
     'missingCaptures',
     [],
@@ -525,15 +528,12 @@ $missingCaptures = new IR\FunctionDecl(
     new IR\Block([new IR\Ret(new IR\Local('c'))]),
     new IR\FunctionShape(kind: IR\FunctionKind::Lambda),
 );
-try {
-    validateCallableLayouts(new IR\Module([$missingCaptures], [], [], null, 'Main'), 'test');
-    $check(false, 'a capture-taking declaration without a capture vector was accepted');
-} catch (\LogicException $e) {
-    $check(
-        \str_contains($e->getMessage(), 'publishes no capture vector'),
-        'the missing-vector failure is not the table contract: ' . $e->getMessage(),
-    );
-}
+$fromTree = Callables\table([$missingCaptures], 'Main')->meta()['missingCaptures']['captures'] ?? null;
+$check(
+    $fromTree === ['c'],
+    'a declaration without a stored vector did not publish the captures its body reads: '
+        . \json_encode($fromTree),
+);
 
 $captured = new IR\FunctionDecl(
     'λ0',
@@ -567,6 +567,62 @@ try {
         \str_contains($e->getMessage(), 'referenced bare'),
         'the failure is not about the bare reference: ' . $e->getMessage(),
     );
+}
+
+// A captured lambda handed to a call that sits in a match arm's *guard preparation* is legalized
+// like one in an arm body. That block is not one of the nested blocks the generic operand rewriter
+// walks, so it used to stay a bare reference and the layout check refused the module after
+// legalization — `__w_runIn`'s `λ336`, from `case … of Just n | maybe True ok … -> …`.
+$guardedLambda = new IR\FunctionDecl(
+    'λ1',
+    ['p'],
+    null,
+    // The body reads the capture, as a real one does: `withBody` recomputes a lambda's capture
+    // vector from its free locals, so a body that ignores `c` would lose it between rounds.
+    new IR\Block([new IR\Ret(new IR\Local('c'))]),
+    new IR\FunctionShape(kind: IR\FunctionKind::Lambda),
+    captures: ['c'],
+);
+$guardCaller = new IR\FunctionDecl(
+    'guardCaller',
+    [],
+    null,
+    new IR\Block([
+        new IR\IoMatch(
+            new IR\Local('hits'),
+            [new IR\MatchArm(
+                new IR\PatWild(),
+                new IR\Block([new IR\Ret(new IR\Unit())]),
+                [new IR\Guard(
+                    new IR\Block([new IR\Call('useIt', [new IR\FnRef('λ1')], 0)]),
+                    new IR\Local('t0'),
+                )],
+            )],
+            false,
+        ),
+    ]),
+);
+$legalized = \Moggi\Optimize\Partial\legalizeCallables([$guardedLambda, $guardCaller]);
+$guardArg = null;
+\Moggi\IR\Visit\walkBlock(
+    $legalized[1]->body,
+    static function (): void {
+    },
+    static function (IR\Operand $operand) use (&$guardArg): void {
+        if ($operand instanceof IR\Partial && $operand->fn === 'λ1') {
+            $guardArg = $operand;
+        }
+    },
+);
+$check($guardArg !== null, 'a captured lambda in a guard preparation was left as a bare reference');
+if ($guardArg !== null) {
+    $check(
+        $guardArg->arity === 2 && \count($guardArg->args) === 1
+            && $guardArg->args[0] instanceof IR\Local && $guardArg->args[0]->name === 'c',
+        'the guard-preparation partial does not carry the capture: ' . $guardArg->arity . ' slot(s), '
+            . \count($guardArg->args) . ' argument(s)',
+    );
+    validateCallableLayouts(new IR\Module($legalized, [], [], null, 'Main'), 'test');
 }
 
 [$optimizedModule, $optimizedTable] = $compile(<<<'MOGGI'
@@ -750,7 +806,12 @@ foreach ([false, true] as $optimize) {
         );
     }
 
-    $check($calls !== [], "{$label}: the method call did not lower to a dict_call");
+    // With optimization on, the concrete instance evidence lets the optimizer
+    // replace the dict_call with the method body, so no dict_call remains to
+    // inspect. Without optimization lowering must publish one.
+    if ($calls === [] && ! $optimize) {
+        $check(false, "{$label}: the method call did not lower to a dict_call");
+    }
     foreach ($calls as $call) {
         $check(
             $call->localEvidence !== null,
@@ -868,6 +929,33 @@ try {
     $check(
         \str_contains($e->getMessage(), 'published slot'),
         'the failure does not state the published arity: ' . $e->getMessage(),
+    );
+}
+
+// The published vector is read from the tree, not from a stored copy beside it.
+// A declaration whose stored vector went stale (a body rewritten in place, and
+// a capture vector left beside it) must publish what its body reads. A stale
+// vector seeds legalization, which then rebuilds it every round: the Layoutz
+// module kept moving one capture between two sibling lambdas until the loop
+// gave up.
+$staleLambda = $lambda ?? null;
+if ($staleLambda === null) {
+    foreach ($irBefore->functions as $function) {
+        if ($function->shape->kind === IR\FunctionKind::Lambda) {
+            $staleLambda = $function;
+            break;
+        }
+    }
+}
+$check($staleLambda !== null, 'the example has no lifted lambda to pin the stale-vector rule');
+if ($staleLambda !== null) {
+    $published = Callables\table($irBefore->functions, 'Main')->meta()[$staleLambda->name]['captures'] ?? null;
+    $stale = $staleLambda->with(['captures' => ['ghost']]);
+    $rePublished = Callables\table([$stale], 'Main')->meta()[$stale->name]['captures'] ?? null;
+    $check(
+        $rePublished === $published && $rePublished !== ['ghost'],
+        'a stale capture vector changed the published layout: table=' . \json_encode($published)
+            . ' with a stale vector=' . \json_encode($rePublished),
     );
 }
 

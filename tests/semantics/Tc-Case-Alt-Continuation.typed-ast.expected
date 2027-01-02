@@ -1,0 +1,54 @@
+program
+  function pick :: Maybe Int -> Int
+    pat_var m
+    where
+      case
+        variable m
+        alt
+          pat_con Just
+            pat_var e
+          case
+            apply
+              apply
+                variable wrap
+                evidence_ref Num Int module=Data.Num
+              variable e
+            alt
+              pat_con Just
+                pat_var r
+              guards
+                guarded
+                  guard
+                    apply
+                      apply
+                        evidence_method Ord.> evidence= nullary=0
+                          instance Int module=Data.Ord
+                        variable r
+                      integer 0
+                  variable r
+            alt
+              pat_con Just
+                pat_wild _
+              integer 1
+            alt
+              pat_con Nothing
+              integer 0
+        alt
+          pat_con Nothing
+          integer -1
+      binding
+        pat_var wrap
+        lambda
+          pat_var __ev_dict0
+          lambda
+            pat_var e
+            apply
+              constructor_ref Just
+              apply
+                apply
+                  evidence_method Num.+ evidence=__ev_dict0 nullary=0
+                  variable e
+                apply
+                  evidence_method Num.fromInteger evidence=__ev_dict0 nullary=0
+                  intrinsic intToInteger#
+                    integer 1

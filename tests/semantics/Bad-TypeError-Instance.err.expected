@@ -1,0 +1,5 @@
+tests/semantics/Bad-TypeError-Instance.mog:20:7: type error: C Int is forbidden
+use C Bool instead
+
+  20 | bad = useInt
+     |       ^^^^^^

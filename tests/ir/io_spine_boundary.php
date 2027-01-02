@@ -5,13 +5,12 @@
  *
  * Ten construct families lower from checked terms and refuse a site their record does not plan.
  * A statement inside a `do` block is not one of them: the checker decides what each statement *is*
- * (value, sequence, `case`, deferred action, or an expression whose value is the action) and
- * publishes that on the expression; `src/ir/lower_io.php` executes the decision, and the only thing
- * still its own is the deferred lowering a `let`-bound action needs at its use site. The note at the
- * top of that file says so, and names the mechanisms deleted to keep it honest: the `let`-action fold
- * lookahead, the `try`/`catch` recovery, and the post-publication `IoAction` construction.
+ * (value, sequence, `case`, or an expression whose value is the action) and publishes that on the
+ * expression; `src/ir/lower_io.php` executes the decision. The note at the top of that file names
+ * the mechanisms deleted to keep it honest: the `let`-action fold lookahead, the `try`/`catch`
+ * recovery, and the post-publication `IoAction` construction.
  *
- * A boundary is only worth the name if it cannot grow quietly, so this case pins six things and fails
+ * A boundary is only worth the name if it cannot grow quietly, so this case pins five things and fails
  * the moment any of them changes without the boundary being revisited:
  *
  * 1. **The statement classes.** `src/syntax/ast_types.php` declares exactly the pinned `Io*` family,
@@ -29,9 +28,7 @@
  *    `catch` turns a validator exception into a report and is pinned as the one allowed site.
  * 5. **The construction.** Nothing under `src/ir/` builds an `Io*` syntax node: a tree built after
  *    publication was never checked, so lowering reading it would read a tree the checker never saw.
- * 6. **The store.** The identity-keyed write to `LowerCtx::$ioActionStore` happens in `lower_io.php`
- *    and nowhere else, so the deferred-lowering remainder cannot spread while it stands.
- * 7. **The producer's reach.** An `Io*` syntax node is constructed in exactly one file — the IO
+ * 6. **The producer's reach.** An `Io*` syntax node is constructed in exactly one file — the IO
  *    normalizer — and that normalizer has exactly one caller. Together with the gate the note states
  *    (a body is normalized only when its declared type returns IO, and that same predicate sends the
  *    body to the spine), this is why no legal program can hand `lowerExpr()` an `Io*` node and hit
@@ -61,21 +58,24 @@ $relativeToSrc = static fn (string $path): string => \str_starts_with($canonical
     : $canonical($path);
 
 /** The IO node classes in the AST, and the only file that may read each family beyond them. */
-$statementClasses = ['IoAction', 'IoBind', 'IoCase', 'IoExpr', 'IoLet', 'IoLetAction', 'IoPure', 'IoSequence'];
+$statementClasses = ['IoAction', 'IoBind', 'IoCase', 'IoExpr', 'IoLet', 'IoPure', 'IoSequence'];
 /** The expression classes that carry the published form: the four shapes a statement/body can be. */
 $formCarriers = ['IoAction', 'IoCase', 'IoPure', 'IoSequence'];
 $readers = [
     // The spine reads every statement class, plus the marker that says a form may be published on
     // the node. It no longer names `IoPure`: the forms decide, not the classes.
-    'lower_io.php' => ['IoAction', 'IoBind', 'IoCase', 'IoExpr', 'IoLet', 'IoLetAction', 'IoSequence', 'IoStatementExpression'],
+    'lower_io.php' => ['IoAction', 'IoBind', 'IoCase', 'IoExpr', 'IoLet', 'IoSequence', 'IoStatementExpression'],
     // A `case` in expression position keeps its own lowering shape here; the boxes it hands out are
-    // taken as the expressions they are, so no `IoAction` is named any more.
-    'lower_expr.php' => ['IoCase'],
+    // taken as the expressions they are, so no `IoAction` is named any more. The marker is named by
+    // the value arm, which boxes an `IO` expression wherever it sits.
+    'lower_expr.php' => ['IoCase', 'IoStatementExpression'],
+    // Capture analyses read the same classes to collect the names a `do` block binds for later
+    // statements, and the names free in each statement; they do not lower the statements themselves.
+    'free_vars_structure.php' => ['IoBind', 'IoLet', 'IoSequence'],
+    'lower.php' => ['IoBind', 'IoLet', 'IoSequence'],
 ];
 /** `catch (` sites under `src/ir/`: the validator's report wrapper, and no lowering recovery. */
 $catchSites = ['validate.php'];
-/** Every file that mentions the action store at all (declaration, lifecycle, the spine). */
-$storeFiles = ['ir/lower.php', 'ir/lower_io.php', 'ir/types.php'];
 
 // 1. The AST's IO family, as declared, and the classes that publish a form.
 $ast = (string) \file_get_contents($root . '/src/syntax/ast_types.php');
@@ -170,7 +170,7 @@ $assert(
 \preg_match('/enum IoStatementKind: string\r?\n\{(.*?)\r?\n\}/s', (string) \file_get_contents($root . '/src/ir/types.php'), $kindBlock);
 \preg_match_all('/^    case ([A-Za-z]+) = /m', $kindBlock[1] ?? '', $kindCases);
 $kinds = $kindCases[1];
-$expectedKinds = ['Let', 'LetAction', 'Bind', 'Expr'];
+$expectedKinds = ['Let', 'Bind', 'Expr'];
 // A Windows checkout is CRLF, so the pinned block delimiter is exercised against the same file
 // with CRLF line endings. This is the branch CI cannot otherwise reach on a LF host.
 $crlfTypes = \str_replace("\r\n", "\n", (string) \file_get_contents($root . '/src/ir/types.php'));
@@ -191,7 +191,8 @@ $assert(
 \preg_match_all('/IoStatementKind::([A-Za-z]+)/', (string) \file_get_contents($root . '/src/semantics/io_escape.php'), $kindUses);
 $assignments = $kindUses[1];
 $assert(
-    \array_values(\array_unique($assignments)) === $expectedKinds && \count($assignments) === 4,
+    \array_values(\array_unique($assignments)) === $expectedKinds
+        && \count($assignments) === \count($expectedKinds),
     'the disposition is assigned [' . \implode(', ', $assignments) . '] in `semantics/io_escape.php`,'
         . ' pinned one per kind [' . \implode(', ', $expectedKinds) . '] — the producer classifies each'
         . ' statement once, where the statement list is walked',
@@ -312,65 +313,8 @@ $assert(
         . ' gate would have to hold',
 );
 
-// 4. The store: one identity-keyed writer, and the lifecycle files that carry it.
-$actualStore = [];
-$iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS));
-foreach ($iterator as $file) {
-    if (! $file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
-        continue;
-    }
-    if (\str_contains((string) \file_get_contents($file->getPathname()), 'ioActionStore')) {
-        $actualStore[] = $relativeToSrc($file->getPathname());
-    }
-}
-\sort($actualStore);
-$expectedStore = $storeFiles;
-\sort($expectedStore);
-$assert(
-    $actualStore === $expectedStore,
-    'the action store is mentioned in an unexpected place: found [' . \implode(', ', $actualStore)
-        . '], pinned [' . \implode(', ', $expectedStore) . '] — the store is the boundary\'s deferred-'
-        . 'lowering cache, so a new reader or writer widens it; record it here and in the note',
-);
-
-// The key itself: the store is keyed by the binder identity the checker allocates (the pattern
-// term's `binder`) and read by the use's (`CheckedVariable::$binder`), so a spelling can never be a
-// key again. Both expressions are pinned rather than the fact that some index exists.
-$keyExpressions = [];
-foreach ($expectedStore as $relative) {
-    $body = (string) \file_get_contents($root . '/src/' . $relative);
-    \preg_match_all('/ioActionStore\[([^\]]*)\]/', $body, $matches);
-    foreach ($matches[1] as $key) {
-        $keyExpressions[\trim($key)] = true;
-    }
-}
-$keys = \array_keys($keyExpressions);
-\sort($keys);
-$expectedKeys = ['$binder', '$term->binder'];
-\sort($expectedKeys);
-$assert(
-    $keys === $expectedKeys,
-    'the action store is indexed by something other than a binder identity: found ['
-        . \implode(', ', $keys) . '], pinned [' . \implode(', ', $expectedKeys) . '] — a name key is '
-        . 'the defect this register exists to prevent; a new identity expression is fine, but it has '
-        . 'to be recorded here and in the note',
-);
-
-$writers = [];
-foreach (\glob($irDir . '/*.php') ?: [] as $path) {
-    if (\preg_match('/ioActionStore\[\$binder\]\s*=/', (string) \file_get_contents($path)) === 1) {
-        $writers[] = \basename($path);
-    }
-}
-$assert(
-    $writers === ['lower_io.php'],
-    'the identity-keyed action-store write left the spine: [' . \implode(', ', $writers)
-        . '] — the store is written where a `do` statement binds an action, and nowhere else',
-);
-
 echo 'IO spine boundary tests passed (' . \count($declaredClasses) . ' statement classes, '
     . \count($declaredCarriers) . ' form carriers, 1 form producer, ' . \count($actualReaders)
     . ' readers, ' . \count($actualCatch) . ' catch site, ' . \count($astConstructors)
     . ' node constructor(s) [' . \implode(', ', $astConstructors) . '], '
-    . \count($normalizerCallers) . ' normalizer caller, '
-    . \count($writers) . ' store writer, keys [' . \implode(', ', $keys) . "])\n";
+    . \count($normalizerCallers) . " normalizer caller)\n";

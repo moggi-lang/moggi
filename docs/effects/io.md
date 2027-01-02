@@ -70,7 +70,7 @@ This compiles and runs; the `42` is discarded. `main :: IO a` is accepted for an
 `a`, so a function can return a value nobody reads.
 
 A `main` of a non-`IO` type is not rejected, but it is not an entry point
-either — `moggi run` reports that there is nothing to run:
+either — `moggi compile` reports that there is nothing to run:
 
 ```text
 error: no entry `main` found to run
@@ -234,13 +234,17 @@ root ([Standard library](../stdlib.md)).
 
 * **Concurrency is host threads.** `Control.Concurrent` provides `forkIO`,
   `MVar`, `Chan`, `QSem` and `QSemN`, and the JVM, .NET and PHP runtimes each
-  back them with a real OS thread. `throwTo` and `killThread` exist but can only
-  target the calling thread: there is no cross-thread asynchronous delivery.
-  The `mask` family is the identity and `getMaskingState` is always `Unmasked`
-  for the same reason. Descriptor and STM waiting (`threadWaitRead`,
-  `threadWaitWrite` and their STM forms) have `base`'s signatures but report
-  that the runtime has neither. `IORef` remains non-atomic; use an `MVar` where
-  two threads share a cell.
+  back them with a real OS thread. `throwTo` and `killThread` reach a thread that
+  is waiting inside `atomically`: it wakes with the exception instead of the
+  commit it was waiting for. A thread that is not waiting keeps running, because
+  compiled code has no other point at which it could be interrupted. The `mask`
+  family is the identity and `getMaskingState` is always `Unmasked` for the same
+  reason. Descriptor waiting (`threadWaitRead`, `threadWaitWrite`
+  and their STM forms) has `base`'s signatures but reports that the runtime has
+  no descriptor readiness. Transactions live in the `stm` package
+  (`Control.Concurrent.STM`); what differs from GHC's is in
+  [differences to Haskell](../differences-to-haskell.md). `IORef` remains
+  non-atomic; use an `MVar` or a `TVar` where two threads share a cell.
 * **No `IO` in data**, as above. If a computation must be passed around, pass a
   function returning `IO`.
 * **No lifting between `ST` and `IO` except `stToIO`.** An `IO` action cannot be

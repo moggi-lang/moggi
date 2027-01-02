@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: dotnet
+
 /**
  * What a whole-program strip removes, judged on the artifacts rather than on a program's output.
  *
@@ -103,6 +105,10 @@ $units = [
         'untouched' => 'Moggi/Util.il',
     ],
 ];
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() === null) {
+    echo "skipping dotnet reachability checks: the dotnet SDK is not installed\n";
+    unset($units['dotnet']);
+}
 
 try {
     foreach ($units as $backend => $files) {

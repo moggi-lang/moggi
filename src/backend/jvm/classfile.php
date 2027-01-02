@@ -561,6 +561,11 @@ final class CodeBuilder
         $this->opcode(0xbe, 0);
     }
 
+    public function iaload(): void
+    {
+        $this->opcode(0x2e, -1);
+    }
+
     public function aaload(): void
     {
         $this->opcode(0x32, -1);

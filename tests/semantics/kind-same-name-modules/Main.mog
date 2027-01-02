@@ -1,0 +1,17 @@
+module Main where
+
+-- Both modules above declare `Product` at different kinds. Importing the
+-- ternary one plainly and the unary one only qualified must still answer
+-- `Product f g` with the ternary declaration: the qualified import is not a
+-- source of unqualified names and must not overwrite what the plain import
+-- brought in.
+import Unary qualified as Unary
+import Ternary
+
+main :: IO ()
+main = do
+  let p = mkProduct (Just (1 :: Int)) (Just 2)
+  case getProduct p of
+    (Just a, _) -> putStrLn (show a)
+    _ -> putStrLn "nothing"
+  putStrLn (show (Unary.unaryOf Unary.unaryProduct))

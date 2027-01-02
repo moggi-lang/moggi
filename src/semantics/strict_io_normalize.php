@@ -3,15 +3,18 @@
 namespace Moggi\Semantics\StrictIoNormalize;
 
 use Moggi\Syntax\Ast;
+use Moggi\Semantics\TypeExpr\TArrow;
 
 use function Moggi\Semantics\IntrinsicRegistry\ioPrimopRole;
 use function Moggi\Semantics\IoBoundary\functionReturnsIo;
-use function Moggi\Semantics\IoBoundary\hasLeadingArrow;
 use function Moggi\Semantics\IoBoundary\ioBindParts;
+use function Moggi\Semantics\IoBoundary\ioThenParts;
 use function Moggi\Semantics\IoBoundary\isIoMethodWithRole;
 use function Moggi\Semantics\IoBoundary\isIoCheckedType;
 use function Moggi\Semantics\IoBoundary\stripConstraints;
 use function Moggi\Semantics\Kernel\pureRole;
+use function Moggi\Semantics\Types\internalTypeToAstNode;
+use function Moggi\Semantics\Types\peelForalls;
 
 /**
  * Normalize typed IO expressions into explicit strict sequencing before IR.
@@ -52,14 +55,12 @@ function normalize(Ast\Program $program): Ast\Program
  */
 function etaExpandIoBinding(Ast\FunctionDecl $item): void
 {
-    if ($item->params !== []
-        || ! hasLeadingArrow($item->type)
-        || ! functionReturnsIo($item->type)
-    ) {
+    $arity = arrowArity($item->type);
+    if ($arity === 0 || ! functionReturnsIo($item->type) || \count($item->params) >= $arity) {
         return;
     }
 
-    $params = [];
+    $params = $item->params;
     $body = $item->body;
     while ($body instanceof Ast\Lambda) {
         foreach ($body->params as $param) {
@@ -68,18 +69,59 @@ function etaExpandIoBinding(Ast\FunctionDecl $item): void
         $body = $body->body;
     }
 
-    while (\count($params) < arrowArity($item->type)) {
+    while (\count($params) < $arity) {
         $name = '__eta' . (\count($params) + 1);
         $pattern = new Ast\PatVar($name, $item->line, $item->col, $item->endCol);
         $params[] = $pattern;
-        $body = new Ast\Apply(
+        $body = applyEtaArgument(
             $body,
             new Ast\Variable($name, $item->line, $item->col, $item->endCol),
+            $item,
         );
     }
 
     $item->params = $params;
     $item->body = $body;
+}
+
+/**
+ * Apply an eta-expansion argument below the scopes that bind names.
+ *
+ * `f x = body where ...` expands to `f x __eta = (body __eta) where ...`,
+ * not `(body where ...) __eta`: the latter hides the `where` from IO
+ * normalization, so action bindings in it lower as eager pure lets.
+ */
+function applyEtaArgument(
+    Ast\AstNode $body,
+    Ast\AstNode $argument,
+    Ast\AstNode $location,
+): Ast\AstNode {
+    if ($body instanceof Ast\Where) {
+        $body->expr = applyEtaArgument($body->expr, $argument, $location);
+
+        return $body;
+    }
+
+    if ($body instanceof Ast\LetExpr) {
+        $body->body = applyEtaArgument($body->body, $argument, $location);
+
+        return $body;
+    }
+
+    $apply = new Ast\Apply(
+        $body,
+        $argument,
+        $location->line,
+        $location->col,
+        $location->endCol,
+    );
+    $type = $body->inferredInternalType;
+    if ($type !== null && ($type = peelForalls($type)) instanceof TArrow) {
+        $apply->inferredInternalType = $type->to;
+        $apply->inferredType = internalTypeToAstNode($type->to);
+    }
+
+    return $apply;
 }
 
 /** Number of leading arrows in a type, ignoring its constraints. */
@@ -97,6 +139,10 @@ function arrowArity(?Ast\TypeNode $type): int
 
 function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
+    if ($expr instanceof Ast\IoStatementExpression) {
+        return $expr;
+    }
+
     if ($expr instanceof Ast\TypeAsc) {
         $inner = normalizeIoBody($expr->expr, $counter);
         if ($inner->line === 0 && $expr->line > 0) {
@@ -109,6 +155,14 @@ function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
     $bind = ioBindParts($expr);
     if ($bind !== null) {
         return ioBindToSequence($bind['left'], $bind['right'], $counter);
+    }
+
+    $then = ioThenParts($expr);
+    if ($then !== null) {
+        return new Ast\IoSequence([
+            ...ioBodyAsStmts(normalizeIoBody($then['left'], $counter)),
+            ...ioBodyAsStmts(normalizeIoBody($then['right'], $counter)),
+        ], $expr->line, $expr->col, $expr->endCol);
     }
 
     if ($expr instanceof Ast\IntrinsicCall && ioPrimopRole($expr->name) === 'io-bind' && \count($expr->args) === 2) {
@@ -169,39 +223,32 @@ function normalizeIoBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
         );
     }
 
-    return new Ast\IoAction(normalizePureExpr($expr, $counter), $expr->line, $expr->col, $expr->endCol);
+    return new Ast\IoAction(normalizePureExprBody($expr, $counter), $expr->line, $expr->col, $expr->endCol);
 }
 
 /**
  * Sequence a `let`/`where` group in front of the IO body it scopes.
  *
  * A `where` on an IO body used to normalize its bindings and then drop them,
- * leaving every reference in the body unresolved in IR. A pure binding becomes
- * an `IoLet` and an IO-typed one an `IoLetAction`, which is what a `let` in the
- * same position already produced.
+ * leaving every reference in the body unresolved in IR. The bindings go in front
+ * of the body as one `IoLet` group, whether their values are pure or actions: a
+ * `let`-bound action is a value, as it is in Haskell.
  *
  * @param list<Ast\Binding> $bindings
  */
 function normalizeIoBindings(array $bindings, Ast\AstNode $bodyExpr, Ast\AstNode $location, int &$counter): Ast\AstNode
 {
     $stmts = [];
-    $pureBindings = [];
+    $groupBindings = [];
     foreach ($bindings as $binding) {
-        if (exprHasIoType($binding->value)) {
-            $stmts[] = new Ast\IoLetAction(
-                $binding->pattern,
-                normalizeIoBody($binding->value, $counter),
-            );
-
-            continue;
-        }
-
-        $binding->value = normalizePureExpr($binding->value, $counter);
-        $pureBindings[] = $binding;
+        $binding->value = exprHasIoType($binding->value)
+            ? normalizeIoBody($binding->value, $counter)
+            : normalizePureExpr($binding->value, $counter);
+        $groupBindings[] = $binding;
     }
 
-    if ($pureBindings !== []) {
-        $stmts[] = new Ast\IoLet($pureBindings);
+    if ($groupBindings !== []) {
+        $stmts[] = new Ast\IoLet($groupBindings);
     }
 
     $body = normalizeIoBody($bodyExpr, $counter);
@@ -260,9 +307,19 @@ function ioBodyAsStmts(Ast\AstNode $body): array
 
 function normalizePureExpr(Ast\AstNode $expr, int &$counter): Ast\AstNode
 {
+    if (exprHasIoType($expr) && ! $expr instanceof Ast\IoStatementExpression) {
+        return normalizeIoBody($expr, $counter);
+    }
+
+    return normalizePureExprBody($expr, $counter);
+}
+
+/** The expression's own shape, with its subterms normalised where they sit. */
+function normalizePureExprBody(Ast\AstNode $expr, int &$counter): Ast\AstNode
+{
     return match ($expr::class) {
         Ast\Apply::class => (function () use ($expr, &$counter): Ast\AstNode {
-            $expr->function = normalizePureExpr($expr->function, $counter);
+            $expr->function = normalizePureExprBody($expr->function, $counter);
             $expr->argument = normalizePureExpr($expr->argument, $counter);
 
             return $expr;

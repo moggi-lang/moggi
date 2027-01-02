@@ -33,8 +33,8 @@ try {
         "module App (main) where\n\nmain :: IO ()\nmain = putStrLn \"hello, world\"\n",
     );
 
-    $ran = runCompiledProcess([PHP_BINARY, $root . '/moggi.php', 'run', $work . '/src/App.mog'], 120, $env, $root);
-    $assert(($ran['exitCode'] ?? 1) === 0, 'running an entry module not called `Main` failed: ' . \trim($ran['stderr']));
+    $ran = compileAndRun([PHP_BINARY, $root . '/moggi.php'], $work . '/src/App.mog', [], 120, $env, $root);
+    $assert(($ran['exitCode'] ?? 1) === 0, 'compiling and running an entry module not called `Main` failed: ' . \trim($ran['stderr']));
     $assert(\str_contains($ran['stdout'], 'hello, world'), 'the named entry module did not run: ' . $ran['stdout']);
 
     $positive = $work . '/pkg';

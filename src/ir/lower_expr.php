@@ -28,6 +28,7 @@ use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\Modules\intrinsicNameFor;
 use function Moggi\Modules\isQualifiedSymbol;
 use function Moggi\Semantics\Exhaustiveness\guardIsConstantTrue;
+use function Moggi\Semantics\IntrinsicRegistry\ioPrimopRole;
 use function Moggi\Semantics\IntrinsicRegistry\isIoExceptionPrimop;
 use function Moggi\Semantics\IntrinsicRegistry\isShortCircuitPrimop;
 use function Moggi\Semantics\IntrinsicRegistry\primopForPublicOperator;
@@ -64,6 +65,10 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
 {
     $expr = materializeSite($expr, $ctx);
 
+    if ($expr instanceof Ast\IoStatementExpression) {
+        return lowerIoActionToBox($expr, $ctx);
+    }
+
     return match ($expr::class) {
         Ast\IntegerLit::class,
         Ast\DoubleLit::class,
@@ -86,14 +91,19 @@ function lowerExpr(Ast\AstNode $expr, LowerCtx $ctx): Operand
                     );
             }
 
+            $origin = crossModuleOrigin($expr, $ctx);
+            if ($origin !== null) {
+                return new FnRef($origin);
+            }
+
             $binding = $ctx->env[$expr->name] ?? null;
             if ($binding !== null) {
                 return $binding;
             }
 
-            $origin = crossModuleOrigin($expr, $ctx);
-            if ($origin !== null) {
-                return new FnRef($origin);
+            $local = $ctx->entries[$expr->name] ?? null;
+            if ($local !== null) {
+                return $local;
             }
 
             return new FnRef($expr->name);
@@ -276,12 +286,17 @@ function lowerVariable(Ast\Variable $expr, LowerCtx $ctx): Operand
         return lowerIntrinsicValue($intrinsic, [], $expr, $ctx);
     }
 
-    $deferred = ioDeferredActionValue($expr, $ctx);
-    if ($deferred !== null) {
-        return $deferred;
+    $operand = variableOperand($expr, $ctx);
+    if ($operand instanceof FnRef && functionArityFor($operand->name, $ctx) === 0) {
+        return lowerCall(
+            $operand->name,
+            [],
+            $ctx,
+            srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile),
+        );
     }
 
-    return variableOperand($expr, $ctx);
+    return $operand;
 }
 
 /**
@@ -317,13 +332,27 @@ function variableOperand(Ast\Variable $expr, LowerCtx $ctx): Operand
         return new FnRef($origin);
     }
 
-    return $ctx->env[$expr->name]
-        ?? throw new \RuntimeException(\sprintf(
-            'undefined variable `%s` in IR lowering (`%s::%s`)',
-            $expr->name,
-            $ctx->moduleName,
-            $ctx->functionName,
-        ));
+    $binding = $ctx->env[$expr->name] ?? null;
+    if ($binding !== null) {
+        return $binding;
+    }
+
+    $local = $ctx->entries[$expr->name] ?? null;
+    if ($local !== null) {
+        return $local;
+    }
+
+    if ($expr->resolvedOrigin !== null) {
+        return new FnRef($expr->name);
+    }
+
+    throw new \RuntimeException(\sprintf(
+        'undefined variable `%s` in IR lowering (`%s::%s`, line %d)',
+        $expr->name,
+        $ctx->moduleName,
+        $ctx->functionName,
+        $expr->line,
+    ));
 }
 
 /**
@@ -376,6 +405,7 @@ function foreignCallOperand(CheckedForeignCall $term, array $args): ForeignCall
         handleUnboxArgs: $term->handleUnboxArgs,
         nativeSig: $term->nativeSig,
         packTrailingArg: $term->packTrailingArg,
+        packListArgs: $term->packListArgs,
     );
 }
 
@@ -637,6 +667,11 @@ function lowerInfix(Ast\Infix $expr, LowerCtx $ctx): Operand
     $args = [lowerExpr($expr->left, $ctx), lowerExpr($expr->right, $ctx)];
     $infixLoc = srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile);
 
+    $local = $ctx->env[$expr->operator] ?? null;
+    if ($local !== null) {
+        return applyToValue($local, $args, $ctx, $infixLoc);
+    }
+
     $named = lowerNamedApply($expr->operator, $args, $ctx, $infixLoc);
     if ($named !== null) {
         return $named;
@@ -647,8 +682,11 @@ function lowerInfix(Ast\Infix $expr, LowerCtx $ctx): Operand
     }
 
     throw new \RuntimeException(\sprintf(
-        'operator `%s` reached IR lowering with no instance',
+        'operator `%s` reached IR lowering with no instance (`%s::%s`, line %d)',
         $expr->operator,
+        $ctx->moduleName,
+        $ctx->functionName,
+        $expr->line,
     ));
 }
 
@@ -866,11 +904,19 @@ function lowerIntrinsicValue(string $name, array $astArgs, Ast\AstNode $node, Lo
                 $args[] = new Local($param);
             }
 
-            return new Intrinsic(
-                $name,
-                $args,
-                srcLocFromAst($node, $ctx->moduleName, $fnCtx->functionName, $ctx->sourceFile),
-            );
+            $loc = srcLocFromAst($node, $ctx->moduleName, $fnCtx->functionName, $ctx->sourceFile);
+            $role = ioPrimopRole($name);
+            if ($role === 'io-action' || $role === 'io-mfix' || $role === 'io-pure') {
+                $items = $fnCtx->items;
+                $fnCtx->items = [];
+                $value = $role === 'io-pure'
+                    ? ($args[0] ?? new Unit())
+                    : new Intrinsic($name, $args, $loc);
+
+                return emitActionBox($node, $items, $value, $fnCtx);
+            }
+
+            return new Intrinsic($name, $args, $loc);
         },
         $node,
         $ctx,
@@ -1116,7 +1162,7 @@ function applyCalleeName(Ast\AstNode $expr, LowerCtx $ctx): ?string
                 return $origin;
             }
 
-            $binding = $ctx->env[$expr->name] ?? null;
+            $binding = $ctx->env[$expr->name] ?? $ctx->entries[$expr->name] ?? null;
             if ($binding instanceof FnRef) {
                 return $binding->name;
             }
@@ -1136,7 +1182,7 @@ function crossModuleOrigin(Ast\Variable|Ast\OperatorRef $expr, LowerCtx $ctx): ?
     $origin = $expr->resolvedOrigin;
     $term = siteTerm($expr, $ctx);
     $bound = $term instanceof CheckedVariable && $term->binder !== null;
-    if (! $expr->declarationScoped || $origin === null || $bound || $ctx->moduleName === '') {
+    if ($origin === null || $bound || $ctx->moduleName === '') {
         return null;
     }
 
@@ -1290,7 +1336,7 @@ function lowerNamedLambda(
 ): FnRef {
     $captureSlots = \array_values(\array_filter(
         $captures,
-        static fn (string $free): bool => ! (($ctx->env[$free] ?? null) instanceof FnRef),
+        static fn (string $free): bool => isset($ctx->env[$free]) && ! ($ctx->env[$free] instanceof FnRef),
     ));
 
     $srcLoc = $origin === null
@@ -1305,6 +1351,15 @@ function lowerNamedLambda(
         $fnCtx->stmtSrcLoc = $srcLoc;
     }
 
+    foreach ($ctx->env as $free => $operand) {
+        if (isset($fnCtx->env[$free]) || ! ($operand instanceof FnRef)) {
+            continue;
+        }
+        if ($operand->name === $free) {
+            $fnCtx->env[$free] = $operand;
+        }
+    }
+
     foreach ($captures as $free) {
         if (isset($ctx->env[$free])) {
             $fnCtx->env[$free] = $ctx->env[$free];
@@ -1313,6 +1368,18 @@ function lowerNamedLambda(
 
     $tail = $body($fnCtx);
     $fnCtx->items[] = new Ret($tail);
+
+    $bound = \array_fill_keys($paramNames, true);
+    foreach ($captureSlots as $capture) {
+        $bound[$capture] = true;
+    }
+    foreach (\Moggi\IR\Visit\freeLocalsInBlock(new Block($fnCtx->items), $bound) as $freeLocal) {
+        if (! isset($captureSlots[$freeLocal])) {
+            $captureSlots[] = $freeLocal;
+        }
+        $bound[$freeLocal] = true;
+    }
+    $captureSlots = \array_values(\array_unique($captureSlots));
     $ctx->state->functions[] = new FunctionDecl(
         $name,
         $paramNames,
@@ -1330,12 +1397,20 @@ function lowerNamedLambda(
 
 function lowerNamedNullary(string $name, Ast\AstNode $body, LowerCtx $ctx, FunctionKind $kind): FnRef
 {
+    $returnsIo = $body instanceof Ast\IoStatementExpression || astExprReturnsIo($body);
+    if ($returnsIo) {
+        $ctx->actionReturningEntries[$name] = true;
+        unset($ctx->workers[$name]);
+    }
+
     return lowerNamedLambda(
         $name,
         [],
         freeVarsExpr($body, [], evidenceParameterFromTerms($ctx), $ctx->terms),
         $body,
-        static fn (LowerCtx $fnCtx): Operand => lowerExpr($body, $fnCtx),
+        static fn (LowerCtx $fnCtx): Operand => $returnsIo
+            ? lowerActionValueToBox($body, $fnCtx)
+            : lowerExpr($body, $fnCtx),
         $ctx,
         $kind,
     );
@@ -1439,7 +1514,25 @@ function lowerBindingGroups(CheckedLetGroup $term, LowerCtx $ctx): void
                 throw new \RuntimeException("checked structure #{$bindingId} does not name a binding");
             }
             [$rhs] = peelBindingAnnotation($binding->value);
-            bindPatternWithViews($binding->pattern, lowerExpr($rhs, $ctx), $ctx);
+            $value = lowerExpr($rhs, $ctx);
+            $site = plannedPattern($binding->pattern, $ctx);
+            if ($value instanceof FnRef
+                && functionArityFor($value->name, $ctx) === 0
+                && $site->shape === PatternShape::Var
+                && $site->name !== null
+            ) {
+                $ctx->entries[$site->name] = $value;
+                $ctx->env[$site->name] = $value;
+                if ($site->binder !== null) {
+                    $ctx->binders[$site->binder] = $value;
+                }
+
+                continue;
+            }
+            bindPatternWithViews($binding->pattern, $value, $ctx);
+            if ($value instanceof FnRef && $site->shape === PatternShape::Var && $site->name !== null) {
+                $ctx->entries[$site->name] = $value;
+            }
         }
     }
 }
@@ -1481,6 +1574,11 @@ function lowerRecursiveBindings(array $bindingIds, LowerCtx $ctx): void
             $ctx->functionArity[$fnName] = 0;
         }
         $ctx->env[$name] = new FnRef($fnName);
+        $ctx->entries[$name] = $ctx->env[$name];
+        if ($rhs instanceof Ast\IoStatementExpression || astExprReturnsIo($rhs)) {
+            $ctx->actionReturningEntries[$fnName] = true;
+            unset($ctx->workers[$fnName]);
+        }
         $identity = $site->binder;
         if ($identity !== null) {
             $ctx->binders[$identity] = new FnRef($fnName);
@@ -1489,7 +1587,6 @@ function lowerRecursiveBindings(array $bindingIds, LowerCtx $ctx): void
 
     foreach ($planned as $plan) {
         if ($plan['kind'] === 'lambda') {
-            /** @var Ast\Lambda $lambda */
             $lambda = $plan['rhs'];
             $term = plannedLambda($lambda, $ctx);
             lowerNamedLambda(
@@ -1607,13 +1704,13 @@ function lowerGuards(Ast\GuardsExpr $expr, LowerCtx $ctx): Operand
     foreach ($term->clauses as $clause) {
         $guardSite = materializeTermId($clause['guard'], $ctx);
         $clauseBody = materializeTermId($clause['body'], $ctx);
-        $guard = lowerExpr($guardSite, $ctx);
         $armCtx = newArmCtx($ctx, $clauseBody);
+        $guard = lowerArmGuard($guardSite, $armCtx, []);
         $value = lowerExpr($clauseBody, $armCtx);
         $arms[] = new MatchArm(
             new PatWild(),
             new Block([...$armCtx->items, new Assign($dest, $value)]),
-            [new Guard(new Block([]), $guard)],
+            [$guard],
         );
     }
 
@@ -1681,7 +1778,8 @@ function lowerArmGuard(Ast\AstNode $guard, LowerCtx $armCtx, array $bindings): G
 function lowerRecord(Ast\RecordCon|Ast\RecordUpdate $expr, LowerCtx $ctx): Operand
 {
     $term = plannedRecord($expr, $ctx);
-    $order = $ctx->data[$term->constructor]
+    $order = $term->fieldOrder
+        ?? $ctx->data[$term->constructor]
         ?? throw new \RuntimeException("unknown record constructor `{$term->constructor}` in IR lowering");
 
     $byName = [];

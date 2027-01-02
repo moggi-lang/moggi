@@ -1,0 +1,19 @@
+module Main where
+
+-- A guard may hold several conditions separated by commas: the clause is
+-- taken only when all of them hold.
+grade :: Int -> Int -> String
+grade score bonus
+  | score >= 90, bonus > 0 = "high, with bonus"
+  | score >= 90 = "high"
+  | otherwise = "low"
+
+main :: IO ()
+main = do
+  putStrLn (grade 95 1)
+  putStrLn (grade 95 0)
+  putStrLn (grade 10 5)
+  case 5 of
+    n
+      | n > 4, n < 6 -> putStrLn "case comma guard"
+      | otherwise -> putStrLn "no"

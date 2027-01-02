@@ -4,6 +4,7 @@ namespace Moggi\CLI\Commands;
 
 use Moggi\Registry\FetchLog;
 
+use function Moggi\Cache\adoptWorkspaceCacheDir;
 use function Moggi\Registry\badPackageProblem;
 use function Moggi\Registry\badPackagesAmong;
 use function Moggi\Registry\badPackagesRefusal;
@@ -112,6 +113,8 @@ function runBuildCommand(array $argv): int
     } catch (\InvalidArgumentException $error) {
         return commandError($spec, $error);
     }
+
+    adoptWorkspaceCacheDir();
 
     try {
         $descriptorPath = findDescriptor($options['path']);
@@ -290,12 +293,12 @@ function runBuildCommand(array $argv): int
 
         $localRoots = \array_map(
             static fn (string $directory): string => \rtrim($root, '/') . '/' . \trim($directory, '/'),
-            \array_merge(\array_slice($executable['sourceDirs'], 1), $descriptor['lib']['sourceDirs']),
+            \array_merge($executable['sourceDirs'], $descriptor['lib']['sourceDirs']),
         );
         $hostRoots = $tools['dir'] !== null && $tools['artifacts'] !== []
             ? [hostToolArtifactRoot($backend, (string) $tools['dir'])]
             : [];
-        $libraryRoots = \array_merge($localRoots, $roots, $bindRoots);
+        $libraryRoots = \array_merge($roots, $localRoots, $bindRoots);
 
         $compileArgv = ['moggi', 'compile', $entry];
         foreach ($libraryRoots as $libraryRoot) {

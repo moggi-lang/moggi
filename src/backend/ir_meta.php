@@ -142,7 +142,8 @@ function registryDataToDecls(array $registryData): array
         foreach (\array_values($info['constructors'] ?? []) as $ctor) {
             $ctors[] = new IR\DataConstructor($ctor['name'], $ctor['fields']);
         }
-        $decls[] = new IR\DataDecl($name, [], $ctors, (bool) ($info['newtype'] ?? false));
+        $declName = \is_string($info['name'] ?? null) ? $info['name'] : $name;
+        $decls[] = new IR\DataDecl($declName, [], $ctors, (bool) ($info['newtype'] ?? false));
     }
 
     return $decls;
@@ -222,6 +223,48 @@ function boolConstructorMap(array $dataDecls): array
 function newtypeConstructorMapFromRegistry(array $registryData): array
 {
     return newtypeConstructorMap(registryDataToDecls($registryData));
+}
+
+/**
+ * The constructors a code generator erases as newtypes, for one module.
+ *
+ * The map is keyed by the bare name a pattern or a call writes, and one name can
+ * be declared several times in a module's scope: `Crypto.Cipher.ChaCha` has
+ * `newtype State = State Core`, `Crypto.MAC.Poly1305` has
+ * `data State = State Key [ByteString]`, and `Crypto.Cipher.ChaChaPoly1305`
+ * declares its own five-field `data State`. Erasing the wrapper of a data
+ * constructor costs fields — `State encState macState aadLength plainLength
+ * limit` would bind one and lose four — while keeping a newtype's wrapper is a
+ * box the emitter merely does not avoid.
+ *
+ * So a name is erased only when every declaration of it the module can see is a
+ * newtype, and the module's own declaration decides its own names.
+ *
+ * @param array<string, mixed> $importedData as the emit plan carries it
+ * @param list<IR\DataDecl> $moduleData the module's own declarations
+ * @return array<string, true>
+ */
+function newtypeConstructorsForModule(array $importedData, array $moduleData): array
+{
+    $importedDecls = registryDataToDecls($importedData);
+    $importedNewtype = newtypeConstructorMap($importedDecls);
+    $importedDataNames = \array_diff_key(constructorArityMap($importedDecls), $importedNewtype);
+
+    $ownNewtype = newtypeConstructorMap($moduleData);
+    $ownNames = constructorArityMap($moduleData);
+
+    $map = [];
+    foreach ($importedNewtype as $name => $_) {
+        if (! isset($ownNames[$name]) && ! isset($importedDataNames[$name])) {
+            $map[$name] = true;
+        }
+    }
+
+    foreach ($ownNewtype as $name => $_) {
+        $map[$name] = true;
+    }
+
+    return $map;
 }
 
 /** @param array<string, mixed> $registryData @return array<string, int> */

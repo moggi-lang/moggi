@@ -39,16 +39,19 @@ use function Moggi\Semantics\IoBoundary\isIoUnitCheckedType;
  * `IoAction` wrapper around a value that *is* an action ({@see actionValueNode()}) — plus the
  * narrowing each arm does once the answer is known.
  *
- * **The one thing that is genuinely the ABI's business: deferred lowering.**
- * `LowerCtx::$ioActionStore` holds an *expression* that is lowered again later, under the context of
- * the use site (`inActionBox`, `isTail`); its key is the binder identity the checker allocated, the
- * same key `variableOperand()` resolves a use by. A term states a fact about one site; a `let`-bound
- * action needs a lowering that depends on its consumer. That is why statements are still walked here
+ * **A `let`-bound action is an ordinary value.** It needs no lowering of its own: the group lowers
+ * it to a nullary entry that answers the action value, exactly as Haskell binds an action as a
+ * value, and a use is an action reference the `Action` form runs. Statements are still walked here
  * rather than published as an action plan: a plan would have to carry a thunk, and mirroring the
  * statement classes into one would be a carrier plus a `match` that repeats these arms.
  *
+ * **The capture readers.** `free_vars_structure.php` and `lower.php` also name the `do` statement
+ * classes while collecting the names each statement binds and the names free in it. They read the
+ * binding scope for capture analysis; they do not lower or classify statements, and routing them
+ * through this file would make capture analysis depend on lowering.
+ *
  * **What was deleted to keep it honest.** The `let`-action fold lookahead (`ioFoldHint`) and its hint
- * producer are gone — the store path answers the same IR, byte for byte. The
+ * producer are gone — the named entry answers the same IR, byte for byte. The
  * `try { lowerExpr } catch { box }` recovery is gone: nothing in `src/ir/` catches a lowering failure
  * any more, and removing it exposed the one shape only it ever lowered — a nested `do` in action
  * position (`x <- (do …)`) — which is now classified like a `case` in that position. So is the
@@ -79,8 +82,8 @@ use function Moggi\Semantics\IoBoundary\isIoUnitCheckedType;
  * assertion — it is what a hand-built tree hits, not a shape a user can write.
  * *
  * **What is bounded, not open.** `tests/ir/io_spine_boundary.php` pins the statement classes, every
- * file in `src/ir/` that names one, every `catch`, the action store's key and writer, the single
- * producer of each of the two answers and the single reader of each, and the absence of any `Io*`
+ * file in `src/ir/` that names one, every `catch`, the single producer of each of the two answers
+ * and the single reader of each, and the absence of any `Io*`
  * node construction under `src/ir/`; `tests/ir/io_statement_forms.php` proves the publication covers
  * a real program's statements and bodies (all five forms, all four dispositions) and that a cleared
  * answer refuses by line rather than falling back. A new read, a new recovery, a new construction or a new statement class fails the register
@@ -198,9 +201,7 @@ function actionValueNode(Ast\AstNode $expr): Ast\AstNode
  */
 function statementFormNode(Ast\AstNode $stmt): Ast\AstNode
 {
-    return $stmt instanceof Ast\IoExpr
-        || $stmt instanceof Ast\IoBind
-        || $stmt instanceof Ast\IoLetAction
+    return $stmt instanceof Ast\IoExpr || $stmt instanceof Ast\IoBind
         ? $stmt->expr
         : $stmt;
 }
@@ -228,6 +229,10 @@ function ioStmtSrcLoc(Ast\AstNode $node, LowerCtx $ctx, ?Ast\AstNode $fallback =
  */
 function lowerIoFunctionBody(Ast\AstNode $body, LowerCtx $ctx): bool
 {
+    if ($body instanceof Ast\GuardsExpr) {
+        return lowerIoGuardsBody($body, $ctx);
+    }
+
     $form = ioStatementFormOf($body);
 
     if ($form === IoStatementForm::Sequence) {
@@ -257,6 +262,50 @@ function lowerIoFunctionBody(Ast\AstNode $body, LowerCtx $ctx): bool
     return true;
 }
 
+/**
+ * A guard chain as an action body: the first clause whose guard holds is run.
+ *
+ * A guarded right-hand side is a chain of alternatives, not a statement, so it
+ * carries no published form: the alternatives are lowered here, one arm each,
+ * and each arm runs its clause's body as an action of the enclosing function.
+ * The chain is matched against a constant scrutinee because only the guards
+ * choose; the arm bodies are what decide the answer.
+ */
+function lowerIoGuardsBody(Ast\GuardsExpr $expr, LowerCtx $ctx): bool
+{
+    $term = plannedGuards($expr, $ctx);
+    $dest = freshTemp($ctx);
+    $arms = [];
+    $ranAction = false;
+
+    foreach ($term->clauses as $clause) {
+        $guardSite = materializeTermId($clause['guard'], $ctx);
+        $clauseBody = materializeTermId($clause['body'], $ctx);
+        $armCtx = newArmCtx($ctx, $clauseBody);
+        $guard = lowerArmGuard($guardSite, $armCtx, []);
+        [$items, $result, $ran] = lowerActionBody($clauseBody, $ctx, $ctx->inActionBox);
+        $ranAction = $ranAction || $ran;
+        $arms[] = new MatchArm(
+            new PatWild(),
+            new Block([...$items, new Assign($dest, $result)]),
+            [$guard],
+        );
+    }
+
+    $ctx->items[] = new MatchStmt(
+        new ConstInt(0),
+        $arms,
+        $dest,
+        $term->lastGuard() === null
+            ? false
+            : guardIsConstantTrue(materializeTermId($term->lastGuard(), $ctx), $ctx->trueBindings),
+    );
+    $ctx->items[] = new Ret(new Temp($dest));
+    $ctx->hasIoRun = $ctx->hasIoRun || $ranAction;
+
+    return true;
+}
+
 /** @param list<Ast\AstNode> $stmts */
 function lowerIoSequence(array $stmts, LowerCtx $ctx): bool
 {
@@ -275,17 +324,8 @@ function lowerIoSequence(array $stmts, LowerCtx $ctx): bool
 
                 return true;
             })(),
-            \Moggi\IR\IoStatementKind::LetAction => (function () use ($stmt, $ctx): bool {
-                $planned = plannedPattern($stmt->pattern, $ctx);
-                $binder = $planned->shape === \Moggi\Modules\PatternShape::Var ? $planned->binder : null;
-                if ($binder !== null) {
-                    $ctx->ioActionStore[$binder] = $stmt->expr;
-                }
-
-                return true;
-            })(),
-            \Moggi\IR\IoStatementKind::Bind => (function () use ($stmt, $ctx): bool {
-                $result = lowerIoReturnOrAction($stmt->expr, $ctx);
+            \Moggi\IR\IoStatementKind::Bind => (function () use ($stmt, $last, $ctx): bool {
+                $result = lowerIoReturnOrAction($stmt->expr, $ctx, isTail: $last);
                 if ($result === null) {
                     return false;
                 }
@@ -294,6 +334,14 @@ function lowerIoSequence(array $stmts, LowerCtx $ctx): bool
                 return true;
             })(),
             \Moggi\IR\IoStatementKind::Expr => (function () use ($stmt, $last, $ctx): bool {
+                if ($stmt->expr instanceof Ast\GuardsExpr) {
+                    if (! $last) {
+                        throw new \RuntimeException('guarded IO body must be the last statement of its sequence');
+                    }
+
+                    return lowerIoGuards($stmt->expr, $ctx);
+                }
+
                 $form = ioStatementFormOf(statementFormNode($stmt));
 
                 if (! $last && ($form === IoStatementForm::Case || $form === IoStatementForm::Sequence)) {
@@ -378,48 +426,6 @@ function ioStatementFormOf(Ast\AstNode $expr): IoStatementForm
     );
 }
 
-/**
- * The deferred action expression a use of an action variable names, if this use is bound to one.
- *
- * Keyed by the binder identity the checker allocated for the binding site — the same key
- * `variableOperand()` resolves a use by — so the store's answer cannot cross to a neighbour that
- * happens to spell its name the same way. This replaced a name-keyed map, the spine's last
- * spelling read.
- */
-function ioDeferredActionFor(Ast\Variable $use, LowerCtx $ctx): ?Ast\AstNode
-{
-    $term = siteTerm($use, $ctx);
-    if (! $term instanceof \Moggi\Modules\CheckedVariable || $term->binder === null) {
-        return null;
-    }
-
-    return $ctx->ioActionStore[$term->binder] ?? null;
-}
-
-/**
- * The action value a use of a deferred action names, or null when the name is not one.
- *
- * A `let`-bound action is kept as the expression its binding wrote, because the lowering it needs
- * depends on the consumer. The spine serves the statement consumer (run it); this serves the
- * expression one — `lowerExpr()` asks it before the binder slot, so `idIO act` passes the action
- * `act` denotes instead of failing to find a slot a deferred binding never allocated. A call's
- * value *is* the action, so it is lowered as that value; a body is boxed, which is what an action
- * value of a `do`-block or `case` is everywhere else.
- */
-function ioDeferredActionValue(Ast\Variable $use, LowerCtx $ctx): ?Operand
-{
-    $expr = ioDeferredActionFor($use, $ctx);
-    if ($expr === null) {
-        return null;
-    }
-
-    $inner = actionValueNode($expr);
-
-    return ioStatementFormOf($expr) === IoStatementForm::Action
-        ? lowerExpr($inner, $ctx)
-        : lowerIoActionToBox($inner, $ctx);
-}
-
 function ioActionExprReturnsUnit(Ast\AstNode $expr): bool
 {
     $expr = actionValueNode($expr);
@@ -438,7 +444,7 @@ function ioActionExprReturnsUnit(Ast\AstNode $expr): bool
  * with an action) or the value followed by `IoRun`, chosen by asking `ioActionCall()` first. Nothing
  * here attempts an emission it may have to undo.
  *
- * `$isTail` marks the value a deferred action box answers: only the tail
+ * `$isTail` marks the value an action body answers: only the tail
  * may take the early-`Ret` shortcut. A non-tail statement in a boxed
  * sequence (every instance-method body with a `do` block, which the escape
  * analysis unconditionally boxes) must run and continue instead — returning
@@ -461,19 +467,6 @@ function lowerIoReturnOrAction(
         }
 
         return lowerIoValueExpr($expr->expr, $ctx);
-    }
-
-    if ($form === IoStatementForm::Deferred) {
-        $inner = actionValueNode($expr);
-        $deferred = $inner instanceof Ast\Variable ? ioDeferredActionFor($inner, $ctx) : null;
-        if ($deferred === null) {
-            throw new \RuntimeException(
-                'the `do` statement at line ' . $expr->line . ' is a deferred action whose binding'
-                . ' this lowering no longer holds',
-            );
-        }
-
-        return lowerIoReturnOrAction($deferred, $ctx, $asStatement, $isTail);
     }
 
     if ($form === IoStatementForm::Action) {
@@ -501,7 +494,17 @@ function lowerIoReturnOrAction(
             throw new \RuntimeException('a statement published as a sequence is a `' . $expr::class . '`');
         }
         if ($ctx->inActionBox) {
-            return lowerIoSequence($expr->stmts, $ctx) ? new Unit() : null;
+            if (! lowerIoSequence($expr->stmts, $ctx)) {
+                return null;
+            }
+            $last = $ctx->items === [] ? null : $ctx->items[\count($ctx->items) - 1];
+            if ($last instanceof Ret) {
+                \array_pop($ctx->items);
+
+                return $asStatement || ! $isTail ? new Unit() : $last->value;
+            }
+
+            return new Unit();
         }
 
         $dest = $asStatement ? null : freshTemp($ctx);
@@ -534,11 +537,6 @@ function lowerActionValue(Ast\AstNode $expr, LowerCtx $ctx, bool $asStatement, b
     $dest = ($asStatement || ioActionExprReturnsUnit($expr)) ? null : freshTemp($ctx);
 
     if ($inner instanceof Ast\Variable) {
-        $deferred = ioDeferredActionFor($inner, $ctx);
-        if ($deferred !== null) {
-            return lowerIoReturnOrAction($deferred, $ctx, $asStatement, $isTail) ?? new Unit();
-        }
-
         $envRef = variableOperand($inner, $ctx);
         if ($envRef instanceof FnRef) {
             lowerIoNullaryCall($envRef->name, $ctx, $dest, ioStmtSrcLoc($expr, $ctx, $inner), $isTail);
@@ -630,7 +628,6 @@ function actionBodyCtx(Ast\AstNode $expr, LowerCtx $ctx, bool $inBox): LowerCtx
     $subCtx->functionArity = $ctx->functionArity;
     $subCtx->workers = $ctx->workers;
     $subCtx->executingEntries = $ctx->executingEntries;
-    $subCtx->ioActionStore = $ctx->ioActionStore;
     $subCtx->hasIoRun = false;
     $subCtx->hasIoAssignAction = false;
     $subCtx->inActionBox = $inBox;
@@ -713,7 +710,8 @@ function lowerActionCall(
     LowerCtx $ctx,
     ?int $dest,
     bool $isTail = true,
-): void {
+): void
+{
     if ($call instanceof Intrinsic) {
         $ioConstruct = match (ioPrimopRole($call->name)) {
             'io-throw' => new IoThrow(
@@ -757,7 +755,7 @@ function lowerActionCall(
         return;
     }
 
-    $worker = $ctx->workers[$call->callee] ?? null;
+    $worker = actionWorkerFor($call->callee, $ctx);
     if ($worker !== null) {
         $ctx->items[] = new Call($worker, $call->args, $dest ?? freshTemp($ctx), $call->srcLoc);
 
@@ -787,7 +785,7 @@ function lowerActionCall(
  */
 function lowerIoNullaryCall(string $name, LowerCtx $ctx, ?int $dest, ?SrcLoc $srcLoc, bool $isTail = true): bool
 {
-    $worker = $ctx->workers[$name] ?? null;
+    $worker = actionWorkerFor($name, $ctx);
     if ($worker !== null) {
         $ctx->items[] = new Call($worker, [], $dest ?? freshTemp($ctx), $srcLoc);
 
@@ -821,15 +819,50 @@ function callYieldsAction(IoCall $call, LowerCtx $ctx, ?Ast\AstNode $expr = null
         return false;
     }
 
-    if (isset($ctx->actionReturningEntries[$call->callee])) {
+    $entry = unqualifiedActionEntry($call->callee);
+    if (isset($ctx->actionReturningEntries[$call->callee])
+        || ($entry !== null && isset($ctx->actionReturningEntries[$entry]))) {
         return true;
     }
 
-    if (isset($ctx->executingEntries[$call->callee])) {
+    if (isset($ctx->executingEntries[$call->callee])
+        || ($entry !== null && isset($ctx->executingEntries[$entry]))) {
         return false;
     }
 
     return $expr !== null && astExprReturnsIo(actionValueNode($expr));
+}
+
+/** The imported entry name behind a `Module::name` action reference, or null for a bare name. */
+function unqualifiedActionEntry(string $callee): ?string
+{
+    $separator = \strrpos($callee, '::');
+
+    return $separator === false ? null : \substr($callee, $separator + 2);
+}
+
+/** The worker for an action entry, matching a qualified reference to the declaring module. */
+function actionWorkerFor(string $callee, LowerCtx $ctx): ?string
+{
+    $worker = $ctx->workers[$callee] ?? null;
+    if ($worker !== null) {
+        return $worker;
+    }
+
+    $entry = unqualifiedActionEntry($callee);
+    if ($entry === null) {
+        return null;
+    }
+
+    $worker = $ctx->workers[$entry] ?? null;
+    if ($worker === null) {
+        return null;
+    }
+
+    $separator = \strrpos($callee, '::');
+    $module = \substr($callee, 0, $separator);
+
+    return \str_starts_with($worker, $module . '::') ? $worker : null;
 }
 
 /**
@@ -839,12 +872,62 @@ function callYieldsAction(IoCall $call, LowerCtx $ctx, ?Ast\AstNode $expr = null
  * node's: `IoCase` and `CaseExpr` are one family with two lowering shapes, so neither reads
  * `$alts`.
  */
+/**
+ * A guarded action body lowered as an IO match over a constant scrutinee.
+ *
+ * Each guard clause is one match arm: the guard is evaluated first and the
+ * clause's action body runs only when it holds, in source order.
+ */
+function lowerIoGuards(Ast\GuardsExpr $expr, LowerCtx $ctx): bool
+{
+    $term = plannedGuards($expr, $ctx);
+    $arms = [];
+
+    foreach ($term->clauses as $clause) {
+        $guardSite = materializeTermId($clause['guard'], $ctx);
+        $clauseBody = materializeTermId($clause['body'], $ctx);
+        $armCtx = newArmCtx($ctx, $clauseBody);
+        $armCtx->externalFnNames = $ctx->externalFnNames;
+                        $armCtx->functionArity = $ctx->functionArity;
+        $guards = [lowerArmGuard($guardSite, $armCtx, [])];
+        if (! lowerIoFunctionBody($clauseBody, $armCtx)) {
+            return false;
+        }
+        $arms[] = new MatchArm(
+            new PatWild(),
+            new Block($armCtx->items),
+            $guards,
+        );
+    }
+
+    $ctx->items[] = new IoMatch(
+        new ConstInt(0),
+        $arms,
+        exhaustive: $term->lastGuard() === null
+            ? false
+            : guardIsConstantTrue(materializeTermId($term->lastGuard(), $ctx), $ctx->trueBindings),
+    );
+
+    return true;
+}
+
 function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
 {
     $term = plannedCase($expr, $ctx);
     $scrutinee = lowerExpr(materializeTermId($term->scrutinee, $ctx), $ctx);
     $arms = [];
+    $clauses = [];
     $guardsAlwaysHold = true;
+    $hasView = false;
+
+    foreach ($term->arms as $arm) {
+        $patternSite = materializeTermId($arm->pattern, $ctx);
+        if (patternHasView(plannedPattern($patternSite, $ctx), $ctx)) {
+            $hasView = true;
+
+            break;
+        }
+    }
 
     foreach ($term->arms as $arm) {
         $lastGuard = $arm->lastGuard();
@@ -852,16 +935,21 @@ function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
             $guardsAlwaysHold = $guardsAlwaysHold && guardIsConstantTrue(materializeTermId($lastGuard, $ctx), $ctx->trueBindings);
         }
 
+        $patternSite = materializeTermId($arm->pattern, $ctx);
         foreach ($arm->clauses as $clause) {
             $clauseBody = materializeTermId($clause['body'], $ctx);
             $guardSite = $clause['guard'] === null
                 ? null
                 : materializeTermId($clause['guard'], $ctx);
+            if ($hasView) {
+                $clauses[] = ['site' => $patternSite, 'body' => $clauseBody, 'guard' => $guardSite];
+
+                continue;
+            }
             $armCtx = newArmCtx($ctx, $clauseBody);
             $armCtx->externalFnNames = $ctx->externalFnNames;
             $armCtx->functionArity = $ctx->functionArity;
-            $armCtx->ioActionStore = $ctx->ioActionStore;
-            $pattern = lowerPattern(materializeTermId($arm->pattern, $ctx), $ctx);
+            $pattern = lowerPattern($patternSite, $ctx);
             bindPattern($pattern, $scrutinee, $armCtx);
             $guards = [];
             if ($clause['guard'] !== null) {
@@ -880,6 +968,20 @@ function lowerIoCase(Ast\IoCase $expr, LowerCtx $ctx): bool
                 $guards,
             );
         }
+    }
+
+    if ($hasView) {
+        if ($clauses === []) {
+            return false;
+        }
+        $ok = true;
+        $chain = ioClauseChain($clauses, 0, $scrutinee, $ctx, $ok);
+        if (! $ok) {
+            return false;
+        }
+        \array_push($ctx->items, ...$chain->items);
+
+        return true;
     }
 
     $ctx->items[] = new IoMatch($scrutinee, $arms, exhaustive: $term->exhaustive && $guardsAlwaysHold);
@@ -959,7 +1061,7 @@ function ioActionCall(Ast\AstNode $expr, LowerCtx $ctx): Intrinsic|IoCall|null
 
     if ($expr instanceof Ast\Variable) {
         return new IoCall(
-            $expr->name,
+            resolveIoActionCalleeName($expr, $ctx) ?? $expr->name,
             [],
             null,
             srcLoc: srcLocFromAst($expr, $ctx->moduleName, $ctx->functionName, $ctx->sourceFile),
@@ -1007,12 +1109,31 @@ function resolveIoActionCalleeName(Ast\AstNode $fnExpr, LowerCtx $ctx): ?string
     }
 
     if ($base instanceof Ast\Variable) {
+        $origin = crossModuleOrigin($base, $ctx);
+        if ($origin !== null) {
+            return $origin;
+        }
+
         $letFn = resolveLetBoundFnName($base->name, $ctx);
         if ($letFn !== null) {
             return $letFn;
         }
 
-        $envRef = $ctx->env[$base->name] ?? null;
+        $term = siteTerm($base, $ctx);
+        if ($term instanceof \Moggi\Modules\CheckedVariable && $term->binder !== null) {
+            $bound = $ctx->binders[$term->binder] ?? null;
+            if ($bound instanceof FnRef) {
+                return $bound->name;
+            }
+            if ($bound instanceof Local || $bound instanceof Temp) {
+                return null;
+            }
+        }
+
+        $envRef = $ctx->env[$base->name] ?? $ctx->entries[$base->name] ?? null;
+        if ($envRef instanceof FnRef) {
+            return $envRef->name;
+        }
         if ($envRef instanceof Local || $envRef instanceof Temp) {
             return null;
         }
@@ -1042,6 +1163,10 @@ function resolveLetBoundFnName(string $name, LowerCtx $ctx): ?string
 
 function ioActionEmitCalleeName(Ast\AstNode $fnExpr, LowerCtx $ctx): ?string
 {
+    if ($fnExpr instanceof Ast\Variable) {
+        return resolveIoActionCalleeName($fnExpr, $ctx);
+    }
+
     $name = calleeName($fnExpr);
     if ($name !== null) {
         return $name;

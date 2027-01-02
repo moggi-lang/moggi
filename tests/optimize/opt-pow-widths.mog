@@ -1,0 +1,35 @@
+-- The intrinsic-folding program for the opt/no-opt differential: `^` at
+-- several machine integer widths and `^^` on `Double`. It is a support input,
+-- not a case (see `opt_differential.php`). The library semantics live in
+-- `libraries/base/tests/Data/Integral-Operations.mog`; this program exists only
+-- so both compile modes have the same shapes to compare.
+
+import Data.Int
+import Data.Word
+
+powWord8 :: (Word8, Word8)
+powWord8 = (3 ^ (10 :: Int), 255 ^ (2 :: Int))
+
+powInt8 :: (Int8, Int8)
+powInt8 = ((-3) ^ (3 :: Int), (-2) ^ (7 :: Int))
+
+powWord32 :: (Word32, Word32)
+powWord32 = (100000 ^ (3 :: Int), 4294967295 ^ (2 :: Int))
+
+powInt64 :: (Int64, Int64)
+powInt64 = ((-1000000000) ^ (3 :: Int), 2 ^ (62 :: Int))
+
+powWord :: (Word, Int)
+powWord = (3 ^ (5 :: Int), 5 ^ (0 :: Int))
+
+powDouble :: (Double, Double)
+powDouble = (2.0 ^ (10 :: Int), (1.5 :: Double) ^^ (3 :: Int))
+
+main :: IO ()
+main = do
+  putStrLn (show powWord8)
+  putStrLn (show powInt8)
+  putStrLn (show powWord32)
+  putStrLn (show powInt64)
+  putStrLn (show powWord)
+  putStrLn (show powDouble)

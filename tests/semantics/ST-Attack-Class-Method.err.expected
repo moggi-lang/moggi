@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Class-Method.mog:10:23: type error: ST values are forbidden outside an ST-returning function
+
+  10 |   leak :: a -> Int -> STRef s Int
+     |                       ^^^^^

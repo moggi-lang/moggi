@@ -1,0 +1,13 @@
+-- A synonym in the result position must not hide the thread from the rule:
+-- `Cell s` is `STRef s Int`, and `sneak` makes its cell in a run of its own.
+module Bad.ST.SynonymResult
+
+import Control.Monad.ST
+import Data.STRef
+
+type Cell s = STRef s Int
+
+data Box s = Box { bCell :: Cell s }
+
+sneak :: Box s -> Cell s
+sneak _ = runST (newSTRef 0)

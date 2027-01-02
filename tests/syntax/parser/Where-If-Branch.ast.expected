@@ -1,0 +1,18 @@
+program
+  function pick :: Bool -> Int
+    pat_var flag
+    where
+      case
+        variable flag
+        alt
+          pat_con True
+          variable big
+        alt
+          pat_con False
+          variable small
+      binding
+        pat_var big
+        integer 1
+      binding
+        pat_var small
+        integer 0

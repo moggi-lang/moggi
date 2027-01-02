@@ -1,0 +1,4 @@
+tests/semantics/Bad-TypeError-Gadt-Field.mog:7:3: type error: nested gadt field
+
+  7 |   MkT :: Maybe (TypeError ('Text "nested gadt field")) -> T
+    |   ^^^

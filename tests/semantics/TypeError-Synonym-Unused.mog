@@ -1,0 +1,11 @@
+module Main where
+
+import Moggi.Internal.Base
+import Moggi.TypeLits
+
+-- A synonym is expanded only where it is used, so one that stands for
+-- `TypeError` is legal as long as nothing expands it.
+type Nope = TypeError ('Text "synonym refusal")
+
+main :: IO ()
+main = putStrLn "unused"

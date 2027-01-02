@@ -1,0 +1,10 @@
+module Parser.WhereIfBranch where
+
+-- A `where` after an `if` belongs to the enclosing declaration, not to the
+-- last branch: taking it there would hide its bindings from the other branch.
+
+pick :: Bool -> Int
+pick flag = if flag then big else small
+  where
+    big = 1
+    small = 0

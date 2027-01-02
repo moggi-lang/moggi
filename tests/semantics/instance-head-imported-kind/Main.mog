@@ -1,0 +1,19 @@
+-- `Main` imports `Lib` (plainly and qualified) and never imports `Hidden`, so
+-- `Gen` is only reachable through `Lib`'s interface: its kind is not installed
+-- in this module. The instance below needs `Applicative Gen` for `pure`, whose
+-- superclass `Functor Gen` is a project instance with `Gen` in its head, and
+-- matching that head used to read `Gen`'s unknown kind as `Type` and reject
+-- the instance. (The class name in the instance head is spelled unqualified:
+-- the parser has no qualified class names there.)
+module Main where
+
+import Lib (Arb(..))
+import Lib qualified as L
+
+instance Arb Int where
+  arb x = pure x
+
+main :: IO ()
+main = do
+  _ <- pure (L.arb (0 :: Int))
+  putStrLn (show (1 :: Int))

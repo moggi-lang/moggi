@@ -5,6 +5,7 @@
 {
   .maxstack 64
   .line 5, 5 : 19, 19 'Interactive.mog'
+  .line 5, 5 : 19, 19 'Interactive.mog'
   call object Moggi.Interactive::'foo'()
   ret
   ldnull

@@ -1,0 +1,17 @@
+module Main
+
+import System.IO
+import Text.Show (show)
+
+-- A section of a `where`-bound operator: `(`k` n)` is `\x -> x `k` n`, so the lambda reads `k`
+-- as an operator. The free-variable scan counts the operands, not the operator, so the binding
+-- the enclosing scope holds for `k` has to travel as a capture; otherwise the use lowers to a
+-- reference by spelling and the emitted function is refused (`missing php name mapping for k`).
+
+h :: Int -> String
+h n = foldr (<>) "" (map (`k` n) [0, 1, 2])
+  where
+    k a b = show (a * b + 1)
+
+main :: IO ()
+main = putStrLn (h 3)

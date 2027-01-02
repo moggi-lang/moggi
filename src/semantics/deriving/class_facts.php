@@ -124,7 +124,7 @@ function declaredClassFacts(Ast\ClassDecl $decl): array
     $params = [];
     foreach ($decl->params as $param) {
         $polyKinded = $param->kind instanceof Ast\KindCon
-            && isKindVariableName($param->kind->name);
+            && Kinds\isKindVariableName($param->kind->name);
         $params[] = [
             'name' => $param->name,
             'kind' => $param->kind,

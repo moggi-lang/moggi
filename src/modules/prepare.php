@@ -181,6 +181,7 @@ function prepareProject(
     unset($unit);
 
     synthesizeTypeableInstances($units);
+    synthesizeKnownLiteralInstances($units);
 
     $sortedModules = sortModulesByDependencies($units, $context->backendId);
     assignModuleCacheKeys($units, $sortedModules, $context);
@@ -223,9 +224,10 @@ function prepareProject(
                     ),
                     $instanceWorld,
                 ))->withProjectScopes(
-                    $projectClasses,
+                    classScopeForModule($projectClasses, $units, $moduleName),
                     $classScopes,
                     $moduleName,
+                    $projectClasses,
                 ),
                 $classScopeFns,
                 moduleLocalValueNames($units, $moduleName),
@@ -258,8 +260,10 @@ function prepareProject(
                 $moduleName,
                 $memoized->exportedInferredSchemes,
             );
-            $checked[$moduleName] = $memoized->program;
-            $units[$moduleName]['checkedProgram'] = $memoized->program;
+            if (! $releaseChecked) {
+                $checked[$moduleName] = $memoized->program;
+                $units[$moduleName]['checkedProgram'] = $memoized->program;
+            }
             publishModuleExports($units, $moduleName, $context);
             addModuleClassScope($units, $moduleName, $projectClasses, $classScopes, $classScopeFns, $context->backendId);
 
@@ -267,15 +271,16 @@ function prepareProject(
         }
 
         $contentKey = $units[$moduleName]['contentKey'] ?? null;
-        if ($contentKey !== null && !$shallow) {
+        $productKey = $contentKey === null ? null : $context->moduleProductKey(
+            $moduleName,
+            $contentKey,
+            ($units[$moduleName]['declaresForeign'] ?? false) === true,
+        );
+        if ($productKey !== null && !$shallow) {
             $cachedCheck = Cache\moduleGet(
                 $units[$moduleName]['cacheRelPath'],
                 'checked',
-                $context->moduleProductKey(
-                    $moduleName,
-                    $contentKey,
-                    programDeclaresForeign($units[$moduleName]['program']),
-                ),
+                $productKey,
                 $context->backendId,
             );
 
@@ -293,6 +298,8 @@ function prepareProject(
                     ProjectCache::rememberCheckedModule($cacheKey, $fromDisk, ! isStdlibSourcePath($path));
                     $checked[$moduleName] = $fromDisk->program;
                     $units[$moduleName]['checkedProgram'] = $fromDisk->program;
+                } else {
+                    unset($cachedCheck, $fromDisk);
                 }
                 publishModuleExports($units, $moduleName, $context);
                 addModuleClassScope($units, $moduleName, $projectClasses, $classScopes, $classScopeFns, $context->backendId);
@@ -318,9 +325,10 @@ function prepareProject(
             $context->backendId,
             $instanceWorld,
         )->withProjectScopes(
-            $projectClasses,
+            classScopeForModule($projectClasses, $units, $moduleName),
             $classScopes,
             $moduleName,
+            $projectClasses,
         );
         $importContext = mergeClassScopeRefs(
             $importContext,
@@ -385,11 +393,7 @@ function prepareProject(
             Cache\modulePut(
                 $units[$moduleName]['cacheRelPath'],
                 'checked',
-                $context->moduleProductKey(
-                    $moduleName,
-                    $contentKey,
-                    programDeclaresForeign($units[$moduleName]['program']),
-                ),
+                $productKey,
                 [
                     'program' => $checkedFull,
                     'exportedInferredSchemes' => $exportedInferredSchemes,
@@ -397,9 +401,14 @@ function prepareProject(
                 $context->backendId,
             );
         }
-
-        $releasable = $releaseChecked && $contentKey !== null
-            && isset($units[$moduleName]['cacheRelPath']);
+        $releasable = $releaseChecked && $productKey !== null
+            && isset($units[$moduleName]['cacheRelPath'])
+            && \is_file(Cache\modulePath(
+                $units[$moduleName]['cacheRelPath'],
+                'checked',
+                $productKey,
+                $context->backendId,
+            ));
         if (! $shallow && ! $releasable) {
             ProjectCache::rememberCheckedModule(
                 $cacheKey,
@@ -435,9 +444,10 @@ function prepareProject(
                 $context->backendId,
                 $instanceWorld,
             )->withProjectScopes(
-                $projectClasses,
+                classScopeForModule($projectClasses, $units, $moduleName),
                 $classScopes,
                 $moduleName,
+                $projectClasses,
             ),
             $classScopeFns,
             moduleLocalValueNames($units, $moduleName),
@@ -446,7 +456,11 @@ function prepareProject(
     }
 
     foreach ($importContexts as $moduleName => $importContext) {
-        $importContexts[$moduleName] = $importContext->withClassScopes($projectClasses, $classScopes);
+        $importContexts[$moduleName] = $importContext->withClassScopes(
+            classScopeForModule($projectClasses, $units, $moduleName),
+            $classScopes,
+            $projectClasses,
+        );
     }
 
     clearInternedTypeNodes();
@@ -769,6 +783,7 @@ function prepareProjectExtendingFocus(
 
     ensureUnitProgram($units, $focusModule);
     synthesizeTypeableInstances($units);
+    synthesizeKnownLiteralInstances($units);
 
     $sampleCtx = null;
     foreach ($base->importContexts as $ctx) {
@@ -788,7 +803,7 @@ function prepareProjectExtendingFocus(
     }
 
     $instanceWorld = InstanceWorld::forUnits($units);
-    $projectClasses = $sampleCtx->classes;
+    $projectClasses = $sampleCtx->projectClasses !== [] ? $sampleCtx->projectClasses : $sampleCtx->classes;
     $classScopes = $sampleCtx->classScopes;
 
     unset($classScopes[$focusModule]);
@@ -809,9 +824,10 @@ function prepareProjectExtendingFocus(
             $context->backendId,
             $instanceWorld,
         )->withProjectScopes(
-            $projectClasses,
+            classScopeForModule($projectClasses, $units, $focusModule),
             $classScopes,
             $focusModule,
+            $projectClasses,
         ),
         $classScopeFns,
         moduleLocalValueNames($units, $focusModule),
@@ -876,7 +892,7 @@ function prepareProjectExtendingFocus(
             $context->moduleProductKey(
                 $focusModule,
                 $contentKey,
-                programDeclaresForeign($units[$focusModule]['program']),
+                ($units[$focusModule]['declaresForeign'] ?? false) === true,
             ),
             [
                 'program' => $checkedFull,
@@ -987,27 +1003,34 @@ function computeModuleContentKeys(array $units, array $sortedModules, Compilatio
 /**
  * Relative path used to mirror a module under the project `.moggi/` cache.
  *
- * Prefers a path under the working directory when possible; modules outside
- * cwd (e.g. a stdlib resolved from another checkout) fall back to a `lib/`
- * mirror or a content-hashed leaf.
+ * A standard-library module always mirrors under `lib/`, whatever the working
+ * directory is. One cache is filled from several working directories: a package
+ * run (`cd libraries/crypto && moggi run testsuite`) and a run from the
+ * workspace root (`moggi compile libraries/crypto/tests/Suite.mog`) share it, and
+ * a cwd-dependent mirror would store the stdlib under `libraries/base/src/...`
+ * for one and `lib/...` for the other. The two never meet: the next run hydrates
+ * a module's interface from one mirror path and lowers it against the other, and
+ * a product written under one is invisible to the other, which is how a released
+ * program goes missing. Everything else is cwd-relative when it lies under cwd,
+ * or a content-hashed leaf.
  */
 function moduleCacheRelPath(string $path): string
 {
     $real = \realpath($path) ?: $path;
 
-    $cwd = \getcwd();
-    if ($cwd !== false && \str_starts_with($real, $cwd . DIRECTORY_SEPARATOR)) {
-        return \substr($real, \strlen($cwd) + 1);
-    }
-
-    if (isModuleUnderLibraryRoot($path)) {
-        $libRoot = locateStdlibRoot($path);
-        $realLib = $libRoot !== null ? (\realpath($libRoot) ?: $libRoot) : null;
-        if ($realLib !== null && \str_starts_with($real, $realLib . DIRECTORY_SEPARATOR)) {
+    $libRoot = isModuleUnderLibraryRoot($path) ? locateStdlibRoot($path) : null;
+    if ($libRoot !== null) {
+        $realLib = \realpath($libRoot) ?: $libRoot;
+        if (\str_starts_with($real, $realLib . DIRECTORY_SEPARATOR)) {
             return 'lib' . DIRECTORY_SEPARATOR . \substr($real, \strlen($realLib) + 1);
         }
 
         return 'lib' . DIRECTORY_SEPARATOR . \basename($real);
+    }
+
+    $cwd = \getcwd();
+    if ($cwd !== false && \str_starts_with($real, $cwd . DIRECTORY_SEPARATOR)) {
+        return \substr($real, \strlen($cwd) + 1);
     }
 
     return Cache\hashContent($real) . DIRECTORY_SEPARATOR . \basename($real);
@@ -1114,6 +1137,7 @@ function ensureUnitProgram(array &$units, string $moduleName, array $importedPat
     $unit['program'] = $program;
     $unit['parsed'] = true;
     unset($unit['tokens']);
+    $unit['declaresForeign'] ??= programDeclaresForeign($program);
 }
 
 /**
@@ -1127,6 +1151,16 @@ function ensureUnitProgram(array &$units, string $moduleName, array $importedPat
  */
 function appendSyntheticUnitDecls(Ast\Program $program, array $unit): void
 {
+    $literalInstances = [];
+    foreach ($unit['knownLiteralInstances'] ?? [] as $instance) {
+        if ($instance instanceof Ast\InstanceDecl) {
+            $literalInstances[] = $instance;
+        }
+    }
+    if ($literalInstances !== []) {
+        $program->items = [...$literalInstances, ...$program->items];
+    }
+
     $synthetic = [];
     foreach ($unit['typeableInstances'] ?? [] as $instance) {
         if ($instance instanceof Ast\InstanceDecl) {
@@ -1177,6 +1211,296 @@ function syntheticInstanceTypeName(Ast\InstanceDecl $instance): ?string
     }
 
     return $head instanceof Ast\TypeCon ? $head->name : null;
+}
+
+/**
+ * The singleton classes a type-level literal gets an instance of for free.
+ *
+ * `base` has the compiler generate `KnownNat n`, `KnownSymbol s` and
+ * `KnownChar c` for every literal, which is why a program never writes those
+ * instances. Moggi synthesizes the same declarations, one per literal used in
+ * a module, so a program resolves them like written instances and the
+ * `unsafeSNat`/`unsafeSSymbol`/`unsafeSChar` builders are not needed either: a
+ * synthesized body reads the literal through an intrinsic instead.
+ *
+ * @return array<string, array{class: string, module: string, method: string, intrinsic: string}>
+ */
+function knownLiteralClasses(): array
+{
+    return [
+        'Nat' => [
+            'class' => 'KnownNat',
+            'module' => 'Moggi.Internal.TypeNats',
+            'method' => 'natSing',
+            'intrinsic' => 'natSing#',
+        ],
+        'Symbol' => [
+            'class' => 'KnownSymbol',
+            'module' => 'Moggi.Internal.TypeLits',
+            'method' => 'symbolSing',
+            'intrinsic' => 'symbolSing#',
+        ],
+        'Char' => [
+            'class' => 'KnownChar',
+            'module' => 'Moggi.Internal.TypeLits',
+            'method' => 'charSing',
+            'intrinsic' => 'charSing#',
+        ],
+    ];
+}
+
+/**
+ * Give every type-level literal in a module the singleton instance for it.
+ *
+ * Runs once a module is parsed and before the instance world is built, so the
+ * instances are visible to every module the way preparation's other
+ * synthesized declarations are. Nothing is synthesized when the class's own
+ * module is not part of the build.
+ *
+ * @param array<string, array<string, mixed>> $units
+ */
+function synthesizeKnownLiteralInstances(array &$units): void
+{
+    $classes = knownLiteralClasses();
+    $available = [];
+    $dependents = [];
+    foreach ($classes as $kind => $info) {
+        $classUnit = $units[$info['module']] ?? null;
+        if ($classUnit === null || ($classUnit['parsed'] ?? false) !== true) {
+            continue;
+        }
+        $available[$kind] = $info;
+        $dependents[$kind] = typeableReachedModules($units, $info['module']);
+    }
+    if ($available === []) {
+        return;
+    }
+    $written = [];
+    foreach ($units as $unit) {
+        $program = $unit['program'] ?? null;
+        if (! $program instanceof Ast\Program) {
+            continue;
+        }
+        foreach ($program->items as $item) {
+            if (! $item instanceof Ast\InstanceDecl || $item->syntheticLiteral) {
+                continue;
+            }
+            $key = knownLiteralHeadKey($item->class, $item->head);
+            if ($key !== null) {
+                $written[$key] = true;
+            }
+        }
+    }
+
+    foreach ($units as $moduleName => &$unit) {
+        if (\array_key_exists('knownLiteralInstances', $unit)) {
+            continue;
+        }
+
+        $program = $unit['program'] ?? null;
+        if (! $program instanceof Ast\Program) {
+            $unit['knownLiteralInstances'] = [];
+
+            continue;
+        }
+
+        $found = [];
+        $seen = [];
+        collectKnownLiteralTypes($program, $seen, $found);
+
+        $instances = [];
+        $imports = [];
+        foreach ($found as $kind => $literals) {
+            $info = $available[$kind] ?? null;
+            if ($info === null) {
+                continue;
+            }
+
+            $needsImport = true;
+            if ($moduleName === $info['module']) {
+                $needsImport = false;
+            } elseif (isset($dependents[$kind][$moduleName])) {
+                continue;
+            }
+
+            $added = 0;
+            foreach ($literals as $key => $literal) {
+                $instanceKey = $info['class'] . "\0" . $key;
+                if (isset($written[$instanceKey])) {
+                    continue;
+                }
+                $instances[] = synthesizedLiteralInstance($info, $literal);
+                ++$added;
+            }
+
+            if ($needsImport && $added > 0) {
+                $imports[] = new Ast\ImportDecl(
+                    [$info['module']],
+                    'named',
+                    [new Ast\ImportItem($info['class'])],
+                );
+            }
+        }
+
+        foreach ($imports as $import) {
+            $unit['imports'][] = $import;
+            $program->imports[] = $import;
+        }
+        $unit['knownLiteralInstances'] = $instances;
+        $unit['program'] = $program;
+        if ($instances !== []) {
+            $program->items = [...$instances, ...$program->items];
+        }
+    }
+    unset($unit);
+}
+
+/**
+ * Every type-level literal a tree contains, by kind and by literal value.
+ *
+ * The value is the key: one instance covers every use of the same literal.
+ *
+ * @param array<int, true> $seen
+ * @param array<string, array<string, Ast\TypeNode>> $found
+ */
+function collectKnownLiteralTypes(Ast\AstWalkable $root, array &$seen, array &$found): void
+{
+    if ($root instanceof Ast\AstNode) {
+        $id = \spl_object_id($root);
+        if (isset($seen[$id])) {
+            return;
+        }
+        $seen[$id] = true;
+
+        if ($root instanceof Ast\TypeNatLit) {
+            if (! $root->negative) {
+                $found['Nat'][knownLiteralDigits($root->digits)] = $root;
+            }
+        } elseif ($root instanceof Ast\TypeStringLit) {
+            $found['Symbol'][$root->value] = $root;
+        } elseif ($root instanceof Ast\TypeCharLit) {
+            $found['Char'][(string) $root->value] = $root;
+        }
+    }
+
+    foreach ($root->childValues() as $child) {
+        foreach (\is_array($child) ? $child : [$child] as $value) {
+            if ($value instanceof Ast\AstWalkable) {
+                collectKnownLiteralTypes($value, $seen, $found);
+            }
+        }
+    }
+}
+
+/** The digits of a type-level natural, without leading zeros. */
+function knownLiteralDigits(string $digits): string
+{
+    $trimmed = \ltrim($digits, '0');
+
+    return $trimmed === '' ? '0' : $trimmed;
+}
+
+/**
+ * The key under which a written instance head covers a literal, or null when
+ * the head is not a literal one of the singleton classes names.
+ */
+function knownLiteralHeadKey(string $class, Ast\TypeNode $head): ?string
+{
+    $separator = \strrpos($class, '.');
+    if ($separator !== false) {
+        $class = \substr($class, $separator + 1);
+    }
+
+    $known = false;
+    foreach (knownLiteralClasses() as $info) {
+        if ($info['class'] === $class) {
+            $known = true;
+
+            break;
+        }
+    }
+    if (! $known) {
+        return null;
+    }
+    $argument = $head;
+    if ($argument instanceof Ast\TypeApp && \count($argument->args) === 1) {
+        $argument = $argument->args[0];
+    }
+    $value = match (true) {
+        $argument instanceof Ast\TypeNatLit => $argument->negative
+            ? null
+            : knownLiteralDigits($argument->digits),
+        $argument instanceof Ast\TypeStringLit => $argument->value,
+        $argument instanceof Ast\TypeCharLit => (string) $argument->value,
+        default => null,
+    };
+
+    return $value === null ? null : $class . "\0" . $value;
+}
+
+/** One synthesized literal instance and the intrinsic that reads its value. */
+function synthesizedLiteralInstance(array $info, Ast\TypeNode $literal): Ast\InstanceDecl
+{
+    $head = $literal;
+
+    $value = match (true) {
+        $literal instanceof Ast\TypeNatLit => knownLiteralInteger($literal),
+        $literal instanceof Ast\TypeStringLit => new Ast\StringLit(
+            $literal->value,
+            $literal->line,
+            $literal->col,
+            $literal->endCol,
+        ),
+        default => new Ast\CharLit(
+            $literal->value,
+            $literal->line,
+            $literal->col,
+            $literal->endCol,
+        ),
+    };
+
+    $body = new Ast\IntrinsicCall(
+        $info['intrinsic'],
+        [$value],
+        $literal->line,
+        $literal->col,
+        $literal->endCol,
+    );
+
+    $instance = new Ast\InstanceDecl(
+        $info['class'],
+        $head,
+        [new Ast\FunctionDecl(
+            $info['method'],
+            null,
+            [],
+            $body,
+            instanceMethod: true,
+            line: $literal->line,
+            col: $literal->col,
+            endCol: $literal->endCol,
+        )],
+        [],
+        $literal->line,
+        $literal->col,
+        $literal->endCol,
+    );
+    $instance->syntheticLiteral = true;
+
+    return $instance;
+}
+
+/** The value-level reading of a type-level natural, as the instance stores it. */
+function knownLiteralInteger(Ast\TypeNatLit $literal): Ast\IntegerLit
+{
+    $digits = knownLiteralDigits($literal->digits);
+    $value = \strlen($digits) < 19 ? (int) $digits : \PHP_INT_MAX;
+    $integer = new Ast\IntegerLit($value, $literal->line, $literal->col, $literal->endCol);
+    if ((string) $value !== $digits) {
+        $integer->digits = $digits;
+    }
+
+    return $integer;
 }
 
 /**

@@ -1,5 +1,7 @@
 <?php declare(strict_types=1);
 
+// warm-backends: dotnet
+
 $root = __DIR__;
 while (! \is_file($root . '/src/compiler.php') && \dirname($root) !== $root) {
     $root = \dirname($root);
@@ -12,6 +14,11 @@ $assert = static function (bool $condition, string $message): void {
         throw new \RuntimeException($message);
     }
 };
+
+if (\Moggi\Backend\DotNet\resolveDotnetExecutable() === null) {
+    \fwrite(\STDERR, "dotnet foreign tests need the dotnet SDK\n");
+    exit(2);
+}
 
 \Moggi\Modules\setStdlibLibPath($root . '/libraries/base/src');
 

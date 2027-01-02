@@ -1,0 +1,10 @@
+-- A record field type may name a record type declared further down the same
+-- module: the module's declarations are mutually visible, so the later head's
+-- kind is known when the earlier field is read.
+data Wrapper = Wrapper { wrapped :: Payload, wrappedCount :: Int }
+
+data Payload = Payload { payloadSize :: Int, payloadName :: String }
+
+sizeOf :: Wrapper -> Int
+sizeOf w = case wrapped w of
+  Payload n _ -> n + wrappedCount w

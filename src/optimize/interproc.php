@@ -5,6 +5,7 @@ namespace Moggi\Optimize\Interproc;
 use Moggi\IR;
 use Moggi\Optimize\Facts\Facts;
 
+use function Moggi\Backend\Meta\functionIsCaf;
 use function Moggi\IR\Callables\calleeIsRun;
 use function Moggi\IR\Visit\collectLambdaRefsInBlock;
 use function Moggi\IR\Visit\collectLocalsInBlock;
@@ -697,7 +698,10 @@ function bodyReferencesCapturedLambdas(IR\FunctionDecl $function, array $index, 
                 $names[] = $stmt->callee;
             }
         },
-        static function (IR\Operand $operand): void {
+        static function (IR\Operand $operand) use (&$names, $isCaptured): void {
+            if ($operand instanceof IR\Partial && $isCaptured($operand->fn)) {
+                $names[] = $operand->fn;
+            }
         },
     );
 
@@ -859,6 +863,7 @@ function replaceTempsInOperand(IR\Operand $operand, array $tempEnv, array $stick
             $operand->handleUnboxArgs,
             $operand->nativeSig,
             $operand->packTrailingArg,
+            $operand->packListArgs,
         );
     }
 
@@ -907,6 +912,10 @@ function foldListIntrinsicExpr(string $name, array $args): ?IR\Operand
 function inlineIsLegal(IR\FunctionDecl $function): bool
 {
     if ($function->shape->foreign || $function->shape->kind->takesCaptures()) {
+        return false;
+    }
+
+    if (functionIsCaf($function)) {
         return false;
     }
 
@@ -1256,8 +1265,11 @@ function matchArmPatternBoundNames(IR\Pattern $pattern): array
 
         return $names;
     }
-    if ($pattern instanceof IR\PatCons) {
+    if ($pattern instanceof IR\PatCons || $pattern instanceof IR\PatStringCons) {
         return [...matchArmPatternBoundNames($pattern->head), ...matchArmPatternBoundNames($pattern->tail)];
+    }
+    if ($pattern instanceof IR\PatAs) {
+        return [$pattern->name, ...matchArmPatternBoundNames($pattern->pattern)];
     }
 
     return [];
@@ -1506,6 +1518,7 @@ function remapTempsInOperand(IR\Operand $operand, array $remap): IR\Operand
             $operand->handleUnboxArgs,
             $operand->nativeSig,
             $operand->packTrailingArg,
+            $operand->packListArgs,
         ),
         default => $operand,
     };

@@ -2,7 +2,7 @@ program
   newtype Age
     constructor Age
       field  :: Int
-  function __ev_Typeable_Age_typeRepOf :: TypeRep Age
+  function __ev_Typeable_Age__m_b0000ec1c8_typeRepOf :: TypeRep Age
     apply
       apply
         apply
@@ -19,7 +19,7 @@ program
   newtype Wrap a
     constructor MkWrap
       field  :: a
-  function __ev_Typeable_Wrap_1_typeRepOf :: __Dict_Typeable t3 -> TypeRep Wrap t3
+  function __ev_Typeable_Wrap_1__m_b0000ec1c8_typeRepOf :: __Dict_Typeable t3 -> TypeRep Wrap t3
     pat_var __ev_Typeable
     apply
       apply

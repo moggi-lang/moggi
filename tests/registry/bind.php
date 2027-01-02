@@ -161,8 +161,8 @@ main = do
   reportMaybe d
 MOG . "\n");
 
-$run = $moggi(['run', $work . '/Main.mog', '--lib', $gen, '--lib', $fixture]);
-$assert(($run['exitCode'] ?? 1) === 0, 'run failed: ' . ($run['stderr'] ?? ''));
+$run = compileAndRun([PHP_BINARY, $root . '/moggi.php'], $work . '/Main.mog', ['--lib', $gen, '--lib', $fixture], 120, $env, $root);
+$assert(($run['exitCode'] ?? 1) === 0, 'compile and run failed: ' . ($run['stderr'] ?? ''));
 $expected = "Hello, Moggi!\nHello, Moggi!\n1.0.0\nnothing\nHello, Moggi!\n";
 $assert(\str_ends_with((string) ($run['stdout'] ?? ''), $expected), 'run printed: ' . ($run['stdout'] ?? '') . "\nstderr: " . ($run['stderr'] ?? ''));
 

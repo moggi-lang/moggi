@@ -1,0 +1,10 @@
+-- A synonym must not hide the thread from the check: `Cell RealWorld` is the
+-- shared thread, which no declaration can bind.
+module Bad.ST.SynonymHides
+
+import Control.Monad.ST
+import Data.STRef
+
+type Cell s = STRef s Int
+
+data Wrap = Wrap (Cell RealWorld)

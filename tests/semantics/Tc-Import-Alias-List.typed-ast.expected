@@ -1,0 +1,16 @@
+program
+  function both :: Either Int Int -> Int
+    pat_var e
+    apply
+      apply
+        apply
+          qualified_ref Either.either
+          variable id
+        variable id
+      variable e
+  function justs :: [Maybe Int] -> [Int]
+    apply
+      qualified_ref Maybe.mapMaybe
+      variable id
+  function present :: Maybe Int -> Bool
+    variable isJust

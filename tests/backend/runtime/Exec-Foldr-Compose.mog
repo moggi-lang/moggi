@@ -1,0 +1,14 @@
+module Main where
+
+import Data.Bits
+import System.IO
+
+-- `(.|.) . bits` is a curried step: applying it to one list element returns a
+-- partial cell waiting for the fold accumulator. `foldr` applies the step to
+-- both at once through `__apply`, which must keep the extra argument after the
+-- first application stage saturates.
+bits :: Int -> Int
+bits n = n
+
+main :: IO ()
+main = putStrLn (show (foldr ((.|.) . bits) 0 [1, 2, 4]))

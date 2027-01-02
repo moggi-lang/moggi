@@ -63,7 +63,8 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             emitOperand($env, $args[3]);
             $env->m->emit('castclass string');
             emitOperand($env, $args[4]);
-            $env->m->emit('call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object)');
+            emitOperand($env, $args[5]);
+            $env->m->emit('call object[] Moggi.Rt.RT::ExceptionWrap(string, string, string, string, object, object)');
 
             return;
         case 'exceptionUnwrap#':
@@ -94,6 +95,11 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             $env->m->emit('call string Moggi.Rt.RT::ExceptionType(object)');
 
             return;
+        case 'exceptionBacktraceDesired#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('call object Moggi.Rt.RT::ExceptionBacktraceDesired(object)');
+
+            return;
         case 'exceptionClearContext#':
             emitOperand($env, $args[0]);
             $env->m->emit('call object[] Moggi.Rt.RT::ExceptionClearContext(object)');
@@ -109,6 +115,18 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             emitOperand($env, $args[1]);
             emitOperand($env, $args[2]);
             $env->m->emit('call object[] Moggi.Rt.RT::ExceptionAddContext(object, object, object)');
+
+            return;
+        case 'exceptionAddContextText#':
+            $env->m->emit('ldnull');
+            emitOperand($env, $args[0]);
+            emitOperand($env, $args[1]);
+            $env->m->emit('call object[] Moggi.Rt.RT::ExceptionAddContext(object, object, object)');
+
+            return;
+        case 'exceptionContextDisplay#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('call string Moggi.Rt.RT::ExceptionContextDisplay(object)');
 
             return;
         case 'exceptionThrowIo#':

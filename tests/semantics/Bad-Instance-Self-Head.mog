@@ -1,5 +1,8 @@
--- A bare reference to the method being defined is the instance's own method,
--- at the instance head: here `[a] -> [a]`, not the class's `a -> a`.
+-- A bare reference to a method name inside an instance body is the class's
+-- method, at its generic signature (`a -> a`), not a reference to the
+-- instance's own implementation -- the same reading GHC gives it, which is why
+-- `instance Arbitrary (Set a) where shrink = ... shrink ...` reaches
+-- `Arbitrary [a]`. So this pattern is still checked at `a -> a`.
 class C a where
   m :: a -> a
 

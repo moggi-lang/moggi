@@ -5,6 +5,8 @@ namespace Moggi\Syntax\Parser;
 use Moggi\Syntax\Ast;
 use Moggi\Syntax\Lexer\TokenKind;
 
+use function Moggi\Semantics\Kernel\boolFalseCtor;
+use function Moggi\Semantics\Kernel\boolTrueCtor;
 use function Moggi\Syntax\isConstructorOperator;
 use function Moggi\Syntax\Lexer\isIdCont;
 use function Moggi\Syntax\Lexer\isLetter;
@@ -90,6 +92,10 @@ function parseTopLevelDecl(ParserState $state): ?Ast\AstNode
         return parseTypedFunction($state);
     }
 
+    if (looksLikeSharedSignature($state)) {
+        return parseTypedFunction($state);
+    }
+
     if (looksLikeParenOperatorMethodDecl($state)) {
         return parseParenOperatorFunctionDecl($state);
     }
@@ -106,7 +112,22 @@ function parseTopLevelDecl(ParserState $state): ?Ast\AstNode
         return parseInferredPrefixFunction($state);
     }
 
+    if (($clause = tryParseInfixPatternClause($state)) !== null) {
+        return $clause;
+    }
+
     return null;
+}
+
+/**
+ * Code-generation pragmas that carry no semantics in Moggi. The parser skips
+ * them between declarations; all other pragmas are still rejected.
+ */
+function isSkippableDeclarationPragma(Token $token): bool
+{
+    $body = \strtoupper(\trim($token->lexeme));
+
+    return \preg_match('/^(?:INLINE|NOINLINE|INLINABLE|SPECIALI[ZS]E)\b/', $body) === 1;
 }
 
 /**
@@ -349,15 +370,28 @@ function parseInferredBacktickFunction(ParserState $state): Ast\FunctionDecl
     return $decl;
 }
 
-/**
- * @return Ast\FunctionDecl
- */
 function parseTypedFunction(ParserState $state): Ast\FunctionDecl
 {
-    $name = expect($state, TokenKind::VarId)->lexeme;
+    $names = [];
+    $nameTokens = [];
+    $nameTokens[] = expect($state, TokenKind::VarId);
+    $names[] = $nameTokens[0]->lexeme;
+    while (isAt($state, TokenKind::Comma)) {
+        advance($state);
+        $nameTokens[] = expect($state, TokenKind::VarId);
+        $names[] = $nameTokens[\count($nameTokens) - 1]->lexeme;
+    }
     expectOp($state, '::');
     $type = parseType($state);
     $sigTrailing = consumeTrailingDoc($state);
+
+    $name = \array_pop($names);
+    foreach ($names as $i => $sharedName) {
+        $token = $nameTokens[$i];
+        $shared = new Ast\FunctionDecl($sharedName, $type, [], new Ast\SignatureOnly(), true);
+        $shared->setLocation($token->line, $token->col, $token->col + \max(0, \strlen($sharedName) - 1));
+        $state->pendingDecls[] = $shared;
+    }
 
     $decl = finishTypedFunction($state, $name, $type);
     if ($sigTrailing !== null) {
@@ -365,6 +399,164 @@ function parseTypedFunction(ParserState $state): Ast\FunctionDecl
     }
 
     return $decl;
+}
+
+/**
+ * `a, b, c :: τ` -- one signature covering several names.
+ *
+ * Every name gets the type the group spells, and each is a declaration of its
+ * own from here on: it is checked, exported and used like any other signature.
+ * The group the names came from is recorded on each of them, so the formatter
+ * can give the comma form back instead of writing one line per name.
+ *
+ * The type is parsed once per name, from the same tokens: the checker records
+ * facts on the nodes it checks, so two declarations must not share one node.
+ *
+ * @return non-empty-list<Ast\FunctionDecl>
+ */
+function parseSharedSignature(ParserState $state): array
+{
+    $names = [];
+    while (true) {
+        $names[] = expect($state, TokenKind::VarId);
+        if (! isAt($state, TokenKind::Comma)) {
+            break;
+        }
+        advance($state);
+    }
+
+    expectOp($state, '::');
+    $typeStart = $state->pos;
+
+    $group = \array_map(static fn (Token $token): string => $token->lexeme, $names);
+
+    $decls = [];
+    $typeEnd = $typeStart;
+    foreach ($names as $position => $token) {
+        $typeState = new ParserState(
+            $state->tokens,
+            $typeStart,
+            $state->fixity,
+            $state->source,
+            $state->filename,
+            $state->backendMap,
+        );
+        $typeState->declCol = $state->declCol;
+        $type = parseType($typeState);
+        $typeEnd = $typeState->pos;
+
+        $decl = new Ast\FunctionDecl(
+            $token->lexeme,
+            $type,
+            [],
+            new Ast\SignatureOnly(),
+            true,
+            line: $token->line,
+            col: $token->col,
+            endCol: $token->col + \max(0, \strlen($token->lexeme) - 1),
+        );
+        $decl->sharedSignatureNames = $group;
+        $decl->sharedSignaturePosition = $position;
+        $decls[] = $decl;
+    }
+
+    $state->pos = $typeEnd;
+
+    return $decls;
+}
+
+/**
+ * `(a, b) = e` at module scope: one binding that defines several names.
+ *
+ * Each name becomes a declaration of its own, `a = case e of (a, b) -> a`, which
+ * is what the pattern binding means: the checker and the backends already check
+ * and lower a nullary declaration and a tuple pattern, so the form is turned
+ * into those here. Every name gets its own copy of the pattern and the value,
+ * parsed from the same tokens: the checker records facts on the nodes it checks,
+ * and two declarations must not share them. The first declaration keeps the
+ * source form, so the formatter prints the binding the author wrote.
+ *
+ * @return non-empty-list<Ast\FunctionDecl>
+ */
+function parseTopLevelPatternBinding(ParserState $state): array
+{
+    $start = $state->pos;
+    $pattern = parsePattern($state);
+    expectOp($state, '=');
+    parseExprWithWhere($state);
+    $end = $state->pos;
+
+    $names = \array_values(\array_unique(patternSynonymBinderNames($pattern)));
+    if ($names === []) {
+        throw parseError(
+            $state,
+            'a pattern binding must bind at least one name',
+            peek($state),
+            'parse/pattern-binding',
+        );
+    }
+
+    $decls = [];
+    foreach ($names as $position => $name) {
+        $copy = new ParserState(
+            $state->tokens,
+            $start,
+            $state->fixity,
+            $state->source,
+            $state->filename,
+            $state->backendMap,
+        );
+        $copy->declCol = $state->declCol;
+
+        $copyPattern = parsePattern($copy);
+        expectOp($copy, '=');
+        $copyValue = parseExprWithWhere($copy);
+
+        $decl = new Ast\FunctionDecl(
+            $name,
+            null,
+            [],
+            new Ast\CaseExpr($copyValue, [new Ast\Alt($copyPattern, new Ast\Variable($name))]),
+            line: $copyPattern->line,
+            col: $copyPattern->col,
+            endCol: $copyPattern->endCol,
+        );
+        if ($position === 0) {
+            $decl->sourcePatternBinding = [$copyPattern, $copyValue];
+        } else {
+            $decl->patternBindingContinuation = true;
+        }
+        $decls[] = $decl;
+    }
+
+    $state->pos = $end;
+
+    return $decls;
+}
+
+/**
+ * Whether the next declaration is one signature covering several names
+ * (`a, b :: τ`).
+ *
+ * The comma is only this form when the names it separates end at a `::`: a
+ * pattern binding starts with a bracket, and a function's parameters follow its
+ * name rather than a comma.
+ */
+function looksLikeSharedSignature(ParserState $state): bool
+{
+    if (! isAt($state, TokenKind::VarId)) {
+        return false;
+    }
+
+    $offset = 1;
+    while (isAt($state, TokenKind::Comma, $offset)) {
+        if (! isAt($state, TokenKind::VarId, $offset + 1)) {
+            return false;
+        }
+        $offset += 2;
+    }
+
+    return $offset > 1 && isAt($state, TokenKind::Op, $offset, '::');
 }
 
 /**
@@ -459,23 +651,81 @@ function parseFunctionBody(ParserState $state): Ast\AstNode
     }
 
     expectOp($state, '=');
-
-    return parseExprWithWhere($state);
+    $previousDepth = $state->exprDepth;
+    $state->exprDepth = 0;
+    try {
+        return parseExprWithWhere($state);
+    } finally {
+        $state->exprDepth = $previousDepth;
+    }
 }
 
 /**
  * Parse `| guard = body` clauses (or `| guard -> body` in a case alternative).
  *
- * @return Ast\GuardsExpr
+ * A `where` after the last clause scopes over the whole guarded right-hand
+ * side — the guards and every clause's body — so it wraps the `GuardsExpr`
+ * rather than being consumed by the last clause's body alone.
+ *
+ * @return Ast\AstNode
  */
-function parseGuardBody(ParserState $state, string $separator = '=', bool $caseAlt = false): Ast\GuardsExpr
+function parseGuardQualifier(ParserState $state): Ast\AstNode
+{
+    $saved = $state->pos;
+
+    try {
+        $pattern = parsePattern($state);
+        if (isAt($state, TokenKind::Op, 0, '<-')) {
+            $arrow = advance($state);
+            $expr = parseInfix($state, 0);
+
+            return new Ast\GuardBind(
+                $pattern,
+                $expr,
+                $pattern->line,
+                $pattern->col,
+                $expr->endCol !== 0 ? $expr->endCol : $arrow->col + 2,
+            );
+        }
+    } catch (ParseError) {
+    }
+
+    $state->pos = $saved;
+
+    return parseInfix($state, 0);
+}
+
+function parseGuardBody(ParserState $state, string $separator = '=', bool $caseAlt = false): Ast\AstNode
 {
     $clauses = [];
 
     while (isAt($state, TokenKind::Pipe)) {
         advance($state);
         $state->parsingGuardExpr = true;
-        $guard = parseInfix($state, 0);
+        $qualifiers = [];
+        $hasPattern = false;
+
+        while (true) {
+            $qualifier = parseGuardQualifier($state);
+            if ($qualifier instanceof Ast\GuardBind) {
+                $hasPattern = true;
+            }
+            $qualifiers[] = $qualifier;
+            if (! isAt($state, TokenKind::Comma)) {
+                break;
+            }
+            advance($state);
+        }
+
+        $guard = null;
+        if (! $hasPattern) {
+            foreach ($qualifiers as $qualifier) {
+                $guard = $guard === null
+                    ? $qualifier
+                    : spannedRange(new Ast\Infix('&&', $guard, $qualifier), $guard, $qualifier);
+            }
+        }
+
         $state->parsingGuardExpr = false;
         expectOp($state, $separator);
         $state->stopBeforeGuardClause = true;
@@ -483,11 +733,36 @@ function parseGuardBody(ParserState $state, string $separator = '=', bool $caseA
         $body = $caseAlt ? parseCaseAltBody($state) : parseExprWithWhere($state);
         $state->stopBeforeGuardClause = false;
         $state->guardRhsLine = null;
-        $clauses[] = new Ast\Guarded($guard, $body);
+        $clause = new Ast\Guarded($guard ?? $qualifiers[0], $body);
+        if ($hasPattern) {
+            $clause->qualifiers = $qualifiers;
+        }
+        $clauses[] = $clause;
     }
 
     if ($clauses === []) {
         throw parseError($state, 'expected guarded clause');
+    }
+    $last = \count($clauses) - 1;
+    $lastBody = $clauses[$last]->body;
+    if ($lastBody instanceof Ast\Where) {
+        $rebuilt = new Ast\Guarded(
+            $clauses[$last]->guard,
+            $lastBody->expr,
+            $clauses[$last]->line,
+            $clauses[$last]->col,
+            $clauses[$last]->endCol,
+        );
+        $rebuilt->qualifiers = $clauses[$last]->qualifiers;
+        $clauses[$last] = $rebuilt;
+
+        return new Ast\Where(
+            new Ast\GuardsExpr($clauses),
+            $lastBody->bindings,
+            $lastBody->line,
+            $lastBody->col,
+            $lastBody->endCol,
+        );
     }
 
     return new Ast\GuardsExpr($clauses);
@@ -511,6 +786,55 @@ function looksLikeSameLineFunctionDecl(ParserState $state): bool
     }
 }
 
+/**
+ * An operator method written infix in an instance body: @a <> b = …@.
+ *
+ * Either side may be any pattern, not just a variable — @StyleDefault <> other@
+ * and @StyleCombined a <> s@ are both equations for @( <>) @. The narrow
+ * `varid op varid` shape that names a top-level operator function is a
+ * different rule and is checked after this one.
+ */
+function looksLikeInfixMethodDecl(ParserState $state): bool
+{
+    $saved = $state->pos;
+
+    try {
+        parsePattern($state);
+
+        return isAt($state, TokenKind::Op)
+            && ! isAt($state, TokenKind::Op, 0, '=')
+            && ! isAt($state, TokenKind::Op, 0, '::');
+    } catch (ParseError) {
+        return false;
+    } finally {
+        $state->pos = $saved;
+    }
+}
+
+/**
+ * @return Ast\FunctionDecl
+ */
+function parseInfixMethodDecl(ParserState $state): Ast\FunctionDecl
+{
+    $start = peek($state);
+    $left = parsePattern($state);
+    $name = expect($state, TokenKind::Op)->lexeme;
+    $right = parsePattern($state);
+    $body = parseFunctionBody($state);
+    $decl = new Ast\FunctionDecl(
+        $name,
+        null,
+        [$left, $right],
+        $body,
+        line: $start->line,
+        col: $start->col,
+        endCol: $right->endCol !== 0 ? $right->endCol : $start->col,
+    );
+    $decl->infixDefinition = true;
+
+    return $decl;
+}
+
 function looksLikeInfixFunctionDecl(ParserState $state): bool
 {
     return isAt($state, TokenKind::VarId)
@@ -529,6 +853,67 @@ function looksLikeBacktickFunctionDecl(ParserState $state): bool
         && isAt($state, TokenKind::Backtick, 3)
         && isAt($state, TokenKind::VarId, 4)
         && isAt($state, TokenKind::Op, 5, '=');
+}
+
+/**
+ * A clause written as an infix application: `x <+> y = …` or `` m `bind` f = … ``.
+ *
+ * Haskell defines an operator by writing it between its two operands, and the
+ * operands are patterns rather than only variables: `Every p <> Every p' = …`
+ * defines `<>` at a constructor argument. Whether a clause has this shape is
+ * decided by parsing it — only a pattern says where the operator stands — so a
+ * clause that turns out not to be one rewinds untouched. A clause that is
+ * already recognised by {@see looksLikeInfixFunctionDecl()} is not affected:
+ * this runs after those checks and reaches the shapes they cannot spell.
+ *
+ * @return ?Ast\FunctionDecl
+ */
+function tryParseInfixPatternClause(ParserState $state): ?Ast\FunctionDecl
+{
+    $saved = $state->pos;
+    $start = peek($state);
+
+    try {
+        if (! startsPattern($state)) {
+            return null;
+        }
+
+        $left = parsePatternApplication($state);
+
+        if (isAt($state, TokenKind::Backtick)) {
+            advance($state);
+            $operator = expect($state, TokenKind::VarId);
+            expect($state, TokenKind::Backtick);
+        } elseif (isAt($state, TokenKind::Op)
+            && ! \in_array(peek($state)->lexeme, ['=', '::', '|', '<-', '->', '@', '\\'], true)
+            && ! \str_starts_with(peek($state)->lexeme, ':')
+        ) {
+            $operator = advance($state);
+        } else {
+            $state->pos = $saved;
+
+            return null;
+        }
+
+        $right = parsePattern($state);
+        if (! isAt($state, TokenKind::Op, 0, '=') && ! isAt($state, TokenKind::Pipe)) {
+            $state->pos = $saved;
+
+            return null;
+        }
+
+        $body = parseFunctionBody($state);
+    } catch (ParseError) {
+        $state->pos = $saved;
+
+        return null;
+    }
+
+    $decl = new Ast\FunctionDecl($operator->lexeme, null, [$left, $right], $body);
+    $decl->infixDefinition = true;
+    $decl->setLocation($start->line, $start->col, $start->col + \max(0, \strlen($operator->lexeme) - 1));
+
+    return $decl;
 }
 
 /**
@@ -645,10 +1030,10 @@ function parseGadtConstructorBlock(ParserState $state, Token $dataToken): array
         }
 
         $leadingDoc = consumeLeadingDoc($state);
-        $names = [expect($state, TokenKind::ConId)];
+        $names = [parseGadtConstructorName($state)];
         while (isAt($state, TokenKind::Comma)) {
             advance($state);
-            $names[] = expect($state, TokenKind::ConId);
+            $names[] = parseGadtConstructorName($state);
         }
         expectOp($state, '::');
 
@@ -681,6 +1066,25 @@ function parseGadtConstructorBlock(ParserState $state, Token $dataToken): array
     }
 
     return $constructors;
+}
+
+/**
+ * One constructor name in a `where` block: `Lit` or `(:+:)`.
+ */
+function parseGadtConstructorName(ParserState $state): Token
+{
+    if (isAt($state, TokenKind::LParen) && isAt($state, TokenKind::Op, 1)) {
+        expect($state, TokenKind::LParen);
+        $opToken = expect($state, TokenKind::Op);
+        if (! isConstructorOperator($opToken->lexeme)) {
+            throw unexpected($state, 'constructor operator starting with `:`');
+        }
+        expect($state, TokenKind::RParen);
+
+        return $opToken;
+    }
+
+    return expect($state, TokenKind::ConId);
 }
 
 /**
@@ -813,20 +1217,39 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
     [$name, $params, $nameToken] = parseDataHead($state);
 
     $constructors = [];
+    $leadingBeforeEquals = null;
+    if (docCommentsLeadToConstructorList($state)) {
+        $leadingBeforeEquals = consumeLeadingDoc($state);
+    }
     if (isAt($state, TokenKind::KwWhere)) {
         $constructors = parseGadtConstructorBlock($state, $dataToken);
+        if ($leadingBeforeEquals !== null && $constructors !== []) {
+            $constructors[0] = attachDoc($constructors[0], $leadingBeforeEquals);
+        }
     } elseif (isAt($state, TokenKind::Op, 0, '=')) {
         advance($state);
-        $constructors = [parseConstructorAlternative($state, $name, $params, $dataToken->col)];
-        while (isAt($state, TokenKind::Pipe)) {
+        $firstDoc = mergeDoc($leadingBeforeEquals, consumeLeadingDoc($state));
+        $constructors = [attachDoc(
+            parseConstructorAlternative($state, $name, $params, $dataToken->col),
+            $firstDoc,
+        )];
+        attachConstructorTrailingDoc($state, $constructors);
+        while (docCommentsLeadToPipe($state)) {
+            $doc = consumeLeadingDoc($state);
             advance($state);
-            $constructors[] = parseConstructorAlternative($state, $name, $params, $dataToken->col);
+            $doc = mergeDoc($doc, consumeLeadingDoc($state));
+            $constructors[] = attachDoc(
+                parseConstructorAlternative($state, $name, $params, $dataToken->col),
+                $doc,
+            );
+            attachConstructorTrailingDoc($state, $constructors);
         }
     }
 
+    $trailingBeforeDeriving = consumeDocTrailingBeforeInlineDeriving($state);
     $derivingClasses = parseDerivingClause($state);
 
-    return new Ast\DataDecl(
+    $decl = new Ast\DataDecl(
         $name,
         $params,
         $constructors,
@@ -835,6 +1258,67 @@ function parseDataDecl(ParserState $state): Ast\DataDecl
         $nameToken->col + \max(0, \strlen($name) - 1),
         derivingClasses: $derivingClasses,
     );
+    if ($trailingBeforeDeriving !== null) {
+        attachDoc($decl, null, $trailingBeforeDeriving);
+    }
+
+    return $decl;
+}
+
+/**
+ * Consume an end-of-line `-- ^` that stands before an inline `deriving`
+ * clause. Without this, the doc token hides the `deriving` from
+ * {@see parseDerivingClause()}, and the top-level loop then sees `deriving` as
+ * the start of an expression. A doc before a standalone deriving declaration
+ * stays in place for the enclosing declaration.
+ */
+function consumeDocTrailingBeforeInlineDeriving(ParserState $state): ?string
+{
+    if (! isAt($state, TokenKind::DocTrailing)) {
+        return null;
+    }
+
+    $saved = $state->pos;
+    $parts = [];
+    while (isAt($state, TokenKind::DocTrailing)) {
+        $parts[] = advance($state)->lexeme;
+    }
+
+    if (isAt($state, TokenKind::KwDeriving) && ! looksLikeStandaloneDeriving($state)) {
+        return \implode("\n", $parts);
+    }
+
+    $state->pos = $saved;
+
+    return null;
+}
+
+/**
+ * Attach a `-- ^` that follows a constructor alternative to that alternative.
+ *
+ * A trailing doc after the last field documents the alternative it sits on, and
+ * it stands between that alternative and the `|` of the next one — so it has to
+ * be taken here. Left in place it is read as the `|` itself, because a leading
+ * doc never starts with `-- ^`, and the next alternative then starts on the pipe.
+ *
+ * @param list<Ast\ConstructorDecl> $constructors
+ */
+function attachConstructorTrailingDoc(ParserState $state, array &$constructors): void
+{
+    if ($constructors === [] || ! isAt($state, TokenKind::DocTrailing)) {
+        return;
+    }
+    if (! docCommentsLeadToPipe($state)) {
+        return;
+    }
+
+    $doc = consumeTrailingDoc($state);
+    if ($doc === null) {
+        return;
+    }
+
+    $last = \count($constructors) - 1;
+    $constructors[$last] = attachDoc($constructors[$last], null, $doc);
 }
 
 /**
@@ -904,12 +1388,7 @@ function parseConstructorAlternative(ParserState $state, string $dataName, array
 
     $constraints = [];
     if ($forall !== null && constructorContextFollows($state, $declCol)) {
-        $constraints[] = parseTypeInfix($state);
-        while (isAt($state, TokenKind::Comma)) {
-            advance($state);
-            $constraints[] = parseTypeInfix($state);
-        }
-        expectOp($state, '=>');
+        $constraints = parseConstructorContext($state);
     }
 
     $ctor = parseDocumentedConstructor($state);
@@ -946,6 +1425,49 @@ function parseConstructorAlternative(ParserState $state, string $dataName, array
 }
 
 /**
+ * The context of an alternative-form constructor, leaving the cursor at the
+ * constructor it constrains.
+ *
+ * A context stands between the `forall` and the constructor: `forall a.
+ * (Typeable a, Show a) => Wit a`. Its `=>` is what ends it, and a parenthesized
+ * context is one type, so the whole `context => body` is parsed as one
+ * constrained type; the cursor then goes back to just after the arrow, and the
+ * constructor is parsed by the code every other alternative goes through.
+ *
+ * @return list<Ast\TypeNode>
+ */
+function parseConstructorContext(ParserState $state): array
+{
+    $start = $state->pos;
+    $type = parseType($state);
+    if (! $type instanceof Ast\TypeConstrained) {
+        throw parseError($state, 'a constructor context must be followed by `=>`');
+    }
+
+    $depth = 0;
+    for ($i = $start; $i < $state->pos; ++$i) {
+        $token = $state->tokens[$i];
+        if ($token->kind === TokenKind::LParen || $token->kind === TokenKind::LBracket) {
+            ++$depth;
+
+            continue;
+        }
+        if ($token->kind === TokenKind::RParen || $token->kind === TokenKind::RBracket) {
+            --$depth;
+
+            continue;
+        }
+        if ($depth === 0 && $token->kind === TokenKind::Op && $token->lexeme === '=>') {
+            $state->pos = $i + 1;
+
+            break;
+        }
+    }
+
+    return $type->constraints;
+}
+
+/**
  * Data/newtype head: `Foo a b`, `(:~:) a b` or `(f :+: g) p`.
  *
  * @return array{0: string, 1: list<Ast\DataParam>, 2: Token}
@@ -957,6 +1479,29 @@ function parseDataHead(ParserState $state): array
         && isAt($state, TokenKind::RParen, 2)
     ) {
         return parsePrefixOperatorDataHead($state);
+    }
+    if (isAt($state, TokenKind::VarId)
+        && isAt($state, TokenKind::Op, 1)
+        && isConstructorOperator(peekAt($state, 1)->lexeme)
+    ) {
+        $left = parseDataParamAtom($state);
+        $opToken = expect($state, TokenKind::Op);
+        if (! isConstructorOperator($opToken->lexeme)) {
+            throw parseError($state, 'expected a type operator (name starting with `:`)');
+        }
+        $right = parseDataParamAtom($state);
+
+        return [$opToken->lexeme, [$left, $right, ...parseDataParams($state)], $opToken];
+    }
+    if (isAt($state, TokenKind::LParen) && looksLikeKindAnnotatedDataParam($state)) {
+        $left = parseDataParamAtom($state);
+        $opToken = expect($state, TokenKind::Op);
+        if (! isConstructorOperator($opToken->lexeme)) {
+            throw parseError($state, 'expected a type operator (name starting with `:`)');
+        }
+        $right = parseDataParamAtom($state);
+
+        return [$opToken->lexeme, [$left, $right, ...parseDataParams($state)], $opToken];
     }
 
     if (isAt($state, TokenKind::LParen)) {
@@ -1082,9 +1627,10 @@ function parseNewtypeDecl(ParserState $state): Ast\DataDecl
         }
     }
 
+    $trailingBeforeDeriving = consumeDocTrailingBeforeInlineDeriving($state);
     $derivingClasses = parseDerivingClause($state);
 
-    return new Ast\DataDecl(
+    $decl = new Ast\DataDecl(
         $name,
         $params,
         $constructors,
@@ -1094,6 +1640,11 @@ function parseNewtypeDecl(ParserState $state): Ast\DataDecl
         isNewtype: true,
         derivingClasses: $derivingClasses,
     );
+    if ($trailingBeforeDeriving !== null) {
+        attachDoc($decl, null, $trailingBeforeDeriving);
+    }
+
+    return $decl;
 }
 
 /**
@@ -1513,7 +2064,7 @@ function parseTypeFamilyHead(ParserState $state): array
         $left = parseDataParamAtom($state);
         $opToken = expect($state, TokenKind::Op);
         if (! isConstructorOperator($opToken->lexeme) && ! isTypeLevelOperator($opToken->lexeme)) {
-            throw parseError($state, 'expected a type operator (a name starting with `:`, `~`, `&&` or `||`)');
+            throw parseError($state, 'expected a type operator (a name starting with `:`, `~`, `&&`, `||`, `+`, `-`, `*` or `^`)');
         }
         $right = parseDataParamAtom($state);
 
@@ -1600,11 +2151,13 @@ function isFamilyEquationArgStart(ParserState $state): bool
 /**
  * Spells the type-level operator a family may be named by that does not start
  * with `:`. They are reserved where a type operator is expected, so a family
- * named `&&` cannot be confused with an expression operator.
+ * named `&&` cannot be confused with an expression operator. The four
+ * arithmetic names are GHC's type-level ones; declaring a family over them is
+ * what turns on the compiler's reduction of literal operands.
  */
 function isTypeLevelOperator(string $lexeme): bool
 {
-    return $lexeme === '~' || $lexeme === '&&' || $lexeme === '||' || $lexeme === '==';
+    return \in_array($lexeme, ['~', '&&', '||', '==', '+', '-', '*', '^'], true);
 }
 
 /**
@@ -1636,6 +2189,8 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
 
     [$name, $params] = classHeadFromType($headType, $state);
 
+    $fundeps = parseClassFundeps($state);
+
     $headCon = $headType instanceof Ast\TypeApp ? $headType->con : $headType;
     $headLoc = $headCon->line ? $headCon : $classToken;
 
@@ -1648,6 +2203,7 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
     $methods = [];
     $associatedTypes = [];
     $defaults = [];
+    $defaultSigs = [];
     $minimalGroups = [];
     $minimalPragma = null;
     $minimalPragmaAfter = ['types' => 0, 'methods' => 0];
@@ -1672,13 +2228,34 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
             continue;
         }
 
+        $leadingDoc = consumeLeadingDoc($state);
+
         if (isAt($state, TokenKind::KwType)) {
-            $associatedTypes[] = parseAssociatedTypeDecl($state);
+            $assoc = parseAssociatedTypeDecl($state, $leadingDoc);
+            if ($assoc->default !== null) {
+                $merged = false;
+                foreach ($associatedTypes as $index => $existing) {
+                    if ($existing->name === $assoc->name && $existing->default === null) {
+                        $associatedTypes[$index]->default = $assoc->default;
+                        $merged = true;
+                        break;
+                    }
+                }
+                if ($merged) {
+                    continue;
+                }
+            }
+            $associatedTypes[] = $assoc;
 
             continue;
         }
 
-        $leadingDoc = consumeLeadingDoc($state);
+        $defaultSig = tryParseClassDefaultSignature($state);
+        if ($defaultSig !== null) {
+            $defaultSigs[] = $defaultSig;
+
+            continue;
+        }
 
         $defaultFn = tryParseClassMethodDefault($state, $bodyCol);
         if ($defaultFn !== null) {
@@ -1693,14 +2270,7 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
 
         $group = parseClassMethodGroup($state);
         if ($leadingDoc !== null && $group !== []) {
-            $group[0] = new Ast\ClassMethodSig(
-                $group[0]->name,
-                $group[0]->type,
-                mergeDoc($leadingDoc, $group[0]->doc),
-                $group[0]->params,
-                $group[0]->body,
-                $group[0]->infixDefinition,
-            );
+            $group[0]->doc = mergeDoc($leadingDoc, $group[0]->doc);
         }
         $methods = [...$methods, ...$group];
         $standaloneTrailing = consumeIndentedTrailingDoc($state, $bodyCol);
@@ -1711,6 +2281,10 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
 
     foreach ($defaults as $default) {
         attachClassMethodDefault($state, $methods, $default['fn'], $default['doc']);
+    }
+
+    foreach ($defaultSigs as $defaultSig) {
+        attachClassMethodDefaultSignature($state, $methods, $defaultSig['name'], $defaultSig['type']);
     }
 
     foreach ($minimalGroups as $group) {
@@ -1744,7 +2318,53 @@ function parseClassDecl(ParserState $state): Ast\ClassDecl
         minimalGroups: $minimalGroups,
         minimalPragma: $minimalPragma,
         minimalPragmaAfter: $minimalPragmaAfter,
+        fundeps: $fundeps,
     );
+}
+
+/**
+ * The dependencies after the `|`, as written: commas separate them, and the
+ * variables on either side of an arrow are one side of a single dependency.
+ *
+ * @return list<array{from: list<string>, to: list<string>}>
+ */
+function parseClassFundeps(ParserState $state): array
+{
+    if (! isAt($state, TokenKind::Pipe)) {
+        return [];
+    }
+    advance($state);
+
+    $fundeps = [];
+    while (true) {
+        $from = parseFundepSide($state);
+        if (! isAt($state, TokenKind::Op) || peek($state)->lexeme !== '->') {
+            throw parseError($state, 'a functional dependency must be written `a b -> c`');
+        }
+        advance($state);
+        $to = parseFundepSide($state);
+        $fundeps[] = ['from' => $from, 'to' => $to];
+
+        if (! isAt($state, TokenKind::Comma)) {
+            return $fundeps;
+        }
+        advance($state);
+    }
+}
+
+/** @return list<string> */
+function parseFundepSide(ParserState $state): array
+{
+    $vars = [];
+    while (isAt($state, TokenKind::VarId)) {
+        $vars[] = advance($state)->lexeme;
+    }
+
+    if ($vars === []) {
+        throw parseError($state, 'a functional dependency names at least one type variable');
+    }
+
+    return $vars;
 }
 
 /**
@@ -1968,8 +2588,11 @@ function parseClassMethodGroup(ParserState $state): array
     $trailingDoc = consumeTrailingDoc($state);
 
     $methods = [];
-    foreach ($names as $name) {
-        $methods[] = new Ast\ClassMethodSig($name, $type, $trailingDoc);
+    foreach ($names as $position => $name) {
+        $method = new Ast\ClassMethodSig($name, $type, $trailingDoc);
+        $method->sharedSignatureNames = $names;
+        $method->sharedSignaturePosition = $position;
+        $methods[] = $method;
     }
 
     return $methods;
@@ -2020,6 +2643,60 @@ function tryParseClassMethodDefault(ParserState $state, int $bodyCol): ?Ast\Func
  *
  * @param list<Ast\ClassMethodSig> $methods
  */
+/**
+ * `default name :: type` in a class body (DefaultSignatures).
+ *
+ * The default signature is the type the default body is checked against at
+ * every instance that inherits it, so it may carry constraints the method's
+ * own signature does not mention (QuickCheck's `CoArbitrary` needs
+ * `Generic a, GCoArbitrary (Rep a)` for `coarbitrary = genericCoarbitrary`).
+ *
+ * @return ?array{name: string, type: Ast\TypeNode}
+ */
+function tryParseClassDefaultSignature(ParserState $state): ?array
+{
+    if (! (isAt($state, TokenKind::VarId, 0, 'default')
+        && isAt($state, TokenKind::VarId, 1)
+        && isAt($state, TokenKind::Op, 2, '::'))
+    ) {
+        return null;
+    }
+
+    advance($state);
+    $name = expect($state, TokenKind::VarId);
+    expectOp($state, '::');
+    $type = parseType($state);
+
+    return ['name' => $name->lexeme, 'type' => $type];
+}
+
+/**
+ * Attach a `default name :: type` signature to the method it names.
+ *
+ * @param list<Ast\ClassMethodSig> $methods
+ */
+function attachClassMethodDefaultSignature(
+    ParserState $state,
+    array &$methods,
+    string $name,
+    Ast\TypeNode $type,
+): void {
+    foreach ($methods as $i => $sig) {
+        if ($sig->name !== $name) {
+            continue;
+        }
+        if ($sig->defaultType !== null) {
+            throw parseError($state, "duplicate default signature for method `{$name}`");
+        }
+
+        $methods[$i]->defaultType = $type;
+
+        return;
+    }
+
+    throw parseError($state, "default signature for unknown class method `{$name}`");
+}
+
 function attachClassMethodDefault(
     ParserState $state,
     array &$methods,
@@ -2034,14 +2711,10 @@ function attachClassMethodDefault(
             throw parseError($state, "duplicate default implementation for method `{$fn->name}`");
         }
 
-        $methods[$i] = new Ast\ClassMethodSig(
-            $sig->name,
-            $sig->type,
-            mergeDoc($leadingDoc, $sig->doc),
-            $fn->params,
-            $fn->body,
-            $fn->infixDefinition,
-        );
+        $methods[$i]->doc = mergeDoc($leadingDoc, $sig->doc);
+        $methods[$i]->params = $fn->params;
+        $methods[$i]->body = $fn->body;
+        $methods[$i]->infixDefinition = $fn->infixDefinition;
 
         return;
     }
@@ -2092,6 +2765,12 @@ function parseInstanceDecl(ParserState $state): Ast\AstNode
 
     $classToken = expect($state, TokenKind::ConId);
     $className = $classToken->lexeme;
+    while (isAt($state, TokenKind::Op, 0, '.') && isAt($state, TokenKind::ConId, 1)) {
+        advance($state);
+        $classToken = advance($state);
+        $className = $classToken->lexeme;
+    }
+
     $head = parseInstanceHead($state);
     [$methods, $associatedEquations] = parseInstanceBodyOrEmpty($state);
 
@@ -2122,7 +2801,7 @@ function instanceClassAndHeadFromType(Ast\TypeNode $type, ParserState $state): a
     }
     $args = $groups === [] ? [] : \array_merge(...$groups);
 
-    if (! $cur instanceof Ast\TypeCon) {
+    if (! $cur instanceof Ast\TypeCon && ! $cur instanceof Ast\TypeQualified) {
         throw unexpected($state, 'class name');
     }
 
@@ -2224,6 +2903,10 @@ function instanceBodyColumn(ParserState $state): int
 
 function isFollowingInstanceBoundary(ParserState $state): bool
 {
+    if (peek($state)->col > instanceBodyColumn($state) && looksLikeInfixMethodDecl($state)) {
+        return false;
+    }
+
     if (isAt($state, TokenKind::KwType)) {
         return peek($state)->col <= instanceBodyColumn($state);
     }
@@ -2246,7 +2929,7 @@ function isFollowingInstanceBoundary(ParserState $state): bool
 /**
  * @return Ast\AssociatedTypeDecl
  */
-function parseAssociatedTypeDecl(ParserState $state): Ast\AssociatedTypeDecl
+function parseAssociatedTypeDecl(ParserState $state, ?string $doc = null): Ast\AssociatedTypeDecl
 {
     expect($state, TokenKind::KwType);
     $nameToken = expect($state, TokenKind::ConId);
@@ -2262,14 +2945,23 @@ function parseAssociatedTypeDecl(ParserState $state): Ast\AssociatedTypeDecl
         $resultKind = parseKind($state);
     }
 
-    return new Ast\AssociatedTypeDecl(
+    $default = null;
+    if (isAt($state, TokenKind::Op, 0, '=')) {
+        advance($state);
+        $default = parseType($state);
+    }
+
+    $decl = new Ast\AssociatedTypeDecl(
         $name,
         $params,
         $resultKind,
         $nameToken->line,
         $nameToken->col,
         $nameToken->col + \max(0, \strlen($name) - 1),
+        $default,
     );
+
+    return attachDoc($decl, $doc);
 }
 
 /**
@@ -2345,7 +3037,13 @@ function parseInstanceBody(ParserState $state, int $bodyCol = 0): array
         }
 
         $leadingDoc = consumeLeadingDoc($state);
-        $method = parseInstanceMethod($state);
+        $savedApplyStopCol = $state->applyStopCol;
+        $state->applyStopCol = peek($state)->col;
+        try {
+            $method = parseInstanceMethod($state);
+        } finally {
+            $state->applyStopCol = $savedApplyStopCol;
+        }
         if ($leadingDoc !== null) {
             $method->doc = mergeDoc($leadingDoc, $method->doc);
         }
@@ -2366,9 +3064,8 @@ function parseDocumentedConstructor(ParserState $state): Ast\ConstructorDecl
 {
     $leadingDoc = consumeLeadingDoc($state);
     $ctor = parseConstructorAlt($state);
-    if ($leadingDoc !== null) {
-        $ctor->doc = mergeDoc($leadingDoc, $ctor->doc);
-    }
+    $trailingDoc = consumeTrailingDoc($state);
+    attachDoc($ctor, $leadingDoc, $trailingDoc);
 
     return $ctor;
 }
@@ -2413,6 +3110,10 @@ function isFollowingTopLevelDecl(ParserState $state): bool
         return true;
     }
 
+    if (looksLikeSharedSignature($state)) {
+        return true;
+    }
+
     if (isAt($state, TokenKind::VarId) && looksLikeFunctionDecl($state)) {
         return true;
     }
@@ -2439,6 +3140,14 @@ function isFollowingTopLevelDecl(ParserState $state): bool
  */
 function parseInstanceMethod(ParserState $state): Ast\FunctionDecl
 {
+    if (($clause = tryParseInfixPatternClause($state)) !== null) {
+        return $clause;
+    }
+
+    if (looksLikeInfixMethodDecl($state)) {
+        return parseInfixMethodDecl($state);
+    }
+
     if (looksLikeInfixFunctionDecl($state)) {
         return parseInferredInfixFunction($state);
     }
@@ -2635,6 +3344,9 @@ function parseConstructorFields(ParserState $state, int $nameLine): array
 {
     $fields = [];
     while (constructorTypeArgContinues($state, $nameLine)) {
+        while (isAt($state, TokenKind::Op, 0, '!')) {
+            advance($state);
+        }
         $fields[] = new Ast\CtorField('', parseTypeHead($state));
     }
 
@@ -2649,6 +3361,10 @@ function constructorTypeArgContinues(ParserState $state, int $nameLine): bool
 
     if (isAt($state, TokenKind::Pipe)) {
         return false;
+    }
+
+    if (isAt($state, TokenKind::Op, 0, '!')) {
+        return true;
     }
 
     return isTypeArgStart($state);
@@ -2669,6 +3385,11 @@ function parseRecordFieldDecls(ParserState $state): array
     while (! isAt($state, TokenKind::RBrace)) {
         $leadingDoc = consumeLeadingDoc($state);
 
+        if (isAt($state, TokenKind::Comma)) {
+            advance($state);
+            $leadingDoc = mergeDoc($leadingDoc, consumeLeadingDoc($state));
+        }
+
         if (isAt($state, TokenKind::DocTrailing)) {
             $trailingDoc = consumeTrailingDoc($state);
             if ($trailingDoc !== null && $fields !== []) {
@@ -2676,20 +3397,37 @@ function parseRecordFieldDecls(ParserState $state): array
                 $fields[$previous]->doc = mergeDoc($fields[$previous]->doc, $trailingDoc);
             }
             $leadingDoc = mergeDoc($leadingDoc, consumeLeadingDoc($state));
+
+            if (isAt($state, TokenKind::Comma)) {
+                advance($state);
+                $leadingDoc = mergeDoc($leadingDoc, consumeLeadingDoc($state));
+            }
         }
 
         if (isAt($state, TokenKind::RBrace)) {
             break;
         }
+        if (isAt($state, TokenKind::Comma)) {
+            advance($state);
+        }
 
-        $label = expect($state, TokenKind::VarId);
+        if (isAt($state, TokenKind::RBrace)) {
+            break;
+        }
+        $labels = [expect($state, TokenKind::VarId)];
+        while (isAt($state, TokenKind::Comma) && isAt($state, TokenKind::VarId, 1)) {
+            advance($state);
+            $labels[] = expect($state, TokenKind::VarId);
+        }
         expectOp($state, '::');
         $type = parseTypeNoConstraint($state);
-        $field = new Ast\CtorField($label->lexeme, $type, $label->line, $label->col, $label->col + \strlen($label->lexeme));
-        if ($leadingDoc !== null) {
-            $field->doc = mergeDoc($leadingDoc, $field->doc);
+        foreach ($labels as $label) {
+            $field = new Ast\CtorField($label->lexeme, $type, $label->line, $label->col, $label->col + \strlen($label->lexeme));
+            if ($leadingDoc !== null) {
+                $field->doc = mergeDoc($leadingDoc, $field->doc);
+            }
+            $fields[] = $field;
         }
-        $fields[] = $field;
 
         if (isAt($state, TokenKind::Comma)) {
             advance($state);
@@ -2741,6 +3479,9 @@ function startsTopLevelDecl(ParserState $state): bool
     }
 
     if (isAt($state, TokenKind::Op, 1, '::')) {
+        return true;
+    }
+    if (looksLikeSharedSignature($state)) {
         return true;
     }
 

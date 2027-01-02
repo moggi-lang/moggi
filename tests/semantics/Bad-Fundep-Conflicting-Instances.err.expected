@@ -1,0 +1,4 @@
+tests/semantics/Bad-Fundep-Conflicting-Instances.mog:13:10: type error: conflicting instance for `C Int Bool`: `a -> b` of `C` is already decided differently by `C Int String`
+
+  13 | instance C Int Bool where
+     |          ^

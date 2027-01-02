@@ -1,0 +1,23 @@
+-- A type written qualified in a data field, not just in a signature.
+--
+-- `M.Maybe Int` has to resolve the qualified name while the field is being
+-- elaborated, which is a different path from a signature's type: the module's
+-- qualified tables are empty in the pre-pass that collects data declarations,
+-- so the name has to be carried over before that pass runs.
+--
+-- Build:  moggi compile examples/qualified-type-in-data-field -o /tmp/qtidf.phar
+-- Run:    php /tmp/qtidf.phar
+
+module Main
+
+import Data.Int (Int)
+import Data.Maybe qualified as M
+import System.IO (IO, print)
+
+data Box = Box (M.Maybe Int)
+
+unbox :: Box -> M.Maybe Int
+unbox (Box value) = value
+
+main :: IO ()
+main = print (show (unbox (Box (M.Just 3))))

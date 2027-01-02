@@ -1,4 +1,5 @@
 <?php declare(strict_types=1);
+// backends: php
 
 $root = __DIR__;
 while (! \is_file($root . '/src/compiler.php') && \dirname($root) !== $root) {
@@ -103,6 +104,53 @@ assertEq(
 $emph = Docs\renderDocMarkup('/emphasized/ text and __bold__ words');
 assertTrue(\str_contains($emph, '<em>emphasized</em>'), 'emph markup');
 assertTrue(\str_contains($emph, '<strong>bold</strong>'), 'bold markup');
+
+$haddockEscapes = Docs\renderDocMarkup(<<<'DOC'
+thread\'s stack and I\/O and \"x\" and \\ path.
+DOC);
+assertEq(
+    '<p>thread&#039;s stack and I/O and &quot;x&quot; and \\ path.</p>',
+    $haddockEscapes,
+    'haddock backslash escapes',
+);
+
+$since = Docs\renderDocMarkup('@since base-4.8.0.0');
+assertEq(
+    '<p class="since"><em>Since:</em> base-4.8.0.0</p>',
+    $since,
+    'haddock since annotation',
+);
+
+$bullets = Docs\renderDocMarkup("* first item\n  continued\n\n* second item");
+assertTrue(\str_contains($bullets, '<ul><li>first item'), 'haddock star bullet list');
+assertTrue(\str_contains($bullets, 'second item'), 'haddock star bullet second item');
+
+$birdTracks = Docs\renderDocMarkup(">  do r <- try @x@\n>     'not linked'");
+assertEq(
+    "<pre class=\"code-block\"> do r &lt;- try @x@\n    &#039;not linked&#039;</pre>",
+    $birdTracks,
+    'haddock bird-track code block is literal',
+);
+
+$markdownLink = Docs\renderDocMarkup('[wiki](https://example.com)');
+assertEq(
+    '<p><a href="https://example.com">wiki</a></p>',
+    $markdownLink,
+    'haddock markdown link',
+);
+
+$backtick = Docs\renderDocMarkup('Use `stderr` now.');
+assertEq('<p>Use <code>stderr</code> now.</p>', $backtick, 'haddock backtick identifier');
+
+$moduleDoc = Docs\renderModuleDocMarkup(<<<'DOC'
+Module : M
+License : see libraries/base/LICENSE
+
+Body text.
+DOC);
+assertTrue(\str_contains($moduleDoc, '<table class="module-info">'), 'module header fields table');
+assertTrue(\str_contains($moduleDoc, 'libraries/base/LICENSE'), 'module license path stays literal');
+assertTrue(! \str_contains($moduleDoc, '<em>base</em>'), 'module license path is not emphasis');
 
 $parserSource = <<<'MOG'
 -- | Module from parser.
@@ -275,6 +323,41 @@ assertEq(
     'higher-order signature parenthesizes its function argument',
 );
 
+$controlExceptionHtml = Docs\renderModulePage(
+    'Control.Exception',
+    $libIndex->byModule['Control.Exception'] ?? [],
+    Docs\buildLinkTargets($libIndex),
+    $libIndex,
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, '<h2 class="section">Catching Exceptions</h2>'),
+    'Control.Exception section order follows export list',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'There are several functions for catching and examining'),
+    'Control.Exception renders named chunk catching',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'Catching all exceptions'),
+    'Control.Exception renders subsection heading',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, 'This module provides support for raising'),
+    'Control.Exception module description renders',
+);
+assertTrue(
+    ! \str_contains($controlExceptionHtml, '@since base-4.8.0.0'),
+    'Control.Exception since annotation is formatted',
+);
+assertTrue(
+    ! \str_contains($controlExceptionHtml, 'thread\\&#039;s'),
+    'Control.Exception backslash escapes are decoded',
+);
+assertTrue(
+    \str_contains($controlExceptionHtml, '<pre class="code-block">'),
+    'Control.Exception named chunk code block renders',
+);
+
 $maybeHtml = Docs\renderModulePage(
     'Data.Maybe',
     $libIndex->byModule['Data.Maybe'],
@@ -323,7 +406,18 @@ assertTrue(\str_contains($ordHtml, 'comparing :: Ord b =&gt;'), 'Ord comparing s
 assertTrue(! \str_contains($ordHtml, '__Dict_'), 'Ord page hides compiler dict types');
 assertTrue(\substr_count($ordHtml, '# Source</a>') >= 5, 'Ord operations and methods show source links');
 assertTrue(\str_contains($ordHtml, 'id="v-Data.Ord.comparing"'), 'Ord comparing is indexed');
-assertTrue(\str_contains($ordHtml, 'src/Data-Ord.mog.html#L23'), 'Ord comparing links to source line');
+$comparingLine = 0;
+foreach ((array) \preg_split('/\r\n|\n|\r/', (string) \file_get_contents($root . '/libraries/base/src/Data/Ord.mog')) as $lineNo => $line) {
+    if (\preg_match('/^\s*comparing\s*::/', $line) === 1) {
+        $comparingLine = $lineNo + 1;
+        break;
+    }
+}
+assertTrue($comparingLine > 0, 'the layer source declares Ord comparing');
+assertTrue(
+    \preg_match('/id="v-Data\.Ord\.comparing".*?src\/Data-Ord\.mog\.html#L' . $comparingLine . '(?!\d)/s', $ordHtml) === 1,
+    'Ord comparing links to source line',
+);
 
 $dictScheme = new \Moggi\Semantics\TypeExpr\Scheme(
     new \Moggi\Semantics\TypeExpr\TArrow(
@@ -929,7 +1023,7 @@ assertEq($sourceFingerprint, $secondFingerprint, 'source fingerprint stable acro
 
 $eitherIndex = Docs\buildIndex(
     ['Data.Either' => $libProject['modules']['Data.Either']],
-    ['Data.Either' => $libProject['prepared']->checked['Data.Either']],
+    ['Data.Either' => $libProject['prepared']->program('Data.Either', Docs\docsContext('php', []))],
     $libProject['prepared'],
     null,
     Docs\docsContext('php', []),
@@ -952,7 +1046,7 @@ foreach ($eitherIndex->byModule['Data.Either'] ?? [] as $entity) {
 
 $preludeOps = Docs\buildIndex(
     ['Prelude' => $libProject['modules']['Prelude']],
-    ['Prelude' => $libProject['prepared']->checked['Prelude']],
+    ['Prelude' => $libProject['prepared']->program('Prelude', Docs\docsContext('php', []))],
     $libProject['prepared'],
     null,
     Docs\docsContext('php', []),
@@ -1058,11 +1152,7 @@ if ($prevCacheDir !== '') {
 } else {
     \putenv('MOGGI_CACHE_DIR');
 }
-@\unlink($cachePath);
-@\unlink($cacheFixtureMog);
-@\rmdir($cacheFixtureDir . '/Docs');
-@\rmdir($cacheFixtureDir);
-@\rmdir($cacheWorkDir);
+removeDirectory($cacheWorkDir);
 
 if ($failures === 0) {
     echo "docs unit: ok\n";

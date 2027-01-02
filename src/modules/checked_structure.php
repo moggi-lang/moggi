@@ -83,7 +83,13 @@ final class CheckedStructure
 function structureSemanticFields(string $kind): array
 {
     return match ($kind) {
-        Ast\EvidenceRef::class => ['inferredType', 'inferredInternalType', 'class', 'context'],
+        Ast\EvidenceRef::class => [
+            'inferredType',
+            'inferredInternalType',
+            'class',
+            'context',
+            'evidenceModule',
+        ],
         Ast\EvidenceMethod::class => [
             'inferredType',
             'inferredInternalType',
@@ -91,6 +97,7 @@ function structureSemanticFields(string $kind): array
             'evidence',
             'evidenceInstance',
             'contextEvidence',
+            'evidenceModule',
         ],
         default => ['inferredType', 'inferredInternalType'],
     };

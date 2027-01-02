@@ -1,0 +1,5 @@
+-- `x@x` binds `x` twice in one pattern, which is an error, not two bindings.
+module Bad.AsPattern.Duplicate
+
+f :: Int -> Int
+f x@x = x

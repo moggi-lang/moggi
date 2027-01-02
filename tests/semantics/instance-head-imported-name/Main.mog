@@ -1,0 +1,14 @@
+module Main where
+
+-- The project is what makes the spelling ambiguous: `Alt` declares a `Version`
+-- of its own, and `Impl` declares the `Eq` instance for `Prov.Version`.
+import Alt ()
+import Impl ()
+import Prov (Version (..))
+import System.IO
+
+-- `Eq Version` is declared in a module that imported the type, while another
+-- module of the project declares a `Version` of its own. The instance must
+-- still be found here.
+main :: IO ()
+main = print (Version == Version)

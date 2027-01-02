@@ -31,6 +31,27 @@ function boxInt(EmitEnv $env): void
     $env->m->emit('call object Moggi.Rt.RT::BoxInt(int64)');
 }
 
+/** Leave the tail of the String held in `$strSlot` on the stack. */
+function emitStringTail(EmitEnv $env, string $strSlot): void
+{
+    $id = $env->freshLabelId();
+    $two = 'string_tail_two_' . $id;
+    $done = 'string_tail_done_' . $id;
+    $env->m->load($strSlot);
+    $env->m->emit('ldc.i4.0');
+    $env->m->emit('call bool [System.Runtime]System.Char::IsSurrogatePair(string, int32)');
+    $env->m->emit('brtrue ' . $two);
+    $env->m->load($strSlot);
+    $env->m->emit('ldc.i4.1');
+    $env->m->emit('callvirt instance string [System.Runtime]System.String::Substring(int32)');
+    $env->m->emit('br ' . $done);
+    $env->m->label($two);
+    $env->m->load($strSlot);
+    $env->m->emit('ldc.i4.2');
+    $env->m->emit('callvirt instance string [System.Runtime]System.String::Substring(int32)');
+    $env->m->label($done);
+}
+
 /** Sign-extend-truncate an i64 on the stack to the width named by an intN_* op. */
 function emitSignExtend(EmitEnv $env, int $bits): void
 {
@@ -201,12 +222,26 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             $env->m->emit('call string [System.Runtime]System.String::Concat(string, string)');
 
             return true;
+        case 'natSing#':
+        case 'symbolSing#':
+        case 'charSing#':
+            emitOperand($env, $args[0]);
+
+            return true;
         case 'typeableDict#':
+        case 'knownNatDict#':
+        case 'knownSymbolDict#':
+        case 'knownCharDict#':
             $env->m->emit('ldc.i4.2');
             $env->m->emit('newarr [System.Runtime]System.Object');
             $env->m->emit('dup');
             $env->m->emit('ldc.i4.0');
-            $env->m->emit('ldstr "typeRepOf"');
+            $env->m->emit('ldstr "' . match ($op->name) {
+                'typeableDict#' => 'typeRepOf',
+                'knownNatDict#' => 'natSing',
+                'knownSymbolDict#' => 'symbolSing',
+                default => 'charSing',
+            } . '"');
             $env->m->emit('stelem.ref');
             $env->m->emit('dup');
             $env->m->emit('ldc.i4.1');
@@ -214,6 +249,94 @@ function emitIntrinsicValue(EmitEnv $env, IR\Intrinsic $op): bool
             $env->m->emit('newobj instance void Moggi.Rt.ConstFn::.ctor(object)');
             $env->m->emit('stelem.ref');
             $env->m->emit('newobj instance void Moggi.Rt.Dict::.ctor(object[])');
+
+            return true;
+        case 'stringHead#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            $env->m->emit('ldc.i4.0');
+            $env->m->emit('call int32 [System.Runtime]System.Char::ConvertToUtf32(string, int32)');
+            $env->m->emit('conv.i8');
+            $env->m->emit('call object Moggi.Rt.RT::BoxInt(int64)');
+
+            return true;
+        case 'stringTail#':
+            $strSlot = $env->freshLocal('string');
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            $env->m->store($strSlot);
+            emitStringTail($env, $strSlot);
+
+            return true;
+        case 'stringCursorEnd#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            $env->m->emit('callvirt instance int32 [System.Runtime]System.String::get_Length()');
+            $env->m->emit('conv.i8');
+            $env->m->emit('call object Moggi.Rt.RT::BoxInt(int64)');
+
+            return true;
+        case 'stringCursorChar#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->m->emit('conv.i4');
+            $env->m->emit('call int32 [System.Runtime]System.Char::ConvertToUtf32(string, int32)');
+            $env->m->emit('conv.i8');
+            $env->m->emit('call object Moggi.Rt.RT::BoxInt(int64)');
+
+            return true;
+        case 'stringCursorNext#':
+            $strSlot = $env->freshLocal('string');
+            $idxSlot = $env->freshLocal('int32');
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            $env->m->store($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->m->emit('conv.i4');
+            $env->m->store($idxSlot);
+            $id = $env->freshLabelId();
+            $two = 'string_cursor_next_two_' . $id;
+            $done = 'string_cursor_next_done_' . $id;
+            $env->m->load($strSlot);
+            $env->m->load($idxSlot);
+            $env->m->emit('call bool [System.Runtime]System.Char::IsSurrogatePair(string, int32)');
+            $env->m->emit('brtrue ' . $two);
+            $env->m->load($idxSlot);
+            $env->m->emit('ldc.i4.1');
+            $env->m->emit('add');
+            $env->m->emit('conv.i8');
+            boxInt($env);
+            $env->m->emit('br ' . $done);
+            $env->m->label($two);
+            $env->m->load($idxSlot);
+            $env->m->emit('ldc.i4.2');
+            $env->m->emit('add');
+            $env->m->emit('conv.i8');
+            boxInt($env);
+            $env->m->label($done);
+
+            return true;
+        case 'stringSliceCursor#':
+            $strSlot = $env->freshLocal('string');
+            $startSlot = $env->freshLocal('int32');
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass string');
+            $env->m->store($strSlot);
+            emitOperand($env, $args[1]);
+            unboxInt($env);
+            $env->m->emit('conv.i4');
+            $env->m->store($startSlot);
+            $env->m->load($strSlot);
+            $env->m->load($startSlot);
+            emitOperand($env, $args[2]);
+            unboxInt($env);
+            $env->m->emit('conv.i4');
+            $env->m->load($startSlot);
+            $env->m->emit('sub');
+            $env->m->emit('callvirt instance string [System.Runtime]System.String::Substring(int32, int32)');
 
             return true;
         case 'stringCons#':

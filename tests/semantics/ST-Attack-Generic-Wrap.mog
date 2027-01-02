@@ -1,0 +1,14 @@
+-- The thread reaches the result through a type variable the caller
+-- instantiates: `Wrap (STRef s Int)` is still a pure result that names `s`,
+-- and this body makes its cell in a run of its own.
+module Bad.ST.GenericWrap
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+data Wrap a = Wrap { unwrap :: a }
+
+steal :: Box s -> Wrap (STRef s Int)
+steal _ = Wrap (runST (newSTRef 0))

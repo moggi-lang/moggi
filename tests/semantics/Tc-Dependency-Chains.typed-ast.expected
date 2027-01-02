@@ -46,7 +46,7 @@ program
       apply
         apply
           variable outer
-          evidence_ref Num Int
+          evidence_ref Num Int module=Data.Num
         integer 2
       binding
         pat_var outer
@@ -101,15 +101,15 @@ program
           apply
             apply
               variable p1
-              evidence_ref Show Int
-            evidence_ref Num Int
+              evidence_ref Show Int module=Data.Int
+            evidence_ref Num Int module=Data.Num
           integer 1
         apply
           apply
             apply
               variable p1
-              evidence_ref Show Int
-            evidence_ref Num Int
+              evidence_ref Show Int module=Data.Int
+            evidence_ref Num Int module=Data.Num
           integer 2
       binding
         pat_var p1

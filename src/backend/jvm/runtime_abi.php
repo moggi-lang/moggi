@@ -40,8 +40,8 @@ namespace Moggi\Backend\Jvm;
  *
  * Exceptions (SomeException#)
  *   Object[] { "__se", stableTag, payload, display } plus optional
- *   origin/context/show/type/contextDisplay at 4..8 — mirrors PHP's nine-slot
- *   wrapper.
+ *   origin/context/show/type/contextDisplay/backtraceDesired at 4..9 — mirrors
+ *   PHP's ten-slot wrapper.
  *   moggi.rt.MoggiException extends RuntimeException with:
  *     someException: Object[], throwSite: Object[]|null
  *   throwSite Object[] = {Integer siteId, String symbolId, String displayPath,
@@ -103,6 +103,7 @@ function languageRuntime(): array
         'moggi/rt/STRef' => buildSTRefClass(),
         'moggi/rt/IORef' => buildIORefClass(),
         'moggi/rt/MVar' => buildMVarClass(),
+        'moggi/rt/StmLock' => buildStmLockClass(),
         'moggi/rt/ForkTask' => buildForkTaskClass(),
         'moggi/rt/StableName' => buildStableNameClass(),
         'moggi/rt/Weak' => buildWeakClass(),
@@ -2361,15 +2362,18 @@ function addRtFrameAppenders(ClassBuilder $b): void
         'callStackFrames',
         '()Ljava/lang/String;',
         0x0009,
-        5,
+        6,
         [],
         static function (CodeBuilder $c, ConstantPool $cp): void {
-            $locals = ['java/lang/StringBuilder', '[Ljava/lang/StackTraceElement;', 'int', 'java/lang/StackTraceElement', 'java/lang/String'];
+            $locals = ['java/lang/StringBuilder', '[Ljava/lang/StackTraceElement;', 'int', 'java/lang/StackTraceElement', 'java/lang/String', 'java/lang/String'];
 
             $c->new_($cp->class_('java/lang/StringBuilder'));
             $c->dup();
             $c->invokespecial($cp->methodRef('java/lang/StringBuilder', '<init>', '()V'), 0, false);
             $c->astore(0);
+            $c->aload(0);
+            rtAppendString($c, $cp, "-\t-\t-\t-\t0\t0\n");
+            $c->pop_();
             $c->invokestatic(
                 $cp->methodRef('java/lang/Thread', 'currentThread', '()Ljava/lang/Thread;'),
                 0,
@@ -2387,6 +2391,8 @@ function addRtFrameAppenders(ClassBuilder $b): void
             $c->astore(3);
             $c->aconst_null();
             $c->astore(4);
+            $c->aconst_null();
+            $c->astore(5);
 
             $c->label('loop');
             $c->noteFrame($locals);
@@ -2401,48 +2407,40 @@ function addRtFrameAppenders(ClassBuilder $b): void
             $c->checkcast($cp->class_('java/lang/StackTraceElement'));
             $c->astore(3);
 
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
-            $c->ldc($cp->string_('moggi.rt.'));
-            $c->invokevirtual($cp->methodRef('java/lang/String', 'startsWith', '(Ljava/lang/String;)Z'), 1, true);
-            $c->ifne('next');
-
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
-            $c->ldc($cp->string_('java.lang.reflect.'));
-            $c->invokevirtual($cp->methodRef('java/lang/String', 'startsWith', '(Ljava/lang/String;)Z'), 1, true);
-            $c->ifne('next');
-
-            $c->aload(3);
-            $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getFileName', '()Ljava/lang/String;'), 0, true);
-            $c->astore(4);
-
-            $c->aload(0);
-            rtAppendString($c, $cp, "-\t");
-            rtAppendString($c, $cp, "-\t");
+            $c->new_($cp->class_('java/lang/StringBuilder'));
+            $c->dup();
+            $c->invokespecial($cp->methodRef('java/lang/StringBuilder', '<init>', '()V'), 0, false);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getClassName', '()Ljava/lang/String;'), 0, true);
             rtAppendTop($c, $cp);
-            rtAppendChar($c, $cp, 46);
+            rtAppendChar($c, $cp, 35);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getMethodName', '()Ljava/lang/String;'), 0, true);
             rtAppendTop($c, $cp);
-            rtAppendString($c, $cp, "\t");
-            $c->aload(4);
-            $c->ifnonnull('has_file');
-            rtAppendString($c, $cp, '-');
-            $c->goto_('file_done');
-            $c->label('has_file');
-            $c->noteFrame($locals, ['java/lang/StringBuilder']);
-            $c->aload(4);
-            rtAppendTop($c, $cp);
-            $c->label('file_done');
-            $c->noteFrame($locals, ['java/lang/StringBuilder']);
-            rtAppendString($c, $cp, "\t");
+            rtAppendChar($c, $cp, 35);
             $c->aload(3);
             $c->invokevirtual($cp->methodRef('java/lang/StackTraceElement', 'getLineNumber', '()I'), 0, true);
             rtAppendInt($c, $cp);
-            rtAppendString($c, $cp, "\t0\n");
+            $c->invokevirtual($cp->methodRef('java/lang/StringBuilder', 'toString', '()Ljava/lang/String;'), 0, true);
+            $c->invokestatic(
+                $cp->methodRef('moggi/rt/Frames', 'lookupCallSite', '(Ljava/lang/String;)Ljava/lang/String;'),
+                1,
+                true,
+            );
+            $c->astore(4);
+            $c->aload(4);
+            $c->ifnull('next');
+
+            $c->aload(4);
+            $c->aload(5);
+            $c->invokestatic($cp->methodRef('java/util/Objects', 'equals', '(Ljava/lang/Object;Ljava/lang/Object;)Z'), 2, true);
+            $c->ifne('next');
+            $c->aload(4);
+            $c->astore(5);
+
+            $c->aload(0);
+            $c->aload(4);
+            $c->invokevirtual($cp->methodRef('java/lang/StringBuilder', 'append', '(Ljava/lang/String;)Ljava/lang/StringBuilder;'), 1, true);
             $c->pop_();
 
             $c->label('next');
@@ -2558,7 +2556,7 @@ function addRtLogicalExceptionMethods(ClassBuilder $b): void
         ['[Ljava/lang/Object;', 'moggi/rt/MoggiException'],
         static function (CodeBuilder $c, ConstantPool $cp): void {
             $c->aload(0);
-            $c->iconst(9);
+            $c->iconst(10);
             $c->invokestatic(
                 $cp->methodRef('java/util/Arrays', 'copyOf', '([Ljava/lang/Object;I)[Ljava/lang/Object;'),
                 2,
@@ -2825,17 +2823,34 @@ function addRtLogicalExceptionMethods(ClassBuilder $b): void
             $c->invokevirtual($cp->methodRef('java/lang/StringBuilder', 'append', '(C)Ljava/lang/StringBuilder;'), 1, true);
             $c->pop_();
 
+            $c->aload(1);
+            $c->getfield($cp->fieldRef('moggi/rt/MoggiException', 'someException', '[Ljava/lang/Object;'));
+            $c->invokestatic(
+                $cp->methodRef('moggi/rt/RT', 'exceptionContextDisplay', '(Ljava/lang/Object;)Ljava/lang/String;'),
+                1,
+                true,
+            );
+            $c->astore(5);
+            $c->aload(5);
+            $c->ldc($cp->string_('HasCallStack backtrace:'));
+            $c->invokevirtual($cp->methodRef('java/lang/String', 'contains', '(Ljava/lang/CharSequence;)Z'), 1, true);
+            $c->ifne('suppress_frames');
+            $c->aload(5);
+            $c->ldc($cp->string_('Native stack backtrace:'));
+            $c->invokevirtual($cp->methodRef('java/lang/String', 'contains', '(Ljava/lang/CharSequence;)Z'), 1, true);
+            $c->ifne('suppress_frames');
+
             $c->aload(3);
             $c->ldc($cp->string_('ErrorCall'));
             $c->invokevirtual($cp->methodRef('java/lang/String', 'equals', '(Ljava/lang/Object;)Z'), 1, true);
-            $c->ifeq('no_call_stack');
+            $c->ifeq('no_call_stack_header');
             $c->aload(1);
             $c->getfield($cp->fieldRef('moggi/rt/MoggiException', 'throwSite', '[Ljava/lang/Object;'));
-            $c->ifnull('no_call_stack');
+            $c->ifnull('no_call_stack_header');
             $c->aload(2);
             rtAppendString($c, $cp, "\nCallStack (from HasCallStack):\n");
             $c->pop_();
-            $c->label('no_call_stack');
+            $c->label('no_call_stack_header');
             $c->noteFrame([
                 'java/lang/Throwable', 'moggi/rt/MoggiException', 'java/lang/StringBuilder',
                 'java/lang/String', 'top',
@@ -2878,6 +2893,7 @@ function addRtLogicalExceptionMethods(ClassBuilder $b): void
                 false,
             );
 
+            $c->label('suppress_frames');
             $c->label('after_frames');
             $c->noteFrame([
                 'java/lang/Throwable', 'moggi/rt/MoggiException', 'java/lang/StringBuilder',
@@ -2941,9 +2957,60 @@ function addRtLogicalExceptionMethods(ClassBuilder $b): void
         'reportUncaught',
         '(Ljava/lang/Throwable;)V',
         0x0009,
-        2,
+        5,
         ['java/lang/Throwable'],
         static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->aload(0);
+            $c->instanceof_($cp->class_('moggi/rt/MoggiException'));
+            $c->ifeq('not_exit');
+            $c->aload(0);
+            $c->checkcast($cp->class_('moggi/rt/MoggiException'));
+            $c->getfield($cp->fieldRef('moggi/rt/MoggiException', 'someException', '[Ljava/lang/Object;'));
+            $c->astore(1);
+            $c->aload(1);
+            $c->iconst(1);
+            $c->aaload();
+            $c->ldc($cp->string_('ExitCode'));
+            $c->invokevirtual($cp->methodRef('java/lang/Object', 'equals', '(Ljava/lang/Object;)Z'), 1, true);
+            $c->ifeq('not_exit');
+            $c->aload(1);
+            $c->iconst(2);
+            $c->aaload();
+            $c->astore(2);
+            $c->aload(2);
+            $c->instanceof_($cp->class_('moggi/rt/Con'));
+            $c->ifeq('not_exit');
+            $c->aload(2);
+            $c->checkcast($cp->class_('moggi/rt/Con'));
+            $c->astore(3);
+            $c->aload(3);
+            $c->getfield($cp->fieldRef('moggi/rt/Con', 'tag', 'Ljava/lang/String;'));
+            $c->ldc($cp->string_('ExitSuccess'));
+            $c->invokevirtual($cp->methodRef('java/lang/String', 'equals', '(Ljava/lang/Object;)Z'), 1, true);
+            $c->ifeq('check_failure');
+            $c->iconst(0);
+            $c->invokestatic($cp->methodRef('java/lang/System', 'exit', '(I)V'), 1, false);
+            $c->return_();
+            $c->label('check_failure');
+            $c->noteFrame([
+                'java/lang/Throwable', '[Ljava/lang/Object;', 'java/lang/Object', 'moggi/rt/Con',
+            ]);
+            $c->aload(3);
+            $c->getfield($cp->fieldRef('moggi/rt/Con', 'tag', 'Ljava/lang/String;'));
+            $c->ldc($cp->string_('ExitFailure'));
+            $c->invokevirtual($cp->methodRef('java/lang/String', 'equals', '(Ljava/lang/Object;)Z'), 1, true);
+            $c->ifeq('not_exit');
+            $c->aload(3);
+            $c->getfield($cp->fieldRef('moggi/rt/Con', 'fields', '[Ljava/lang/Object;'));
+            $c->iconst(0);
+            $c->aaload();
+            $c->checkcast($cp->class_('java/lang/Long'));
+            $c->invokevirtual($cp->methodRef('java/lang/Long', 'longValue', '()J'), 0, true);
+            $c->l2i();
+            $c->invokestatic($cp->methodRef('java/lang/System', 'exit', '(I)V'), 1, false);
+            $c->return_();
+            $c->label('not_exit');
+            $c->noteFrame(['java/lang/Throwable', 'top', 'top', 'top']);
             $c->getstatic($cp->fieldRef('java/lang/System', 'err', 'Ljava/io/PrintStream;'));
             $c->aload(0);
             $c->invokestatic(
@@ -2964,6 +3031,25 @@ function buildRTClass(): string
     $b = new ClassBuilder('moggi/rt/RT');
 
     addRtLogicalExceptionMethods($b);
+
+    $b->addMethod(
+        'identical',
+        '(Ljava/lang/Object;Ljava/lang/Object;)Z',
+        0x0009,
+        2,
+        ['java/lang/Object', 'java/lang/Object'],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->aload(0);
+            $c->aload(1);
+            $c->if_acmpne('notSame');
+            $c->iconst(1);
+            $c->ireturn();
+            $c->label('notSame');
+            $c->noteFrame(['java/lang/Object', 'java/lang/Object']);
+            $c->iconst(0);
+            $c->ireturn();
+        },
+    );
 
     $b->addMethod(
         'apply',
@@ -4131,12 +4217,12 @@ function buildRTClass(): string
 
     $b->addMethod(
         'exceptionWrap',
-        '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)[Ljava/lang/Object;',
+        '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;',
         0x0009,
-        6,
-        ['java/lang/String', 'java/lang/String', 'java/lang/String', 'java/lang/String', 'java/lang/Object'],
+        7,
+        ['java/lang/String', 'java/lang/String', 'java/lang/String', 'java/lang/String', 'java/lang/Object', 'java/lang/Object'],
         static function (CodeBuilder $c, ConstantPool $cp): void {
-            $c->iconst(9);
+            $c->iconst(10);
             $c->anewarray($cp->class_('java/lang/Object'));
             $c->dup();
             $c->iconst(0);
@@ -4162,6 +4248,43 @@ function buildRTClass(): string
             $c->iconst(7);
             $c->aload(3);
             $c->aastore();
+            $c->dup();
+            $c->iconst(9);
+            $c->aload(5);
+            $c->aastore();
+            $c->areturn();
+        }
+    );
+
+    $b->addMethod(
+        'exceptionBacktraceDesired',
+        '(Ljava/lang/Object;)Ljava/lang/Object;',
+        0x0009,
+        4,
+        ['java/lang/Object'],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->aload(0);
+            $c->instanceof_($cp->class_('[Ljava/lang/Object;'));
+            $c->ifeq('default_true');
+            $c->aload(0);
+            $c->checkcast($cp->class_('[Ljava/lang/Object;'));
+            $c->astore(1);
+            $c->aload(1);
+            $c->arraylength();
+            $c->iconst(10);
+            $c->if_icmplt('default_true');
+            $c->aload(1);
+            $c->iconst(9);
+            $c->aaload();
+            $c->astore(2);
+            $c->aload(2);
+            $c->ifnull('default_true');
+            $c->aload(2);
+            $c->areturn();
+            $c->label('default_true');
+            $c->noteFrame(['java/lang/Object']);
+            $c->iconst(1);
+            $c->invokestatic($cp->methodRef('java/lang/Boolean', 'valueOf', '(Z)Ljava/lang/Boolean;'), 1, true);
             $c->areturn();
         }
     );
@@ -4221,7 +4344,7 @@ function buildRTClass(): string
             $c->checkcast($cp->class_('[Ljava/lang/Object;'));
             $c->astore(3);
             $c->aload(3);
-            $c->iconst(9);
+            $c->iconst(10);
             $c->invokestatic($cp->methodRef('java/util/Arrays', 'copyOf', '([Ljava/lang/Object;I)[Ljava/lang/Object;'), 2, true);
             $c->astore(4);
             $c->aload(4);
@@ -4251,7 +4374,7 @@ function buildRTClass(): string
             $c->checkcast($cp->class_('[Ljava/lang/Object;'));
             $c->astore(1);
             $c->aload(1);
-            $c->iconst(9);
+            $c->iconst(10);
             $c->invokestatic($cp->methodRef('java/util/Arrays', 'copyOf', '([Ljava/lang/Object;I)[Ljava/lang/Object;'), 2, true);
             $c->astore(2);
             $c->aload(2);
@@ -4797,9 +4920,11 @@ function buildRTClass(): string
             $c->aconst_null();
             $c->ldc($cp->string_('base:Moggi.IO.Exception.HostException'));
             $c->aload(4);
+            $c->iconst(1);
+            $c->invokestatic($cp->methodRef('java/lang/Boolean', 'valueOf', '(Z)Ljava/lang/Boolean;'), 1, true);
             $c->invokestatic(
-                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)[Ljava/lang/Object;'),
-                5,
+                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
+                6,
                 true,
             );
             $c->astore(3);
@@ -4834,9 +4959,11 @@ function buildRTClass(): string
             $c->aload(0);
             $c->ldc($cp->string_('base:Moggi.Exception.Type.ErrorCall'));
             $c->aload(2);
+            $c->iconst(1);
+            $c->invokestatic($cp->methodRef('java/lang/Boolean', 'valueOf', '(Z)Ljava/lang/Boolean;'), 1, true);
             $c->invokestatic(
-                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)[Ljava/lang/Object;'),
-                5,
+                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
+                6,
                 true,
             );
             $c->astore(2);
@@ -4937,9 +5064,11 @@ function buildRTClass(): string
             $c->aconst_null();
             $c->ldc($cp->string_('base:Moggi.IO.Exception.HostException'));
             $c->aload(3);
+            $c->iconst(1);
+            $c->invokestatic($cp->methodRef('java/lang/Boolean', 'valueOf', '(Z)Ljava/lang/Boolean;'), 1, true);
             $c->invokestatic(
-                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)[Ljava/lang/Object;'),
-                5,
+                $cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
+                6,
                 true,
             );
             $c->areturn();
@@ -7334,6 +7463,212 @@ function buildWord64Class(): string
             $c->invokevirtual($cp->methodRef('java/math/BigInteger', 'longValue', '()J'), 0, 2);
             $c->lreturn();
         }
+    );
+
+    return $b->toBytes();
+}
+
+/**
+ * The process-wide STM critical section.
+ *
+ * One reentrant lock for the whole process: `atomically` holds it while a
+ * transaction runs, so transactions are serialized with respect to each other.
+ * `enter` answers the lock's hold count for the calling thread — 1 when the call
+ * took the lock, 2 or more when the thread already held it — which is how the
+ * library reports a nested transaction instead of deadlocking on itself.
+ */
+function buildStmLockClass(): string
+{
+    $lock = 'Ljava/util/concurrent/locks/ReentrantLock;';
+    $threadLocal = 'Ljava/lang/ThreadLocal;';
+    $b = new ClassBuilder('moggi/rt/StmLock');
+    $b->addField('LOCK', $lock, 0x000A);
+    $b->addField('DEPTH', $threadLocal, 0x000A);
+    $b->addField('REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;', 0x000A);
+
+    $b->addMethod(
+        '<clinit>',
+        '()V',
+        0x0008,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock, $threadLocal): void {
+            $c->new_($cp->class_('java/util/concurrent/locks/ReentrantLock'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->new_($cp->class_('java/lang/ThreadLocal'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/lang/ThreadLocal', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->new_($cp->class_('java/util/concurrent/ConcurrentHashMap'));
+            $c->dup();
+            $c->invokespecial(
+                $cp->methodRef('java/util/concurrent/ConcurrentHashMap', '<init>', '()V'),
+                0,
+                false,
+            );
+            $c->putstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'enter',
+        '()I',
+        0x0009,
+        2,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($threadLocal): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'get', '()Ljava/lang/Object;'),
+                0,
+                true,
+            );
+            $c->checkcast($cp->class_('[I'));
+            $c->astore(0);
+            $c->aload(0);
+            $c->ifnonnull('ready');
+            $c->iconst(1);
+            $c->newarray(10);
+            $c->astore(0);
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->aload(0);
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'set', '(Ljava/lang/Object;)V'),
+                1,
+                false,
+            );
+            $c->label('ready');
+            $c->noteFrame(['[I']);
+            $c->aload(0);
+            $c->iconst(0);
+            $c->dup2();
+            $c->iaload();
+            $c->iconst(1);
+            $c->iadd();
+            $c->iastore();
+            $c->aload(0);
+            $c->iconst(0);
+            $c->iaload();
+            $c->ireturn();
+        },
+    );
+
+    $b->addMethod(
+        'leave',
+        '()V',
+        0x0009,
+        2,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($threadLocal): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'DEPTH', $threadLocal));
+            $c->invokevirtual(
+                $cp->methodRef('java/lang/ThreadLocal', 'get', '()Ljava/lang/Object;'),
+                0,
+                true,
+            );
+            $c->checkcast($cp->class_('[I'));
+            $c->astore(0);
+            $c->aload(0);
+            $c->ifnull('done');
+            $c->aload(0);
+            $c->iconst(0);
+            $c->dup2();
+            $c->iaload();
+            $c->iconst(1);
+            $c->isub();
+            $c->iastore();
+            $c->label('done');
+            $c->noteFrame(['[I']);
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'lock',
+        '()V',
+        0x0009,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->invokevirtual(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', 'lock', '()V'),
+                0,
+                false,
+            );
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'unlock',
+        '()V',
+        0x0009,
+        1,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp) use ($lock): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'LOCK', $lock));
+            $c->invokevirtual(
+                $cp->methodRef('java/util/concurrent/locks/ReentrantLock', 'unlock', '()V'),
+                0,
+                false,
+            );
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'bind',
+        '(Ljava/lang/Object;)V',
+        0x0009,
+        2,
+        ['java/lang/Object'],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->invokestatic($cp->methodRef('java/lang/Thread', 'currentThread', '()Ljava/lang/Thread;'), 0, true);
+            $c->invokevirtual($cp->methodRef('java/lang/Thread', 'getId', '()J'), 0, 2);
+            $c->invokestatic($cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, true);
+            $c->aload(0);
+            $c->invokevirtual($cp->methodRef('java/util/concurrent/ConcurrentHashMap', 'put', '(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;'), 2, true);
+            $c->pop_();
+            $c->return_();
+        },
+    );
+
+    $b->addMethod(
+        'signal',
+        '(JLjava/lang/Object;)V',
+        0x0009,
+        4,
+        [],
+        static function (CodeBuilder $c, ConstantPool $cp): void {
+            $c->getstatic($cp->fieldRef('moggi/rt/StmLock', 'REGISTRY', 'Ljava/util/concurrent/ConcurrentHashMap;'));
+            $c->lload(0);
+            $c->invokestatic($cp->methodRef('java/lang/Long', 'valueOf', '(J)Ljava/lang/Long;'), 2, true);
+            $c->invokevirtual($cp->methodRef('java/util/concurrent/ConcurrentHashMap', 'get', '(Ljava/lang/Object;)Ljava/lang/Object;'), 1, true);
+            $c->astore(3);
+            $c->aload(3);
+            $c->ifnull('done');
+            $c->aload(3);
+            $c->checkcast($cp->class_('moggi/rt/MVar'));
+            $c->aload(2);
+            $c->invokevirtual($cp->methodRef('moggi/rt/MVar', 'tryPut', '(Ljava/lang/Object;)Z'), 1, true);
+            $c->pop_();
+            $c->label('done');
+            $c->noteFrame([]);
+            $c->return_();
+        },
     );
 
     return $b->toBytes();

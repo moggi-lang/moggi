@@ -1,0 +1,4 @@
+tests/semantics/ST-Attack-Synonym-Hides.mog:10:19: type error: ST values are forbidden outside an ST-returning function
+
+  10 | data Wrap = Wrap (Cell RealWorld)
+     |                   ^^^^

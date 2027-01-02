@@ -1,0 +1,74 @@
+program
+  function trim :: Int -> [Int] -> Tuple2 String [Int]
+    pat_var bid
+    pat_var ids
+    let
+      binding
+        pat_tuple
+          pat_var keep
+          pat_var ids'
+        guards
+          guarded
+            guard
+              infix &&
+                infix /=
+                  variable bid
+                  integer 0
+                infix elem
+                  variable bid
+                  variable ids
+            tuple
+              string ""
+              variable ids
+          guarded
+            guard
+              infix /=
+                variable bid
+                integer 0
+            tuple
+              string "new"
+              infix :
+                variable bid
+                variable ids
+          guarded
+            guard
+              variable otherwise
+            tuple
+              string ""
+              variable ids
+      binding
+        pat_var rest
+        apply
+          variable length
+          variable ids'
+      tuple
+        variable keep
+        infix :
+          variable rest
+          variable ids'
+  function trimTwice :: Int -> [Int] -> Tuple2 String [Int]
+    pat_var bid
+    pat_var ids
+    where
+      tuple
+        variable first
+        variable rest
+      binding
+        pat_tuple
+          pat_var first
+          pat_var rest
+        guards
+          guarded
+            guard
+              infix /=
+                variable bid
+                integer 0
+            tuple
+              string ""
+              variable ids
+          guarded
+            guard
+              variable otherwise
+            tuple
+              string "x"
+              variable ids

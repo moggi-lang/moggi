@@ -2,7 +2,7 @@
 -- | It may span several lines.
 doc1 = 1
 
--- * A section heading groups the declarations that follow.
+-- * Not in an export list, so this is an ordinary comment.
 
 doc2 = 2 -- ^ An end-of-line doc attaches to the declaration before it.
 

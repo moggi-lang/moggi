@@ -4,9 +4,6 @@ origin
 
 While handling origin
 
-
-CallStack (from HasCallStack):
-  at Moggi.Err.error (libraries/base/src/Moggi/Err.mog:13:13)
-  at Main.boom (tests/backend/runtime/Exec-Exception-Rethrow-Origin.mog:7:8)
-  at Control.Exception.Base.catch (libraries/base/src/Control/Exception/Base.mog:109:24)
-  at Main.main (tests/backend/runtime/Exec-Exception-Rethrow-Origin.mog:16:8)
+HasCallStack backtrace:
+  Main.rethrow, called at tests/backend/runtime/Exec-Exception-Rethrow-Origin.mog:10:13 in :
+  Main.main, called at tests/backend/runtime/Exec-Exception-Rethrow-Origin.mog:16:8 in :

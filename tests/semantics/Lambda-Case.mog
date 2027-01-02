@@ -1,0 +1,15 @@
+module Main where
+
+-- `\case` is a one-parameter lambda whose parameter is the case scrutinee.
+describe :: Int -> String
+describe = \case
+  0 -> "zero"
+  n
+    | n < 0 -> "negative"
+    | otherwise -> "positive"
+
+main :: IO ()
+main = do
+  putStrLn (describe 0)
+  putStrLn (describe (-2))
+  putStrLn (describe 3)

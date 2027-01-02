@@ -7,6 +7,7 @@ use Moggi\Semantics\TypeExpr\TArrow;
 use Moggi\Semantics\TypeExpr\TCon;
 use Moggi\Semantics\TypeExpr\TNatLit;
 use Moggi\Semantics\TypeExpr\TPromoted;
+use Moggi\Semantics\TypeExpr\TCharLit;
 use Moggi\Semantics\TypeExpr\TStringLit;
 use Moggi\Semantics\TypeExpr\TUnit;
 use Moggi\Semantics\TypeExpr\TVar;
@@ -344,7 +345,7 @@ function parkApplyConstraints(TypeCheckState $state, Ast\Apply $expr): void
  * a different one. `Ord [t]` for `[1, 2] < [1, 3]` is discharged here through
  * the list instance, but is no longer a leaf any pass can default by the time
  * the body finishes, so moving it out changes which obligations numeric
- * defaulting can see (`Lists.mog`, `Ordering-Comparisons.mog`).
+ * defaulting can see (`Data/List.mog`, `Data/Ord.mog` in the base suite).
  */
 function elaborateApplyEvidence(TypeCheckState $state, Ast\Apply $expr): void
 {
@@ -442,7 +443,7 @@ function resolvePendingEvidenceInExpr(TypeCheckState $state, Ast\AstNode $expr):
                 return $expr;
             }
 
-            return prependEvidenceAtRoot(
+            $rewritten = prependEvidenceAtRoot(
                 $state,
                 infixApplicationNode(
                     $expr->operator,
@@ -454,6 +455,9 @@ function resolvePendingEvidenceInExpr(TypeCheckState $state, Ast\AstNode $expr):
                 ),
                 $evidence,
             );
+            copyInferredType($rewritten, $expr);
+
+            return $rewritten;
         })(),
         Ast\IntrinsicCall::class => (static function () use ($state, $expr): Ast\AstNode {
             if (! $expr instanceof Ast\IntrinsicCall) {
@@ -512,9 +516,17 @@ function resolvePendingEvidenceInExpr(TypeCheckState $state, Ast\AstNode $expr):
 
             $expr->scrutinee = resolvePendingEvidenceInExpr($state, $expr->scrutinee);
             $expr->scrutinee = tryResolveValueEvidence($state, $expr->scrutinee);
+            $outer = gadtPatternSnapshot($state);
             foreach ($expr->alts as $alt) {
-                $alt->body = resolvePendingEvidenceInExpr($state, $alt->body);
-                $alt->body = tryResolveValueEvidence($state, $alt->body);
+                if ($alt->gadtSnapshot !== null) {
+                    gadtPatternRestore($state, $alt->gadtSnapshot);
+                }
+                try {
+                    $alt->body = resolvePendingEvidenceInExpr($state, $alt->body);
+                    $alt->body = tryResolveValueEvidence($state, $alt->body);
+                } finally {
+                    gadtPatternRestore($state, $outer);
+                }
             }
 
             return $expr;
@@ -784,16 +796,22 @@ function tryResolveValueEvidence(TypeCheckState $state, Ast\AstNode $expr): Ast\
 
     setPendingObligations($state, $expr, []);
 
-    return prependEvidenceToCall($state, $expr, $evidence);
+    $rewritten = prependEvidenceToCall($state, $expr, $evidence);
+    copyInferredType($rewritten, $expr);
+
+    return $rewritten;
 }
 
-function refreshConstraintArgs(TypeCheckState $state, array $constraints): array
+/**
+ * @param array<string, true> $ignore scheme-bound variables protected from substitution
+ */
+function refreshConstraintArgs(TypeCheckState $state, array $constraints, array $ignore = []): array
 {
     return \array_map(
         static fn (Ast\PendingConstraint $constraint): Ast\PendingConstraint => new Ast\PendingConstraint(
             $constraint->class,
             \array_map(
-                static fn (Type $arg): Type => prune($state, $arg),
+                static fn (Type $arg): Type => prune($state, $arg, $ignore),
                 $constraint->args,
             ),
             $constraint->evidence,
@@ -1080,6 +1098,10 @@ function skeletonTypesMatch(TypeCheckState $state, Type $pattern, Type $actual, 
     }
 
     if ($pattern instanceof TStringLit && $actual instanceof TStringLit) {
+        return $pattern->value === $actual->value;
+    }
+
+    if ($pattern instanceof TCharLit && $actual instanceof TCharLit) {
         return $pattern->value === $actual->value;
     }
 

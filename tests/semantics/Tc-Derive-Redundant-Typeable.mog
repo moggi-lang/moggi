@@ -1,0 +1,22 @@
+-- `Typeable` is not something a deriving clause can add: every data type is
+-- given the instance before the instance world is built, so the
+-- `deriving (Eq, Show, Typeable)` the libraries this port copies write asks for
+-- an instance that already exists. It is accepted as redundant, not reported as
+-- a duplicate, and the synthesized representation is what `typeOf` answers with.
+
+import Data.Typeable (Typeable, typeOf)
+
+data FailureReason
+  = Reason String
+  | ExpectedButGot (Maybe String) String String
+  deriving (Eq, Show, Typeable)
+
+data HUnitFailure = HUnitFailure (Maybe Int) FailureReason
+  deriving (Eq, Show, Typeable)
+
+reasonRep = typeOf (Reason "boom")
+
+failureRep = typeOf (HUnitFailure Nothing (Reason "boom"))
+
+sameReasonType :: Bool
+sameReasonType = reasonRep == failureRep

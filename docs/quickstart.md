@@ -81,7 +81,16 @@ main = putStrLn "Hello, world!"
 ```
 
 ```bash
-moggi run hello.mog          # compile and run (backend: php)
+moggi compile hello.mog      # compile (backend: php) -> hello.phar
+php hello.phar               # run it
+```
+
+Inside a package, `moggi run` runs a target its descriptor declares — the
+`cabal run` of a Moggi checkout:
+
+```bash
+cd libraries/bytestring
+moggi run testsuite          # build [test-suite] and run it
 ```
 
 ## Build an artifact
@@ -253,8 +262,8 @@ Expected verification, per result:
 Without `-o` the artifact is named after the entry source file; give the full
 file name to choose your own (`-o app.phar`, `-o app.jar`, `-o app.dll`). With
 `--native`, `-o app` names the executable and the archive becomes `app.phar`
-(`app.jar`, `app.dll`) beside it. `moggi run hello.mog --backend jvm` compiles
-and runs in one step.
+(`app.jar`, `app.dll`) beside it. Compiling and running are two steps:
+`moggi compile hello.mog --backend jvm`, then `java -jar hello.jar`.
 
 Two flags worth knowing now:
 
@@ -271,18 +280,18 @@ Two flags worth knowing now:
 way to see what Moggi code looks like when it does something:
 
 ```bash
-moggi run examples/twice           # pattern matching, recursion, IO
-moggi run examples/factorial       # a recursive function and `show`
-moggi run examples/data-class      # algebraic data types, `deriving`, `case`
-moggi run examples/SystemDemo.mog  # the Prelude and the standard library at work
-moggi run examples/host-php        # calling PHP from Moggi
+moggi compile examples/twice -o /tmp/twice.phar && php /tmp/twice.phar   # pattern matching, recursion, IO
+moggi compile examples/factorial -o /tmp/factorial.phar && php /tmp/factorial.phar
+moggi compile examples/data-class -o /tmp/data-class.phar && php /tmp/data-class.phar
+moggi compile examples/SystemDemo.mog -o /tmp/sysdemo.phar && php /tmp/sysdemo.phar
+moggi compile examples/host-php -o /tmp/host-php.phar && php /tmp/host-php.phar
 
-moggi run examples/host-jvm --backend jvm
-moggi run examples/host-dotnet --backend dotnet
+moggi compile examples/host-jvm --backend jvm -o /tmp/host-jvm.jar && java -jar /tmp/host-jvm.jar
+moggi compile examples/host-dotnet --backend dotnet -o /tmp/host-dotnet.dll && dotnet /tmp/host-dotnet.dll
 ```
 
-Pass a directory (`examples/twice`) or the file inside it; `moggi run` compiles
-to a temporary artifact and executes it, so nothing is left behind. Each
+Pass a directory (`examples/twice`) or the file inside it to `compile`; it
+writes the artifact you name, and starting it is the second command. Each
 `Main.mog` sits next to the output it is expected to produce, if you want to
 compare.
 

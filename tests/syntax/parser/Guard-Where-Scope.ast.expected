@@ -1,0 +1,18 @@
+program
+  function classify :: Int -> String
+    pat_var x
+    where
+      guards
+        guarded
+          guard
+            variable big
+          string "big"
+        guarded
+          guard
+            variable otherwise
+          string "small"
+      binding
+        pat_var big
+        infix >
+          variable x
+          integer 10

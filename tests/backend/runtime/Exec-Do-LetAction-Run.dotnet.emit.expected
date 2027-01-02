@@ -5,8 +5,8 @@
 {
   .maxstack 64
   .locals init (object V0, object V1)
-  .line 8, 8 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
-  .line 8, 8 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  .line 9, 9 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  .line 9, 9 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
   ldc.i4.0
   ldnull
   ldftn object Moggi.Main::'__ioThunk0'()
@@ -26,28 +26,39 @@
 .method public hidebysig static object '__w_main'() cil managed
 {
   .maxstack 64
-  .locals init (object V0, object V1, object V2, object V3, object V4)
-  .line 8, 8 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
-  .line 9, 9 : 15, 15 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
-  ldstr "one"
-  call object Moggi.System.IO::'__w_putStrLn'(object)
-  stloc.0
+  .locals init (object V0, object V1, object V2, object V3, object V4, object V5)
+  .line 9, 9 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  .line 10, 10 : 15, 15 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  ldc.i4.0
   ldnull
+  ldftn object Moggi.Main::'__ioThunk1'()
+  newobj instance void Moggi.Rt.Fn0::.ctor(object, native int)
+  newobj instance void Moggi.Rt.StaticFn0::.ctor(class Moggi.Rt.Fn0)
+  newobj instance void Moggi.Rt.TopLevelFn::.ctor(int32, class Moggi.Rt.Fn)
+  stloc.0
+  ldloc.0
+  newobj instance void Moggi.Rt.IO::.ctor(object)
   stloc.1
+  .line 11, 11 : 8, 8 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
   ldloc.1
+  call object Moggi.Rt.RT::IoRun(object)
+  pop
+  ldnull
   stloc.2
-  ldstr "two"
+  ldloc.2
   stloc.3
-  br match_end_V2
-match_fail_V2_0:
+  ldstr "two"
+  stloc.s 4
+  br match_end_V3
+match_fail_V3_0:
   ldstr "non-exhaustive match"
   newobj instance void [System.Runtime]System.Exception::.ctor(string)
   throw
-match_end_V2:
-  .line 11, 11 : 3, 3 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
-  ldloc.3
+match_end_V3:
+  .line 12, 12 : 3, 3 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  ldloc.s 4
   call object Moggi.System.IO::'__w_putStrLn'(object)
-  stloc.s 4
+  stloc.s 5
   ldnull
   ret
   ldnull
@@ -86,6 +97,18 @@ MAIN_END:
   call object Moggi.Main::'__w_main'()
   stloc.0
   ldloc.0
+  ret
+}
+
+.method public hidebysig static object __ioThunk1() cil managed
+{
+  .maxstack 64
+  .locals init (object V0)
+  .line 10, 10 : 15, 15 'tests/backend/runtime/Exec-Do-LetAction-Run.mog'
+  ldstr "one"
+  call object Moggi.System.IO::'__w_putStrLn'(object)
+  stloc.0
+  ldnull
   ret
 }
 

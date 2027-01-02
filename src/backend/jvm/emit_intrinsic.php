@@ -58,9 +58,10 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             emitOperand($env, $args[3]);
             $env->c->checkcast($env->cp->class_('java/lang/String'));
             emitOperand($env, $args[4]);
+            emitOperand($env, $args[5]);
             $env->c->invokestatic(
-                $env->cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)[Ljava/lang/Object;'),
-                5,
+                $env->cp->methodRef('moggi/rt/RT', 'exceptionWrap', '(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
+                6,
                 true,
             );
 
@@ -113,6 +114,15 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             );
 
             return;
+        case 'exceptionBacktraceDesired#':
+            emitOperand($env, $args[0]);
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/RT', 'exceptionBacktraceDesired', '(Ljava/lang/Object;)Ljava/lang/Object;'),
+                1,
+                true,
+            );
+
+            return;
         case 'exceptionClearContext#':
             emitOperand($env, $args[0]);
             $env->c->invokestatic(
@@ -138,6 +148,26 @@ function emitIntrinsic(EmitEnv $env, IR\Intrinsic $op): void
             $env->c->invokestatic(
                 $env->cp->methodRef('moggi/rt/RT', 'exceptionAddContext', '(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
                 3,
+                true,
+            );
+
+            return;
+        case 'exceptionAddContextText#':
+            $env->c->aconst_null();
+            emitOperand($env, $args[0]);
+            emitOperand($env, $args[1]);
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/RT', 'exceptionAddContext', '(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)[Ljava/lang/Object;'),
+                3,
+                true,
+            );
+
+            return;
+        case 'exceptionContextDisplay#':
+            emitOperand($env, $args[0]);
+            $env->c->invokestatic(
+                $env->cp->methodRef('moggi/rt/RT', 'exceptionContextDisplay', '(Ljava/lang/Object;)Ljava/lang/String;'),
+                1,
                 true,
             );
 

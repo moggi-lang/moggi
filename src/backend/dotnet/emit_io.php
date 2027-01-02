@@ -3,8 +3,10 @@
 namespace Moggi\Backend\DotNet\Codegen;
 
 
+use Moggi\Debug\SourceMapBuilder;
 use Moggi\IR;
 use function Moggi\Backend\Meta\lambdaCaptureNamesInBlock;
+use function Moggi\IR\Visit\boundLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInBlock;
 use function Moggi\IR\Visit\collectLocalsInOperand;
 use function Moggi\IR\Visit\stmtNestedBlocks;
@@ -25,6 +27,7 @@ function emitPendingIoThunkMethods(
     IoThunkRegistry $ioThunkRegistry,
     array $newtypeConstructors = [],
     array $localCallables = [],
+    ?SourceMapBuilder $sourceMap = null,
 ): void {
     while (($pending = $ioThunkRegistry->pending()) !== []) {
         $ioThunkRegistry->markEmitted();
@@ -36,7 +39,7 @@ function emitPendingIoThunkMethods(
             $result = $spec['result'];
 
             $m = new MethodIl();
-            $env = new EmitEnv($m, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, null, $localCallables);
+            $env = new EmitEnv($m, $owner, $functionArity, $externalFns, $lambdaMeta, $ioThunkRegistry, $newtypeConstructors, $sourceMap, $localCallables);
             foreach ($params as $i => $p) {
                 $env->locals[$p] = 'arg:' . $i;
             }
@@ -44,7 +47,7 @@ function emitPendingIoThunkMethods(
             emitOperand($env, $result);
             $m->emit('ret');
 
-            $b->addMethod($m->render($name, \array_fill(0, $arity, 'object')));
+            $b->addMethod($m->render($name, \array_fill(0, $arity, 'object'), 'object', false, $sourceMap, $owner));
         }
     }
 }
@@ -130,6 +133,7 @@ function emitIoAssignAction(EmitEnv $env, IR\IoAssignAction $stmt): void
         }
     };
     $collectAssigned($stmt->body);
+    $assigned += boundLocalsInBlock($stmt->body);
 
     $captures = [];
     foreach ([...collectLocalsInBlock($stmt->body), ...collectLocalsInOperand($stmt->result)] as $name) {
@@ -284,6 +288,42 @@ function emitIntrinsicState(EmitEnv $env, IR\Intrinsic $op): bool
             $env->m->emit('callvirt instance int32 [System.Private.CoreLib]System.Threading.Thread::get_ManagedThreadId()');
             $env->m->emit('conv.i8');
             $env->m->emit('box int64');
+
+            return true;
+        case 'stmEnter#':
+            $env->m->emit('call int32 Moggi.Rt.Stm::Enter()');
+            $env->m->emit('conv.i8');
+            $env->m->emit('box int64');
+
+            return true;
+        case 'stmLeave#':
+            $env->m->emit('call void Moggi.Rt.Stm::Leave()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'stmLock#':
+            $env->m->emit('call void Moggi.Rt.Stm::Lock()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'stmUnlock#':
+            $env->m->emit('call void Moggi.Rt.Stm::Unlock()');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'threadBind#':
+            emitOperand($env, $args[0]);
+            $env->m->emit('castclass Moggi.Rt.MVar');
+            $env->m->emit('call void Moggi.Rt.Stm::Bind(object)');
+            $env->m->emit('ldnull');
+
+            return true;
+        case 'threadSignal#':
+            emitOperand($env, $args[0]);
+            unboxInt($env);
+            emitOperand($env, $args[1]);
+            $env->m->emit('call void Moggi.Rt.Stm::Signal(int64, object)');
+            $env->m->emit('ldnull');
 
             return true;
         case 'stPure#':

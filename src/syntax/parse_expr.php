@@ -55,17 +55,51 @@ function startsUnaryOperand(ParserState $state, int $pos): bool
 }
 
 /**
- * @return list<Ast\RecordField>
+ * Parse the `{ … }` of a record construction or update.
+ *
+ * Three spellings are accepted here beyond `label = expr`:
+ *
+ *  - a pun, `Foo{x}`, which is `Foo{x = x}`;
+ *  - a field label under its module qualifier, `Foo{V2.x = e}`, which names the
+ *    same field as `x` — the label itself carries no ambiguity;
+ *  - `..`, as in `Foo{x = e, ..}`, which fills every remaining field from the
+ *    binding of the same name. The checker expands it once it knows `Foo`'s
+ *    fields.
+ *
+ * @return array{fields: list<Ast\RecordField>, wildcard: bool}
  */
 function parseRecordConFields(ParserState $state): array
 {
     expect($state, TokenKind::LBrace);
     $fields = [];
+    $wildcard = false;
 
     while (! isAt($state, TokenKind::RBrace)) {
+        if (isAt($state, TokenKind::Op, 0, '..')) {
+            advance($state);
+            $wildcard = true;
+
+            if (isAt($state, TokenKind::Comma)) {
+                advance($state);
+            }
+
+            continue;
+        }
+        if (isAt($state, TokenKind::ConId)
+            && isAt($state, TokenKind::Op, 1, '.')
+            && isAt($state, TokenKind::VarId, 2)
+        ) {
+            advance($state);
+            advance($state);
+        }
+
         $label = expect($state, TokenKind::VarId);
-        expectOp($state, '=');
-        $expr = parseExprWithWhere($state);
+        if (isAt($state, TokenKind::Op, 0, '=')) {
+            advance($state);
+            $expr = parseNestedExpr($state);
+        } else {
+            $expr = spanned(new Ast\Variable($label->lexeme), $label);
+        }
         $fields[] = new Ast\RecordField($label->lexeme, $expr, $label->line, $label->col, $label->col + \strlen($label->lexeme));
 
         if (isAt($state, TokenKind::Comma)) {
@@ -75,7 +109,27 @@ function parseRecordConFields(ParserState $state): array
 
     expect($state, TokenKind::RBrace);
 
-    return $fields;
+    return ['fields' => $fields, 'wildcard' => $wildcard];
+}
+
+/**
+ * Parse an expression in a position that cannot carry a `where` clause of its
+ * own — a lambda body, an `if` branch, a do statement, a tuple or list element,
+ * a record field, a view-pattern expression. A `where` written there belongs to
+ * the enclosing declaration's right-hand side, so the depth counter keeps this
+ * expression from absorbing it.
+ *
+ * @return Ast\AstNode
+ */
+function parseNestedExpr(ParserState $state): Ast\AstNode
+{
+    ++$state->exprDepth;
+
+    try {
+        return parseExprWithWhere($state);
+    } finally {
+        --$state->exprDepth;
+    }
 }
 
 function parseExprWithWhere(ParserState $state): Ast\AstNode
@@ -83,6 +137,10 @@ function parseExprWithWhere(ParserState $state): Ast\AstNode
     $expr = parseInfix($state, 0);
 
     if (! isAt($state, TokenKind::KwWhere)) {
+        return $expr;
+    }
+
+    if ($state->exprDepth > 0) {
         return $expr;
     }
 
@@ -133,26 +191,33 @@ function parseBindings(ParserState $state): array
 {
     skipDocComments($state);
     $blockCol = peek($state)->col;
-    $items = [parseLetItem($state)];
+    $savedApplyStopCol = $state->applyStopCol;
+    $state->applyStopCol = $blockCol;
 
-    while (true) {
-        if (isAt($state, TokenKind::Semicolon)) {
-            advance($state);
+    try {
+        $items = [parseLetItem($state)];
+
+        while (true) {
+            if (isAt($state, TokenKind::Semicolon)) {
+                advance($state);
+            }
+
+            skipDocCommentsBefore($state, static function (ParserState $s) use ($blockCol): bool {
+                return looksLikeLetItem($s) && peek($s)->col >= $blockCol;
+            });
+
+            if (! looksLikeLetItem($state)) {
+                break;
+            }
+
+            if (peek($state)->col < $blockCol) {
+                break;
+            }
+
+            $items[] = parseLetItem($state);
         }
-
-        skipDocCommentsBefore($state, static function (ParserState $s) use ($blockCol): bool {
-            return looksLikeLetItem($s) && peek($s)->col >= $blockCol;
-        });
-
-        if (! looksLikeLetItem($state)) {
-            break;
-        }
-
-        if (peek($state)->col < $blockCol) {
-            break;
-        }
-
-        $items[] = parseLetItem($state);
+    } finally {
+        $state->applyStopCol = $savedApplyStopCol;
     }
 
     return desugarLetItems($items, [
@@ -181,6 +246,18 @@ function parseLetItem(ParserState $state): array
         ];
     }
 
+    if (($clause = tryParseInfixPatternClause($state)) !== null) {
+        return [
+            'kind' => 'fun',
+            'name' => $clause->name,
+            'params' => $clause->params,
+            'body' => $clause->body,
+            'line' => $clause->line,
+            'col' => $clause->col,
+            'endCol' => $clause->endCol,
+        ];
+    }
+
     if (looksLikeFunEquation($state)) {
         $nameTok = expect($state, TokenKind::VarId);
         $params = [];
@@ -204,8 +281,12 @@ function parseLetItem(ParserState $state): array
     }
 
     $pattern = parsePattern($state);
-    expectOp($state, '=');
-    $value = parseExprWithWhere($state);
+    if (isAt($state, TokenKind::Pipe)) {
+        $value = desugarStandaloneGuards(parseGuardBody($state));
+    } else {
+        expectOp($state, '=');
+        $value = parseExprWithWhere($state);
+    }
 
     return [
         'kind' => 'pat',
@@ -217,11 +298,53 @@ function parseLetItem(ParserState $state): array
     ];
 }
 
+function looksLikeGuardedPatternBinding(ParserState $state): bool
+{
+    if (looksLikeLocalSignature($state) || looksLikeFunEquation($state)) {
+        return false;
+    }
+
+    if (! startsPattern($state)) {
+        return false;
+    }
+
+    $saved = $state->pos;
+
+    try {
+        parsePattern($state);
+
+        return isAt($state, TokenKind::Pipe);
+    } catch (ParseError) {
+        return false;
+    } finally {
+        $state->pos = $saved;
+    }
+}
+
 function looksLikeLetItem(ParserState $state): bool
 {
     return looksLikeLocalSignature($state)
         || looksLikeFunEquation($state)
-        || looksLikePatternBinding($state);
+        || looksLikeInfixPatternClause($state)
+        || looksLikePatternBinding($state)
+        || looksLikeGuardedPatternBinding($state);
+}
+
+/**
+ * Whether the next item is a definition written as an infix application.
+ *
+ * The operands are patterns, so whether the item has this shape is decided by
+ * parsing it; the cursor is put back either way.
+ */
+function looksLikeInfixPatternClause(ParserState $state): bool
+{
+    $saved = $state->pos;
+
+    try {
+        return tryParseInfixPatternClause($state) !== null;
+    } finally {
+        $state->pos = $saved;
+    }
 }
 
 function looksLikeLocalSignature(ParserState $state): bool
@@ -270,7 +393,7 @@ function looksLikePatternBinding(ParserState $state): bool
     try {
         parsePattern($state);
 
-        return isAt($state, TokenKind::Op, 0, '=');
+        return isAt($state, TokenKind::Op, 0, '=') || isAt($state, TokenKind::Pipe);
     } catch (ParseError) {
         return false;
     } finally {
@@ -284,6 +407,11 @@ function looksLikePatternBinding(ParserState $state): bool
 function parseLambda(ParserState $state): Ast\AstNode
 {
     $start = expect($state, TokenKind::Backslash);
+
+    if (isAt($state, TokenKind::KwCase)) {
+        return parseLambdaCase($state, $start);
+    }
+
     $params = [parseLambdaParam($state)];
 
     while (startsPattern($state)) {
@@ -291,14 +419,45 @@ function parseLambda(ParserState $state): Ast\AstNode
     }
 
     expectOp($state, '->');
-    $body = parseExprWithWhere($state);
+    $body = parseNestedExpr($state);
 
     return spannedRange(desugarLambdaPatterns($params, $body), $start, $body);
 }
 
+/**
+ * `\case alternatives` — a lambda whose single parameter is matched at once.
+ *
+ * It means exactly `\x -> case x of alternatives`, so that is what it becomes,
+ * with a generated name that no source variable captures.
+ */
+function parseLambdaCase(ParserState $state, Token $start): Ast\AstNode
+{
+    expect($state, TokenKind::KwCase);
+    skipDocComments($state);
+    $alternativeCol = peek($state)->col;
+    $alternatives = parseCaseAlternatives($state);
+    $scrutineeName = 'lambdaCaseScrutinee';
+    $suffix = 1;
+    while (\str_contains($state->source, $scrutineeName)) {
+        $scrutineeName = 'lambdaCaseScrutinee' . $suffix++;
+    }
+    $scrutinee = new Ast\Variable($scrutineeName, $start->line, $start->col, $start->col);
+    $case = spannedRange(new Ast\CaseExpr($scrutinee, $alternatives), $start, $scrutinee);
+    $case = desugarCasePatternGuards($case);
+    $lambda = spannedRange(
+        new Ast\Lambda([new Ast\LambdaParam(new Ast\PatVar($scrutineeName, $start->line, $start->col, $start->col))], $case),
+        $start,
+        $case,
+    );
+    $lambda->caseAlternativeCol = $alternativeCol;
+    $lambda->lambdaCase = true;
+
+    return $lambda;
+}
+
 function parseLambdaParam(ParserState $state): Ast\LambdaParam
 {
-    $pattern = parsePattern($state);
+    $pattern = parsePatternAtom($state);
     $type = null;
 
     if (isAt($state, TokenKind::Op, 0, '::')) {
@@ -318,7 +477,7 @@ function parseLet(ParserState $state): Ast\AstNode
     $bindings = parseBindings($state);
     requireDeeperThanDecl($state, 'in');
     expect($state, TokenKind::KwIn);
-    $body = parseExprWithWhere($state);
+    $body = parseInfix($state, 0);
 
     return new Ast\LetExpr($bindings, $body);
 }
@@ -336,11 +495,11 @@ function parseLet(ParserState $state): Ast\AstNode
 function parseIf(ParserState $state): Ast\AstNode
 {
     $start = expect($state, TokenKind::KwIf);
-    $cond = parseExprWithWhere($state);
+    $cond = parseNestedExpr($state);
     expectIfKeyword($state, TokenKind::KwThen, 'then');
-    $then = parseExprWithWhere($state);
+    $then = parseNestedExpr($state);
     $else = expectIfKeyword($state, TokenKind::KwElse, 'else');
-    $otherwise = parseExprWithWhere($state);
+    $otherwise = parseNestedExpr($state);
 
     $alts = [
         new Ast\Alt(spanned(new Ast\PatCon(boolTrueCtor(), []), $start), $then),
@@ -380,6 +539,23 @@ function parseCase(ParserState $state): Ast\AstNode
     $scrutinee = parseInfix($state, 0);
     $state->parsingCaseScrutinee = false;
     expectCaseOf($state, $scrutinee);
+    $alts = parseCaseAlternatives($state);
+    $case = spannedRange(new Ast\CaseExpr($scrutinee, $alts), $start, $scrutinee);
+
+    return desugarCasePatternGuards($case);
+}
+
+/**
+ * The alternatives of a `case`, up to the first token that is not one.
+ *
+ * The alternatives are the ones written at the case's own offside column (or
+ * after an explicit semicolon), which is what keeps the `case` inside a larger
+ * expression from taking the next declaration for another alternative.
+ *
+ * @return list<Ast\Alt>
+ */
+function parseCaseAlternatives(ParserState $state): array
+{
     skipDocComments($state);
     $altCol = peek($state)->col;
     $prevAltCol = $state->caseAltCol;
@@ -395,11 +571,12 @@ function parseCase(ParserState $state): Ast\AstNode
 
         skipDocCommentsBefore($state, static function (ParserState $s) use ($altCol, $afterSemi): bool {
             return startsPattern($s)
-                && ! startsTopLevelDecl($s)
+                && (! startsTopLevelDecl($s) || startsCaseAlt($s))
                 && ($afterSemi || peek($s)->col === $altCol);
         });
 
-        if (! startsPattern($state) || startsTopLevelDecl($state)) {
+        if (! startsPattern($state)
+            || (startsTopLevelDecl($state) && ! startsCaseAlt($state))) {
             break;
         }
 
@@ -413,7 +590,7 @@ function parseCase(ParserState $state): Ast\AstNode
 
     $state->caseAltCol = $prevAltCol;
 
-    return spannedRange(new Ast\CaseExpr($scrutinee, $alts), $start, $scrutinee);
+    return $alts;
 }
 
 /**
@@ -438,6 +615,9 @@ function parseDo(ParserState $state): Ast\AstNode
         skipDocCommentsBefore($state, static function (ParserState $s): bool {
             return startsDoStmt($s) && ! isFollowingTopLevelDecl($s);
         });
+        if (isAt($state, TokenKind::KwWhere)) {
+            break;
+        }
 
         if (! startsDoStmt($state) || isFollowingTopLevelDecl($state)) {
             break;
@@ -528,12 +708,12 @@ function parseDoStmt(ParserState $state): Ast\AstNode
     if (bindsWithArrow($state)) {
         $pattern = parsePattern($state);
         advance($state);
-        $expr = withDoExprStartLine($state, static fn (): Ast\AstNode => parseExprWithWhere($state));
+        $expr = withDoExprStartLine($state, static fn (): Ast\AstNode => parseNestedExpr($state));
 
         return new Ast\DoBind($pattern, $expr, $pattern->line ?? 0, $pattern->col ?? 1);
     }
 
-    $expr = withDoExprStartLine($state, static fn (): Ast\AstNode => parseExprWithWhere($state));
+    $expr = withDoExprStartLine($state, static fn (): Ast\AstNode => parseNestedExpr($state));
 
     return new Ast\DoExprStmt($expr, $expr->line, $expr->col ?? 1);
 }
@@ -561,27 +741,34 @@ function withDoExprStartLine(ParserState $state, callable $body): mixed
 function parseDoBindings(ParserState $state): array
 {
     skipDocComments($state);
-    $items = [parseDoLetItem($state)];
-    $blockCol = $items[0]['col'] ?? peek($state)->col;
+    $blockCol = peek($state)->col;
+    $savedApplyStopCol = $state->applyStopCol;
+    $state->applyStopCol = $blockCol;
 
-    while (true) {
-        if (isAt($state, TokenKind::Semicolon)) {
-            advance($state);
+    try {
+        $items = [parseDoLetItem($state)];
+
+        while (true) {
+            if (isAt($state, TokenKind::Semicolon)) {
+                advance($state);
+            }
+
+            skipDocCommentsBefore($state, static function (ParserState $s) use ($blockCol): bool {
+                return looksLikeLetItem($s) && peek($s)->col >= $blockCol;
+            });
+
+            if (! looksLikeLetItem($state) || isFollowingTopLevelDecl($state)) {
+                break;
+            }
+
+            if (peek($state)->col < $blockCol) {
+                break;
+            }
+
+            $items[] = parseDoLetItem($state);
         }
-
-        skipDocCommentsBefore($state, static function (ParserState $s) use ($blockCol): bool {
-            return looksLikeLetItem($s) && peek($s)->col >= $blockCol;
-        });
-
-        if (! looksLikeLetItem($state) || isFollowingTopLevelDecl($state)) {
-            break;
-        }
-
-        if (peek($state)->col < $blockCol) {
-            break;
-        }
-
-        $items[] = parseDoLetItem($state);
+    } finally {
+        $state->applyStopCol = $savedApplyStopCol;
     }
 
     $bindings = desugarLetItems($items, [
@@ -668,18 +855,76 @@ function parseAlt(ParserState $state): Ast\Alt
 /**
  * @return Ast\AstNode
  */
-function parseCaseAltBody(ParserState $state): Ast\AstNode
+function parseCaseAltBody(ParserState $state, bool $whereAllowed = true): Ast\AstNode
 {
     skipDocComments($state);
     $prevStop = $state->stopBeforeCaseAlt;
     $prevLine = $state->caseAltBodyLine;
     $state->stopBeforeCaseAlt = true;
     $state->caseAltBodyLine = peek($state)->line;
-    $body = parseExprWithWhere($state);
+    $prevDepth = $state->exprDepth;
+    $state->exprDepth = 0;
+    try {
+        $body = $whereAllowed ? parseExprWithWhere($state) : parseInfix($state, 0);
+    } finally {
+        $state->exprDepth = $prevDepth;
+    }
     $state->stopBeforeCaseAlt = $prevStop;
     $state->caseAltBodyLine = $prevLine;
 
     return $body;
+}
+
+/**
+ * Whether the guard chain that starts at the next `|` ends with `->`.
+ *
+ * A case alternative with guards is `pat | guard -> body`, while a guarded
+ * `let`/`where` binding is `name | guard = value`. Both start the same way, so
+ * the separator decides which one a `|` opens: the next clause of a binding is
+ * not read as the start of a case alternative.
+ */
+function guardChainEndsWithArrow(ParserState $state): bool
+{
+    $depth = 0;
+    for ($i = 1; $i < 200; ++$i) {
+        $token = peekAt($state, $i);
+        if ($token->kind === TokenKind::Eof) {
+            return false;
+        }
+
+        if ($token->kind === TokenKind::LParen
+            || $token->kind === TokenKind::LBracket
+            || $token->kind === TokenKind::LBrace) {
+            ++$depth;
+
+            continue;
+        }
+
+        if ($token->kind === TokenKind::RParen
+            || $token->kind === TokenKind::RBracket
+            || $token->kind === TokenKind::RBrace) {
+            if ($depth === 0) {
+                return false;
+            }
+            --$depth;
+
+            continue;
+        }
+
+        if ($depth > 0) {
+            continue;
+        }
+
+        if ($token->lexeme === '->') {
+            return true;
+        }
+
+        if ($token->lexeme === '=') {
+            return false;
+        }
+    }
+
+    return false;
 }
 
 function caseAltBoundary(ParserState $state, int $continueLine): bool
@@ -689,6 +934,10 @@ function caseAltBoundary(ParserState $state, int $continueLine): bool
 
 function startsCaseAlt(ParserState $state): bool
 {
+    if ($state->caseAltCol !== null && peek($state)->col > $state->caseAltCol) {
+        return false;
+    }
+
     if (! startsPattern($state)) {
         return false;
     }
@@ -703,8 +952,7 @@ function startsCaseAlt(ParserState $state): bool
         if (isAt($state, TokenKind::Op, 0, '->')) {
             return true;
         }
-
-        return isAt($state, TokenKind::Pipe) && ! insideBrackets($state);
+        return isAt($state, TokenKind::Pipe) && guardChainEndsWithArrow($state);
     } catch (ParseError) {
         return false;
     } finally {
@@ -736,8 +984,7 @@ function parseInfix(ParserState $state, int $minPrec): Ast\AstNode
             }
 
             $opToken = advance($state);
-
-            if ($state->stopBeforeCaseAlt && caseAltBoundary($state, $opToken->line)) {
+            if (! $state->parsingGuardExpr && $state->stopBeforeCaseAlt && caseAltBoundary($state, $opToken->line)) {
                 throw incompleteCaseAltError($state, 'incomplete expression in case alternative');
             }
 
@@ -772,7 +1019,7 @@ function parseInfix(ParserState $state, int $minPrec): Ast\AstNode
                 advance($state);
             }
 
-            if ($state->stopBeforeCaseAlt && caseAltBoundary($state, $start->line)) {
+            if (! $state->parsingGuardExpr && $state->stopBeforeCaseAlt && caseAltBoundary($state, $start->line)) {
                 throw incompleteCaseAltError($state, 'incomplete expression in case alternative');
             }
 
@@ -825,11 +1072,11 @@ function parseApplication(ParserState $state): Ast\AstNode
 
     while (true) {
         while (isArgumentStart($state) || skipDocCommentsBefore($state, isArgumentStart(...))) {
-            if ($state->parsingCaseScrutinee && startsCaseAlt($state)) {
+            if ($state->parsingCaseScrutinee && ! insideBrackets($state) && startsCaseAlt($state)) {
                 break 2;
             }
-
-            if ($state->stopBeforeCaseAlt
+            if (! $state->parsingGuardExpr
+                && $state->stopBeforeCaseAlt
                 && $state->caseAltBodyLine !== null
                 && peek($state)->line > $state->caseAltBodyLine
                 && startsCaseAlt($state)) {
@@ -846,10 +1093,28 @@ function parseApplication(ParserState $state): Ast\AstNode
             if (reachedDoExprBoundary($state)) {
                 break 2;
             }
+            if ($state->inDoBlock
+                && $state->doBlockCol !== null
+                && tokenStartsLine($state)
+                && peek($state)->col < $state->doBlockCol) {
+                break 2;
+            }
+            if ($expr instanceof Ast\Lambda
+                && $expr->caseAlternativeCol !== null
+                && tokenStartsLine($state)
+                && peek($state)->col <= $expr->caseAlternativeCol) {
+                break 2;
+            }
 
             if (! $state->parsingGuardExpr
                 && tokenStartsLine($state)
-                && (startsTopLevelDecl($state) || isFollowingTopLevelDecl($state) || looksLikeParenOperatorMethodDecl($state) || looksLikeParenOperatorTypedDecl($state))) {
+                && (startsTopLevelDecl($state)
+                    || isFollowingTopLevelDecl($state)
+                    || looksLikeParenOperatorMethodDecl($state)
+                    || looksLikeParenOperatorTypedDecl($state)
+                    || looksLikeInfixPatternClause($state)
+                    || looksLikePatternBinding($state)
+                    || looksLikeGuardedPatternBinding($state))) {
                 break 2;
             }
 
@@ -912,11 +1177,23 @@ function parseProjection(ParserState $state): Ast\AstNode
 
         if (isAt($state, TokenKind::LBrace)) {
             $brace = peek($state);
-            $fields = parseRecordConFields($state);
-            if ($fields === []) {
+            $record = parseRecordConFields($state);
+            $fields = $record['fields'];
+            if ($expr instanceof Ast\QualifiedRef) {
+                $expr = spannedRange(
+                    new Ast\RecordCon($expr->module . '.' . $expr->name, $fields, wildcard: $record['wildcard']),
+                    $expr,
+                    $brace,
+                );
+
+                continue;
+            }
+            if ($fields === [] && ! $record['wildcard']) {
                 throw parseError($state, 'a record update needs at least one field', $brace, 'parse/record-update');
             }
-            $expr = spannedRange(new Ast\RecordUpdate($expr, $fields), $brace, $brace);
+            $update = spannedRange(new Ast\RecordUpdate($expr, $fields), $brace, $brace);
+            $update->wildcard = $record['wildcard'];
+            $expr = $update;
 
             continue;
         }
@@ -987,6 +1264,11 @@ function isArgumentStart(ParserState $state): bool
     if ($state->stopApplyAtLine !== null && peek($state)->line > $state->stopApplyAtLine) {
         return false;
     }
+    if ($state->applyStopCol !== null
+        && tokenStartsLine($state)
+        && peek($state)->col <= $state->applyStopCol) {
+        return false;
+    }
 
     return isExprStart($state);
 }
@@ -997,9 +1279,12 @@ function isArgumentStart(ParserState $state): bool
 function parseAtom(ParserState $state): Ast\AstNode
 {
     $token = peek($state);
-
-    if ($state->stopBeforeCaseAlt
+    $previousToken = $state->tokens[$state->pos - 1] ?? null;
+    if (! $state->parsingGuardExpr
+        && $state->stopBeforeCaseAlt
         && $state->caseAltBodyLine !== null
+        && $previousToken !== null
+        && peek($state)->line > $previousToken->line
         && peek($state)->line > $state->caseAltBodyLine
         && caseAltBoundary($state, $state->caseAltBodyLine)) {
         throw incompleteCaseAltError($state, 'incomplete expression in case alternative');
@@ -1014,7 +1299,7 @@ function parseAtom(ParserState $state): Ast\AstNode
 
     if ($token->kind === TokenKind::Op && $token->lexeme === '-' && startsUnaryOperand($state, $state->pos + 1)) {
         advance($state);
-        $operand = parseAtom($state);
+        $operand = parseInfix($state, 7);
 
         if ($operand instanceof Ast\IntegerLit) {
             $lexeme = $operand->digits ?? (string) $operand->value;
@@ -1090,6 +1375,18 @@ function parseAtom(ParserState $state): Ast\AstNode
             return spanned(new Ast\ExprHole(), $token);
         }
 
+        if ($token->lexeme === '__LINE__') {
+            return spanned(new Ast\IntegerLit($token->line), $token);
+        }
+
+        if ($token->lexeme === '__FILE__') {
+            $file = \Moggi\Debug\normalizeDisplayPath(
+                \Moggi\Debug\normalizeDisplayPath($state->filename),
+            );
+
+            return spanned(new Ast\StringLit($file), $token);
+        }
+
         return spanned(new Ast\Variable($token->lexeme), $token);
     }
 
@@ -1103,7 +1400,9 @@ function parseAtom(ParserState $state): Ast\AstNode
         }
 
         if (isAt($state, TokenKind::LBrace)) {
-            return spanned(new Ast\RecordCon($name, parseRecordConFields($state)), $token);
+            $record = parseRecordConFields($state);
+
+            return spanned(new Ast\RecordCon($name, $record['fields'], wildcard: $record['wildcard']), $token);
         }
 
         return spanned(new Ast\ConstructorRef($name), $token);
@@ -1246,6 +1545,11 @@ function spliceOperatorSection(ParserState $state, int $open): bool
     if ($close === null || $close <= $open + 1 || commaInsideParens($state, $open, $close)) {
         return false;
     }
+    if (($state->tokens[$open + 1] ?? null)?->syntheticSection === true
+        || ($state->tokens[$close - 1] ?? null)?->syntheticSection === true
+    ) {
+        return true;
+    }
 
     $first = operatorTokensAt($state, $open + 1);
     if ($first !== null && $first['end'] < $close && isSectionOperator($first['lexeme'], leading: true)) {
@@ -1273,8 +1577,10 @@ function spliceSectionVar(ParserState $state, int $at): bool
         $state->tokens,
         $at,
         0,
-        [new Token(TokenKind::VarId, '__section', $anchor->line, $anchor->col)],
+        [new Token(TokenKind::VarId, '__section', $anchor->line, $anchor->col, syntheticSection: true)],
     );
+    $state->bracketDepthBefore = null;
+    $state->bracketDepthBefore = null;
 
     return true;
 }
@@ -1319,13 +1625,13 @@ function parseParen(ParserState $state): Ast\AstNode
 
     $section = spliceOperatorSection($state, $state->pos - 1);
 
-    $first = parseExprWithWhere($state);
+    $first = parseNestedExpr($state);
 
     if (isAt($state, TokenKind::Comma)) {
         $elements = [$first];
         while (isAt($state, TokenKind::Comma)) {
             advance($state);
-            $elements[] = parseExprWithWhere($state);
+            $elements[] = parseNestedExpr($state);
         }
         expect($state, TokenKind::RParen);
 
@@ -1359,7 +1665,7 @@ function parseList(ParserState $state): Ast\AstNode
         return spanned(new Ast\ListLit([]), $start);
     }
 
-    $first = parseExprWithWhere($state);
+    $first = parseNestedExpr($state);
 
     if (isAt($state, TokenKind::Pipe)) {
         advance($state);
@@ -1369,7 +1675,13 @@ function parseList(ParserState $state): Ast\AstNode
 
     if (isAt($state, TokenKind::Op, 0, '..')) {
         advance($state);
-        $last = parseExprWithWhere($state);
+        if (isAt($state, TokenKind::RBracket)) {
+            $end = advance($state);
+
+            return spannedRange(Ast\desugarEnumFrom($first), $start, $end);
+        }
+
+        $last = parseNestedExpr($state);
         $end = expect($state, TokenKind::RBracket);
 
         return spannedRange(Ast\desugarEnumFromTo($first, $last), $start, $end);
@@ -1381,6 +1693,12 @@ function parseList(ParserState $state): Ast\AstNode
 
         if (isAt($state, TokenKind::Op, 0, '..')) {
             advance($state);
+            if (isAt($state, TokenKind::RBracket)) {
+                $end = advance($state);
+
+                return spannedRange(Ast\desugarEnumFromThen($first, $second), $start, $end);
+            }
+
             $last = parseExprWithWhere($state);
             $end = expect($state, TokenKind::RBracket);
 
@@ -1411,7 +1729,15 @@ function parseListComp(Ast\AstNode $expr, ParserState $state): Ast\AstNode
     $qualifiers = [];
 
     while (! isAt($state, TokenKind::RBracket)) {
-        if (bindsWithArrow($state)) {
+        if (isAt($state, TokenKind::KwLet)) {
+            advance($state);
+            foreach (parseBindings($state) as $binding) {
+                $qualifiers[] = new Ast\QualGen(
+                    $binding->pattern,
+                    new Ast\ListLit([$binding->value]),
+                );
+            }
+        } elseif (bindsWithArrow($state)) {
             $pattern = parsePattern($state);
             advance($state);
             $qualifiers[] = new Ast\QualGen($pattern, parseExprWithWhere($state));

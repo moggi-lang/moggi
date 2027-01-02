@@ -8,9 +8,8 @@ use Moggi\IR\Callables\CallableTable;
 use Moggi\Modules\EmitPlan;
 
 use function Moggi\Backend\Meta\constructorArityMap;
+use function Moggi\Backend\Meta\newtypeConstructorsForModule;
 use function Moggi\Backend\Meta\constructorArityMapFromRegistry;
-use function Moggi\Backend\Meta\newtypeConstructorMap;
-use function Moggi\Backend\Meta\newtypeConstructorMapFromRegistry;
 use function Moggi\Debug\normalizeDisplayPath;
 use function Moggi\IR\Callables\arityBySymbol;
 use function Moggi\IR\Callables\captureMeta;
@@ -73,7 +72,6 @@ function managedModuleFacts(
     }
 
     $functionArity = [];
-    /** @var array<string, true> $localBindings */
     $localBindings = [];
     foreach ($module->functions as $fn) {
         $localBindings[$fn->name] = true;
@@ -86,6 +84,11 @@ function managedModuleFacts(
     }
     foreach (constructorArityMapFromRegistry($plan->importedData) as $name => $arity) {
         if (! isset($localBindings[$name])) {
+            $functionArity[$name] = $arity;
+        }
+    }
+    foreach ($options['programConstructorArity'] ?? [] as $name => $arity) {
+        if (! isset($functionArity[$name])) {
             $functionArity[$name] = $arity;
         }
     }
@@ -120,10 +123,14 @@ function managedModuleFacts(
 
     $externalFns = $plan->externalFns;
 
-    /** @var array<string, true> $localCallables */
     $localCallables = [];
     foreach ($module->functions as $fn) {
         $localCallables[$fn->name] = true;
+    }
+    foreach ($module->data as $decl) {
+        foreach ($decl->constructors as $ctor) {
+            $localCallables[$ctor->name] = true;
+        }
     }
     foreach ($module->instanceEvidence as $ev) {
         $localCallables[$ev->evidenceName] = true;
@@ -132,10 +139,7 @@ function managedModuleFacts(
         }
     }
 
-    $newtypeConstructors = [
-        ...newtypeConstructorMapFromRegistry($plan->importedData),
-        ...newtypeConstructorMap($module->data),
-    ];
+    $newtypeConstructors = newtypeConstructorsForModule($plan->importedData, $module->data);
 
     return [
         $displaySource,

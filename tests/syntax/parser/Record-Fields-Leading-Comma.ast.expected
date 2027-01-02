@@ -1,0 +1,15 @@
+program
+  data Options
+    constructor Options
+      field optWidth :: Int
+      field optHeight :: Int
+      field optLabel :: String
+    deriving (Show, Eq)
+  function defaultOptions :: Options
+    record_con Options
+      optWidth =
+        integer 80
+      optHeight =
+        integer 24
+      optLabel =
+        string "main"

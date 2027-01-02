@@ -1,0 +1,20 @@
+module Main where
+
+-- `labels` is not imported from State; a local record field of the same name
+-- must not make record updates ambiguous.
+import Lib (State (MkState, terminal))
+import System.IO (print, putStrLn)
+
+data Result = MkResult
+  { labels :: [String]
+  }
+
+addLabel :: Result -> Result
+addLabel r = r { labels = "x" : labels r }
+
+main :: IO ()
+main = do
+  putStrLn (case labels (addLabel (MkResult [])) of
+              [s] -> s
+              _ -> "bad")
+  print (terminal (MkState 3 []))

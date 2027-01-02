@@ -1,0 +1,18 @@
+-- A record field's value is checked in place, so a rewrite the checker makes
+-- there reaches lowering: `IO.stdout` is the qualified reference it spells, not
+-- a field access on a constructor named `IO`.
+module Main where
+
+import System.IO (Handle)
+import System.IO qualified as IO
+
+data S = S
+  { label  :: Int
+  , handle :: Handle
+  }
+
+mk :: S
+mk = S { label = 1, handle = IO.stdout }
+
+main :: IO ()
+main = putStrLn ("ok " <> show (label mk))

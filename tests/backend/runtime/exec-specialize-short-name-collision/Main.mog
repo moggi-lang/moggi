@@ -1,0 +1,11 @@
+module Main where
+
+import Provider (runWith)
+import System.IO (putStrLn)
+import Text.Show (show)
+
+update :: Int -> Int
+update x = x + 3
+
+main :: IO ()
+main = putStrLn (show (runWith update 4))

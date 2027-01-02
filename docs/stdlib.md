@@ -26,7 +26,8 @@ Only `base` is compiled against automatically; `Prelude` is its export list. The
 other six are separate library roots. In a checkout, add one with `--lib`:
 
 ```bash
-moggi run app.mog --lib libraries/json/src --lib libraries/containers/src
+moggi compile app.mog --lib libraries/json/src --lib libraries/containers/src -o app.phar
+php app.phar
 ```
 
 In a package, declare the dependency in the package descriptor and let

@@ -1,0 +1,14 @@
+-- `..` in a record update: the fields the update does not name come from the
+-- variables of the same name, as they do in a construction.
+data Config = Config { configHost :: String, configPort :: Int }
+
+withPort :: Int -> Config -> Config
+withPort p c = c { configPort = p, .. }
+  where
+    configHost = "example.com"
+
+both :: Config -> Config
+both c = c { .. }
+  where
+    configHost = "example.net"
+    configPort = 8080

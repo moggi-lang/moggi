@@ -1,0 +1,10 @@
+-- `Box RealWorld` names no ST in its own syntax, but the value it describes
+-- carries the shared thread into a pure constructor.
+module Bad.ST.ThreadThroughData
+
+import Control.Monad.ST
+import Data.STRef
+
+data Box s = Box { bCell :: STRef s Int }
+
+data Wrap = Wrap (Box RealWorld)

@@ -1,0 +1,12 @@
+-- A family whose equation is another family that ends in `TypeError` reports the
+-- inner message once the outer application is reduced, not a reduction failure.
+import Moggi.TypeLits
+
+type family Inner :: Type where
+  Inner = TypeError ('Text "inner refusal")
+
+type family Outer :: Type where
+  Outer = Inner
+
+bad :: Outer -> Int
+bad = id

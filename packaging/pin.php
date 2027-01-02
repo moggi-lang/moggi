@@ -112,8 +112,6 @@ function expectedAssetToken(string $runtime, string $target, array $config): ?st
  */
 function assertAssetMatchesTarget(string $runtime, string $url, string $target, array $config): void
 {
-    // A tool built from a pinned source tree is the same archive for every
-    // target, so its name cannot carry the target's architecture.
     if (($config['runtimes'][$runtime]['fromSource'] ?? false) === true) {
         return;
     }
@@ -181,26 +179,6 @@ function upstreamChecksum(string $runtime, string $url, array $asset, string $ta
 
         throw new \RuntimeException(
             "zig: {$wanted} is not in ziglang's index for {$version} (has the release been withdrawn?)",
-        );
-    }
-
-    if ($runtime === 'spc') {
-        try {
-            $release = \json_decode(httpGetContent(expandAssetTemplate((string) $config['runtimes'][$runtime]['checksumsUrl'], $runtime, $target, $config)), true);
-        } catch (\RuntimeException) {
-            return null;
-        }
-
-        $wanted = \basename((string) \parse_url($url, \PHP_URL_PATH));
-        foreach ((array) ($release['assets'] ?? []) as $entry) {
-            $digest = $entry['digest'] ?? null;
-            if (($entry['name'] ?? '') === $wanted && \is_string($digest) && \str_starts_with($digest, 'sha256:')) {
-                return ['sha256' => \strtolower(\substr($digest, 7)), 'source' => 'github-release'];
-            }
-        }
-
-        throw new \RuntimeException(
-            "spc: {$wanted} is not an asset of the pinned static-php-cli release (has the tag moved?)",
         );
     }
 
@@ -290,9 +268,6 @@ function upstreamChecksum(string $runtime, string $url, array $asset, string $ta
 
 function resolveChecksum(string $runtime, string $url, array $asset, string $target, array $config): array
 {
-    // A reviewed, committed hash is the strongest available pin when upstream
-    // has no machine-readable digest. It is independent of the download and
-    // works even when the metadata API is rate-limited.
     $configured = \strtolower((string) (
         $asset['sha256']
         ?? ($config['runtimes'][$runtime]['sha256ByTarget'][$target] ?? '')

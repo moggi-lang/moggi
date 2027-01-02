@@ -39,7 +39,7 @@ $fixtures = [
     'tests/backend/runtime/Exec-Let-Constrained-Lambda.mog',
     'tests/backend/runtime/Exec-Local-Constrained.mog',
     'tests/backend/runtime/Exec-Local-Dict-Matrix.mog',
-    'tests/backend/runtime/Exec-Traversable.mog',
+    'libraries/base/tests/Data/Traversable.mog',
 ];
 
 $failures = [];

@@ -292,7 +292,8 @@ main = do
 ```
 
 ```bash
-moggi run report.mog -- input.csv --verbose   # everything after -- reaches getArgs
+moggi compile report.mog -o report.phar
+php report.phar input.csv --verbose          # these reach getArgs
 ```
 
 ## Failure and stack traces

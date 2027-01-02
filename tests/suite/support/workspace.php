@@ -78,9 +78,14 @@ function seedCacheDir(string $dir): void
         @\copy($fingerprint, $dir . '/fingerprint');
     }
 
-    foreach (\Moggi\Paths\globPaths($source . '/compile/*/libraries', \GLOB_ONLYDIR) as $libraries) {
-        $backend = \basename(\dirname($libraries));
-        hardlinkTree($libraries, $dir . '/compile/' . $backend . '/libraries');
+    // The stdlib mirrors under `lib/`; the other bundled libraries mirror
+    // under `libraries/`. Both trees are seeded so a case's private cache finds
+    // every library product the run cache already holds.
+    foreach (['lib', 'libraries'] as $mirror) {
+        foreach (\Moggi\Paths\globPaths($source . '/compile/*/' . $mirror, \GLOB_ONLYDIR) as $libraries) {
+            $backend = \basename(\dirname($libraries));
+            hardlinkTree($libraries, $dir . '/compile/' . $backend . '/' . $mirror);
+        }
     }
 
     foreach (\Moggi\Paths\globPaths($source . '/compile/artifacts/stdlib-index*.blob') as $blob) {

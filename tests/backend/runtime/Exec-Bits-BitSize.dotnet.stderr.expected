@@ -1,0 +1,6 @@
+moggi: Uncaught exception base:Moggi.Exception.Type.ErrorCall:
+
+Data.Bits.bitSize(Integer)
+
+HasCallStack backtrace:
+  Main.main, called at tests/backend/runtime/Exec-Bits-BitSize.mog:16:8 in :

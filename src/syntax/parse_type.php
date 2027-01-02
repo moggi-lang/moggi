@@ -156,12 +156,18 @@ function attachDocInsideType(ParserState $state, Ast\TypeNode $previous): void
 }
 
 /**
- * Infix type operators (`f :+: g`), left-associative. Reserved ops (`->`, `=>`,
- * `::`, …) are not type operators.
+ * Infix type operators (`f :+: g`). Reserved ops (`->`, `=>`, `::`, …) are not
+ * type operators.
+ *
+ * The type-level arithmetic keeps Haskell's fixities (`^` right-associative at
+ * 8, `*` at 7, `+` and `-` at 6): their values are computed, so a left-to-right
+ * parse of `2 + 3 * 4` would answer twenty rather than fourteen. Every other
+ * operator keeps `infixl 9`, what GHC gives an operator with no fixity
+ * declaration and what this parser has always done.
  *
  * @return Ast\TypeNode
  */
-function parseTypeInfix(ParserState $state, bool $anyOperator = false): Ast\TypeNode
+function parseTypeInfix(ParserState $state, bool $anyOperator = false, int $minPrecedence = 0): Ast\TypeNode
 {
     $left = parseTypeAtom($state);
 
@@ -169,9 +175,15 @@ function parseTypeInfix(ParserState $state, bool $anyOperator = false): Ast\Type
         isAt($state, TokenKind::Op)
         && canContinueTypeInfix(peek($state)->lexeme, $anyOperator)
     ) {
+        $operator = promotedOperatorName(peek($state)->lexeme);
+        [$precedence, $rightAssociative] = typeOperatorFixity($operator);
+        if ($precedence < $minPrecedence) {
+            break;
+        }
+
         $opToken = advance($state);
-        $right = parseTypeAtom($state);
-        $app = new Ast\TypeApp(new Ast\TypeCon($opToken->lexeme), [$left, $right]);
+        $right = parseTypeInfix($state, $anyOperator, $rightAssociative ? $precedence : $precedence + 1);
+        $app = new Ast\TypeApp(new Ast\TypeCon($operator), [$left, $right]);
         $app->infixSpelling = true;
         $app->setLocation(
             $opToken->line,
@@ -193,8 +205,36 @@ function parseTypeInfix(ParserState $state, bool $anyOperator = false): Ast\Type
  * separate declarations (`=`, `|`, `\\`, `@`, `.`): `(3 <=? 5)` is one applied
  * type, while in `data T = A Int | B` the `|` still ends the constructor.
  */
+/**
+ * Binding power and associativity of a type operator.
+ *
+ * Only the arithmetic names differ from the default: they are the ones whose
+ * meaning depends on how a chain groups.
+ *
+ * @return array{0: int, 1: bool}
+ */
+/** `':<>:` names the family `:<>:`; an unquoted operator is itself. */
+function promotedOperatorName(string $lexeme): string
+{
+    return \str_starts_with($lexeme, "'") ? \substr($lexeme, 1) : $lexeme;
+}
+
+function typeOperatorFixity(string $lexeme): array
+{
+    return match ($lexeme) {
+        '^' => [8, true],
+        '*' => [7, false],
+        '+', '-' => [6, false],
+        default => [9, false],
+    };
+}
+
 function canContinueTypeInfix(string $lexeme, bool $anyOperator): bool
 {
+    if (\str_starts_with($lexeme, "'")) {
+        return true;
+    }
+
     if (isConstructorOperator($lexeme) || isTypeLevelOperator($lexeme)) {
         return true;
     }
@@ -208,6 +248,11 @@ function canContinueTypeInfix(string $lexeme, bool $anyOperator): bool
  */
 function parseTypeAtom(ParserState $state): Ast\TypeNode
 {
+    while (isAt($state, TokenKind::Op, 0, '!')) {
+        advance($state);
+    }
+
+    $headStart = peek($state);
     $head = parseTypeHead($state);
 
     $canApply = $head instanceof Ast\TypeCon
@@ -224,8 +269,7 @@ function parseTypeAtom(ParserState $state): Ast\TypeNode
     }
 
     $args = [];
-    $headLine = $state->tokens[$state->pos - 1]->line;
-    while (isTypeArgStart($state, $headLine)) {
+    while (isTypeArgStart($state, $headStart->col)) {
         $args[] = parseTypeHead($state);
     }
 
@@ -287,6 +331,14 @@ function parseTypeHead(ParserState $state): Ast\TypeNode
             $token->col,
             $token->col + \strlen($token->lexeme) + 1,
         );
+
+        return $node;
+    }
+
+    if (isAt($state, TokenKind::CharLit)) {
+        $token = advance($state);
+        $node = new Ast\TypeCharLit((int) $token->lexeme);
+        $node->setLocation($token->line, $token->col, $token->col + 2);
 
         return $node;
     }
@@ -406,9 +458,11 @@ function parseTypeHead(ParserState $state): Ast\TypeNode
     throw unexpected($state, 'type');
 }
 
-function isTypeArgStart(ParserState $state, ?int $headLine = null): bool
+function isTypeArgStart(ParserState $state, ?int $headCol = null): bool
 {
-    if ($headLine !== null && peek($state)->line !== $headLine) {
+    if ($headCol !== null && peek($state)->col <= $headCol
+        && $state->pos > 0 && $state->tokens[$state->pos - 1]->line !== peek($state)->line
+    ) {
         return false;
     }
 
@@ -421,21 +475,13 @@ function isTypeArgStart(ParserState $state, ?int $headLine = null): bool
     if ($kind === TokenKind::ConId
         || $kind === TokenKind::PromotedCon
         || $kind === TokenKind::StringLit
+        || $kind === TokenKind::CharLit
         || $kind === TokenKind::Integer
         || $kind === TokenKind::LParen
         || $kind === TokenKind::LBracket
     ) {
         return true;
     }
-
-    if ($kind === TokenKind::Op
-        && peek($state)->lexeme === '-'
-        && isAt($state, TokenKind::Integer, 1)
-        && ($headLine === null || peekAt($state, 1)->line === $headLine)
-    ) {
-        return true;
-    }
-
     if ($kind === TokenKind::VarId) {
         if (isAt($state, TokenKind::Op, 1, '::')) {
             return false;

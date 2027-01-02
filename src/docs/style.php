@@ -35,7 +35,6 @@ a { color: #0000cc; }
 a:visited { color: #551a8b; }
 a:hover { color: #cc0000; }
 
-/* Header: a title, a line of links, a rule. No box. */
 .docs-banner {
   border-bottom: 2px solid #000;
   padding: 0.9em 0 0.4em;
@@ -61,7 +60,6 @@ a:hover { color: #cc0000; }
   font-size: 0.9em;
 }
 
-/* Search */
 .docs-search input[type="search"],
 .docs-search input[type="text"] {
   width: 100%;
@@ -95,7 +93,6 @@ a:hover { color: #cc0000; }
   color: #4a4438;
 }
 
-/* Headings */
 h1.page-title {
   font-size: 1.45em;
   border-bottom: 2px solid #000;
@@ -112,7 +109,6 @@ h2.section {
   font-size: 0.95em;
 }
 
-/* Declarations */
 .decl { margin: 1.1em 0 1.4em; }
 .decl-head {
   font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
@@ -142,6 +138,39 @@ h2.section {
   padding: 0.5em 0.75em;
 }
 .decl-body .doc { margin-top: 0.5em; }
+.module-info {
+  border-collapse: collapse;
+  margin: 0 0 0.8em;
+  font-size: 0.92em;
+}
+.module-info th, .module-info td {
+  border: 1px solid #c8bfa9;
+  padding: 0.2em 0.5em;
+  text-align: left;
+  vertical-align: top;
+}
+.module-info th {
+  background: #ece5d5;
+  white-space: nowrap;
+}
+.doc pre.code-block {
+  font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background: #f1ebdd;
+  border: 1px solid #c8bfa9;
+  padding: 0.5em;
+  margin: 0.6em 0;
+  overflow-x: auto;
+}
+.doc p.since {
+  color: #5a5346;
+  font-size: 0.9em;
+}
+.doc ul {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+.doc.chunk { margin: 0.8em 0 1.2em; }
 
 .sub-decls {
   margin: 0.7em 0 0;
@@ -154,7 +183,6 @@ h2.section {
   border-left: 3px solid #d3cbb8;
 }
 
-/* A sub-declaration's own signature row, with its source link at the right. */
 .sub-decl-head,
 .sub-decl-signature-row {
   display: flex;
@@ -181,7 +209,6 @@ h2.section {
 }
 .sub-decls pre.signature { margin: 0.15em 0 0; }
 
-/* A dotted list of constructors, instances and the like. */
 .ctor-table {
   width: 100%;
   border-collapse: collapse;
@@ -221,7 +248,6 @@ h2.section {
 }
 .source-link a:hover { text-decoration: underline; }
 
-/* Source and signatures: plain boxes, monospace, nothing else. */
 .source-listing, pre.signature {
   font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
   font-size: 0.85em;

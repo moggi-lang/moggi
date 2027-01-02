@@ -1,0 +1,30 @@
+module Demo.LambdaCase where
+
+plain x = (\case
+  Just y -> y
+  Nothing -> 0) x
+
+guarded n = (\case
+  x | x < 0 -> "negative"
+    | x == 0 -> "zero"
+    | otherwise -> "positive") n
+
+mapPick xs = map (\case
+  Just x -> x
+  Nothing -> 0) xs
+
+nested x = \case
+  Just y -> \case
+    Just z -> z
+    Nothing -> y
+  Nothing -> 0
+
+pick = \case
+  Just x -> x
+  Nothing -> 0
+
+local x =
+  let f = \case
+        0 -> "zero"
+        _ -> "other"
+  in f x

@@ -1,0 +1,19 @@
+module Parser.GuardOperandLooksLikeAlt where
+
+-- In `Just d | d + frameNs > now -> d`, the tokens `now -> d` have the shape of
+-- a case alternative (`pat -> body`). While a guard expression is being read,
+-- that shape is the guard's own separator and must not end the expression or
+-- start an alternative of the enclosing case.
+
+frameAt :: Maybe Int -> Int -> Int
+frameAt due now =
+  case due of
+    Just d
+      | d + 1 > now -> d
+      | otherwise -> now
+    Nothing -> now
+
+pick :: Int -> String
+pick n
+  | n > 0 = "positive"
+  | otherwise = "rest"

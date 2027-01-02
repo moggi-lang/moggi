@@ -29,14 +29,15 @@ use function Moggi\Backend\Php\Dependencies\phpCompanionFilesForModule;
 use function Moggi\Backend\Meta\boolConstructorMap;
 use function Moggi\Backend\Meta\boolConstructorMapFromRegistry;
 use function Moggi\Backend\Meta\constructorArityMap;
+use function Moggi\Backend\Meta\newtypeConstructorsForModule;
 use function Moggi\Backend\Meta\constructorArityMapFromRegistry;
 use function Moggi\Backend\Meta\functionIsCaf;
-use function Moggi\Backend\Meta\newtypeConstructorMap;
-use function Moggi\Backend\Meta\newtypeConstructorMapFromRegistry;
 use function Moggi\Backend\Meta\tempReadCounts;
+use function Moggi\Backend\Php\Naming\basePhpFunctionName;
 use function Moggi\Backend\Php\Naming\buildPhpNameMap;
 use function Moggi\Backend\Php\Naming\mangleVar;
 use function Moggi\Backend\Php\Naming\phpFunctionName;
+use function Moggi\Modules\functionUseLine;
 use const Moggi\Backend\Php\RUNTIME_OUTPUT_PATH;
 use function Moggi\Debug\normalizeDisplayPath;
 use Moggi\Debug\SourceMapBuilder;
@@ -69,6 +70,7 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
         );
     }
     $functionArity = $analysis['functionArity'];
+    $qualifiedExternals = qualifiedExternalImports($plan, $phpNames);
     $localBindings = [];
     foreach ($module->functions as $fn) {
         $localBindings[$fn->name] = true;
@@ -87,6 +89,9 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
     }
     foreach (arityBySymbol($options['callableTables'] ?? []) as $symbol => $arity) {
         $functionArity[$symbol] ??= $arity;
+    }
+    foreach ($plan->qualifiedFnRuntimeArity as $symbol => $runtimeArity) {
+        $functionArity[$symbol] ??= $runtimeArity;
     }
     foreach ($functionArity as $name => $arity) {
         foreach (qualifiedNameSpellings($name) as $spelling) {
@@ -124,15 +129,13 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
             ...boolConstructorMapFromRegistry($plan->importedData),
             ...boolConstructorMap($module->data),
         ],
-        newtypeConstructors: [
-            ...newtypeConstructorMapFromRegistry($plan->importedData),
-            ...newtypeConstructorMap($module->data),
-        ],
+        newtypeConstructors: newtypeConstructorsForModule($plan->importedData, $module->data),
         phpNames: $phpNames,
         sourceMap: $sourceMap,
     );
     $env->lambdaIndex = $lambdaIndex;
     $env->lambdaMeta = $lambdaMeta;
+    $env->qualifiedExternals = $qualifiedExternals;
     $lines = ['<?php declare(strict_types=1);', ''];
 
     if ($namespace !== null && $namespace !== '') {
@@ -203,7 +206,18 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
         $lines[] = '';
     }
 
+    $droppedUseLines = [];
+    foreach (\array_keys($qualifiedExternals) as $local) {
+        $resolved = $plan->externalFns[$local] ?? null;
+        if ($resolved !== null) {
+            $droppedUseLines[functionUseLine($local, $resolved)] = true;
+        }
+    }
     foreach ($plan->functionUseLines as $useLine) {
+        if (isset($droppedUseLines[$useLine])) {
+            continue;
+        }
+
         $lines[] = "use {$useLine};";
     }
 
@@ -268,6 +282,46 @@ function emitModule(IR\Module $module, string $sourcePath, array $options = []):
         $artifact => $php,
         ...$hostCompanionArtifacts,
     ];
+}
+
+/**
+ * The imported bindings whose `use function` alias this module cannot emit.
+ *
+ * PHP resolves function names case-insensitively, so an alias that differs from a function this
+ * module emits only by case is the *same* name to PHP: the file would declare `secKeyTweakAdd`
+ * beside an imported `seckeyTweakAdd` and die with "Cannot redeclare function … (previously
+ * declared as local import)". Such an import is emitted without an alias line, and its call sites
+ * name the function's namespace instead ({@see EmitEnv::$qualifiedExternals}). Two imports whose
+ * aliases differ only by case collide with each other the same way, so both take the qualified form.
+ *
+ * @param array<string, string> $phpNames this module's emitted function names
+ * @return array<string, true> the imported names, by their local spelling
+ */
+function qualifiedExternalImports(EmitPlan $plan, array $phpNames): array
+{
+    $declared = [];
+    foreach ($phpNames as $phpName) {
+        $declared[\strtolower($phpName)] = $phpName;
+    }
+
+    $qualified = [];
+    $aliasOwner = [];
+    foreach ($plan->externalFns as $local => $resolved) {
+        $alias = basePhpFunctionName($local);
+        $key = \strtolower($alias);
+        $declaredName = $declared[$key] ?? null;
+
+        if ($declaredName !== null && $declaredName !== $alias) {
+            $qualified[$local] = true;
+        } elseif (isset($aliasOwner[$key])) {
+            $qualified[$local] = true;
+            $qualified[$aliasOwner[$key]] = true;
+        } else {
+            $aliasOwner[$key] = $local;
+        }
+    }
+
+    return $qualified;
 }
 
 /**

@@ -41,7 +41,10 @@ function parseFixityOperator(ParserState $state): string
 {
     if (isAt($state, TokenKind::Backtick)) {
         advance($state);
-        $name = expect($state, TokenKind::VarId)->lexeme;
+        $nameToken = isAt($state, TokenKind::ConId)
+            ? advance($state)
+            : expect($state, TokenKind::VarId);
+        $name = $nameToken->lexeme;
         expect($state, TokenKind::Backtick);
 
         return $name;
@@ -93,10 +96,36 @@ function parseModuleExportList(ParserState $state): array
     $exports = [];
     $currentSection = null;
     $afterComma = false;
+    $pendingDoc = null;
+    $flushPendingDoc = static function () use (&$exports, &$pendingDoc): void {
+        if ($pendingDoc === null || $exports === []) {
+            return;
+        }
+        $last = \count($exports) - 1;
+        $exports[$last]['doc'] = isset($exports[$last]['doc'])
+            ? $exports[$last]['doc'] . "\n" . $pendingDoc
+            : $pendingDoc;
+        $pendingDoc = null;
+    };
 
     while (! isAt($state, TokenKind::RParen)) {
-        while (isAt($state, TokenKind::DocSection)) {
-            $currentSection = advance($state)->lexeme;
+        while (true) {
+            if (isAt($state, TokenKind::DocSection)) {
+                $flushPendingDoc();
+                $currentSection = advance($state)->lexeme;
+
+                continue;
+            }
+            if (isDocTokenKind(peek($state)->kind)) {
+                $token = advance($state);
+                if ($token->kind === TokenKind::DocComment) {
+                    $pendingDoc = $pendingDoc === null ? $token->lexeme : $pendingDoc . "\n" . $token->lexeme;
+                }
+
+                continue;
+            }
+
+            break;
         }
         if (isAt($state, TokenKind::RParen)) {
             break;
@@ -112,9 +141,15 @@ function parseModuleExportList(ParserState $state): array
         }
         $afterComma = false;
 
-        $exports[] = parseModuleExportItem($state, $currentSection);
+        $item = parseModuleExportItem($state, $currentSection);
+        if ($pendingDoc !== null) {
+            $item['doc'] = $pendingDoc;
+            $pendingDoc = null;
+        }
+        $exports[] = $item;
     }
 
+    $flushPendingDoc();
     expect($state, TokenKind::RParen);
 
     return $exports;
@@ -189,6 +224,12 @@ function parseModuleExportItem(ParserState $state, ?string $section = null): arr
 
     if (isAt($state, TokenKind::ConId)) {
         $name = advance($state)->lexeme;
+        while (isAt($state, TokenKind::Op, 0, '.')
+            && (isAt($state, TokenKind::ConId, 1) || isAt($state, TokenKind::VarId, 1))
+        ) {
+            advance($state);
+            $name .= '.' . advance($state)->lexeme;
+        }
         $item = ['tag' => 'type', 'name' => $name];
         if (isAt($state, TokenKind::LParen)) {
             $item['children'] = parseModuleExportChildren($state);
@@ -200,7 +241,15 @@ function parseModuleExportItem(ParserState $state, ?string $section = null): arr
         return exportItemWithSpan($item, $start);
     }
 
-    $item = ['tag' => 'value', 'name' => expect($state, TokenKind::VarId)->lexeme];
+    $name = expect($state, TokenKind::VarId)->lexeme;
+    while (isAt($state, TokenKind::Op, 0, '.')
+        && (isAt($state, TokenKind::ConId, 1) || isAt($state, TokenKind::VarId, 1))
+    ) {
+        advance($state);
+        $name .= '.' . advance($state)->lexeme;
+    }
+
+    $item = ['tag' => 'value', 'name' => $name];
     if ($section !== null) {
         $item['section'] = $section;
     }
@@ -312,7 +361,7 @@ function parseImportDecl(ParserState $state): ImportDecl
 
     if (isAt($state, TokenKind::KwAs) || isAt($state, TokenKind::VarId, 0, 'as')) {
         advance($state);
-        $asName = expectImportName($state);
+        $asName = expectImportAlias($state);
         if ($kind === 'qualified') {
             $kind = 'qualifiedAs';
         }
@@ -321,6 +370,11 @@ function parseImportDecl(ParserState $state): ImportDecl
     $hiding = [];
     if (isAt($state, TokenKind::KwHiding)) {
         $hiding = parseHidingList($state);
+    }
+
+    if ($items === [] && $hiding === [] && isAt($state, TokenKind::LParen)) {
+        $kind = 'named';
+        $items = parseImportItems($state);
     }
 
     $line = 0;
@@ -406,12 +460,16 @@ function parseImportItems(ParserState $state): array
 function parseImportItem(ParserState $state): Ast\ImportItem
 {
     $pattern = false;
+    $typeNamespace = false;
     if (isAt($state, TokenKind::KwPattern)) {
         advance($state);
         $pattern = true;
+    } elseif (isAt($state, TokenKind::KwType)) {
+        advance($state);
+        $typeNamespace = true;
     }
 
-    $name = parseImportChildName($state);
+    $name = parseImportNameOnly($state);
     $asName = null;
     $methods = null;
 
@@ -438,36 +496,106 @@ function parseImportItem(ParserState $state): Ast\ImportItem
         $asName = expectImportName($state);
     }
 
-    return new Ast\ImportItem($name, $asName, methods: $methods, pattern: $pattern);
+    return new Ast\ImportItem(
+        $name,
+        $asName,
+        methods: $methods,
+        pattern: $pattern,
+        typeNamespace: $typeNamespace,
+    );
+}
+
+/**
+ * The name of one import item, without any `(..)`/`(child, …)` group after it.
+ *
+ * An operator is parenthesized (`(<>)`), and so is the operator a type's child
+ * list names (`NonEmpty((:|))`).
+ */
+function parseImportNameOnly(ParserState $state): string
+{
+    if (isAt($state, TokenKind::LParen)) {
+        advance($state);
+        $token = expect($state, TokenKind::Op);
+        expect($state, TokenKind::RParen);
+
+        return $token->lexeme;
+    }
+
+    return expectImportName($state);
 }
 
 function parseImportChildName(ParserState $state): string
 {
-    if (! isAt($state, TokenKind::LParen)) {
-        return expectImportName($state);
-    }
-
-    advance($state);
-    $token = expect($state, TokenKind::Op);
-    expect($state, TokenKind::RParen);
-
-    return $token->lexeme;
+    return parseImportNameOnly($state);
 }
 
 function parseHidingList(ParserState $state): array
 {
     expect($state, TokenKind::KwHiding);
     expect($state, TokenKind::LParen);
-    $names = [parseImportChildName($state)];
+    $names = [parseHidingEntry($state)];
 
     while (isAt($state, TokenKind::Comma)) {
         advance($state);
-        $names[] = parseImportChildName($state);
+        $names[] = parseHidingEntry($state);
     }
 
     expect($state, TokenKind::RParen);
 
     return $names;
+}
+
+/**
+ * One entry of a hiding list.
+ *
+ * A hiding list may name a whole group: `hiding (Item(..))` hides the type
+ * together with every constructor, field selector and class method it brings.
+ * The entry keeps its parentheses — `Item(..)` — so that the exporter, which
+ * alone knows what the type declares, can expand it.
+ */
+function parseHidingEntry(ParserState $state): string
+{
+    $name = parseImportChildName($state);
+
+    if (! isAt($state, TokenKind::LParen)) {
+        return $name;
+    }
+
+    advance($state);
+    $children = [];
+    while (! isAt($state, TokenKind::RParen)) {
+        $children[] = isAt($state, TokenKind::Op, 0, '..')
+            ? advance($state)->lexeme
+            : parseImportChildName($state);
+        if (isAt($state, TokenKind::Comma)) {
+            advance($state);
+        }
+    }
+    expect($state, TokenKind::RParen);
+
+    return $name . '(' . \implode(',', $children) . ')';
+}
+
+/**
+ * An import alias.
+ *
+ * It may be dotted: `import GetOpt.Declarative.Types as GetOpt.Declarative`
+ * re-exports a facade under the module name its users expect, and that name is
+ * spelled like a module path.
+ */
+function expectImportAlias(ParserState $state): string
+{
+    $name = expectImportName($state);
+
+    while (isAt($state, TokenKind::Op, 0, '.')
+        && isAt($state, TokenKind::ConId, 1)
+        && isTightProjectionDot($state, peek($state), peekAt($state, 1))
+    ) {
+        advance($state);
+        $name .= '.' . advance($state)->lexeme;
+    }
+
+    return $name;
 }
 
 function expectImportName(ParserState $state): string

@@ -118,8 +118,6 @@ function coercionClass(): string
     return 'Coercible';
 }
 
-// --- The types the foreign boundary converts ----------------------------------
-
 /** The type an open connection the host owns is written with in a foreign signature. */
 function boundaryHandleTypeName(): string
 {

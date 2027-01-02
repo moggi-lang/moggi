@@ -1,0 +1,18 @@
+module Main where
+
+import Moggi.Internal.Base
+import Moggi.TypeLits
+
+-- A `TypeError` instance context is legal and reports nothing at the
+-- declaration; only using the instance reports it. `C Bool` still works.
+class C a where
+  describe :: a -> String
+
+instance TypeError ('Text "C Int is forbidden") => C Int where
+  describe _ = "int"
+
+instance C Bool where
+  describe _ = "bool"
+
+main :: IO ()
+main = putStrLn (describe True)
