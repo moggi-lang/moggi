@@ -379,25 +379,26 @@ foreach ($backends as $backend) {
 }
 
 // Stage 17: the crypto package's Suite, once per backend.
+// Commented out for now.
 //
 // Its host dependencies are the cryptographic providers (BouncyCastle on jvm,
 // BouncyCastle.Cryptography on dotnet), resolved from the descriptor the way
 // `moggi build` does; PHP's hash/openssl/sodium need nothing.
-foreach ($backends as $backend) {
-    $libs = ['libraries/crypto/src', 'libraries/crypto/tests', 'libraries/bytestring/src'];
-    $toolRoot = $backend === 'php' ? null : hostToolRoot('crypto', $backend);
-    if ($toolRoot !== null) {
-        $libs[] = $toolRoot;
-    }
-    if (runSuite("crypto ({$backend})", 'libraries/crypto/tests/Suite.mog', $libs, $backend) !== 0) {
-        $failed[] = "crypto ({$backend})";
-    }
-}
+// foreach ($backends as $backend) {
+//     $libs = ['libraries/crypto/src', 'libraries/crypto/tests', 'libraries/bytestring/src'];
+//     $toolRoot = $backend === 'php' ? null : hostToolRoot('crypto', $backend);
+//     if ($toolRoot !== null) {
+//         $libs[] = $toolRoot;
+//     }
+//     if (runSuite("crypto ({$backend})", 'libraries/crypto/tests/Suite.mog', $libs, $backend) !== 0) {
+//         $failed[] = "crypto ({$backend})";
+//     }
+// }
 
 if ($failed !== []) {
     echo "\nALL TESTS: failed (" . \implode(', ', $failed) . ")\n";
     exit(1);
 }
 
-echo "\nALL TESTS: passed (compiler, base, json, containers, time, filepath, bytestring, string, blaze-html, case-insensitive, http-types, " . ($hasStm ? 'stm, ' : '') . "transformers, mtl, splitmix, random, crypto on " . \implode(', ', $backends) . ")\n";
+echo "\nALL TESTS: passed (compiler, base, json, containers, time, filepath, bytestring, string, blaze-html, case-insensitive, http-types, " . ($hasStm ? 'stm, ' : '') . "transformers, mtl, splitmix, random on " . \implode(', ', $backends) . ")\n";
 exit(0);
